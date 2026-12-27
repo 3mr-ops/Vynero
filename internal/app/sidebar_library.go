@@ -76,6 +76,12 @@ func playlistSidebarNote(pl *spotify.Playlist) string {
 	return kind
 }
 
+func sidebarArtworkVisible(r, viewport ui.Rect) bool {
+	return r.W > 0 && r.H > 0 && viewport.W > 0 && viewport.H > 0 &&
+		r.X < viewport.X+viewport.W && r.X+r.W > viewport.X &&
+		r.Y < viewport.Y+viewport.H && r.Y+r.H > viewport.Y
+}
+
 func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected bool, art func(c *ui.Context), artBounds ...*ui.Element) ui.Element {
 	mode := a.libraryView()
 	collapsed := (a.settings.SidebarCollapsed && !a.materialShell())
@@ -135,7 +141,25 @@ func (a *app) sidebarLibraryItem(c *ui.Context, key, name, note string, selected
 		if len(artBounds) != 0 && artBounds[0] != nil {
 			*artBounds[0] = box
 		}
-		box.Children(func() { art(c) })
+		// Scroll builds every sidebar entry, even hundreds of offscreen
+		// playlists. Request artwork only for a measured visible tile.
+		bounds, viewport := box.Bounds(), a.collectionSidebarViewport
+		if bounds.W <= 0 || bounds.H <= 0 || viewport.W <= 0 || viewport.H <= 0 {
+			if !c.WindowHidden() {
+				c.AnimationFrame()
+			}
+			return
+		}
+		if c.WindowHidden() || !sidebarArtworkVisible(bounds, viewport) {
+			return
+		}
+		box.Children(func() {
+			if a.art != nil {
+				a.art.sidebarDemand++
+				defer func() { a.art.sidebarDemand-- }()
+			}
+			art(c)
+		})
 	}
 	b.Children(func() {
 		if collapsed {
