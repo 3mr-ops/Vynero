@@ -2,6 +2,13 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.11
+
+- Custom album covers now follow songs into Now Playing visualizers, including the CD Case disc and rear cases, Cover Carousel previous/upcoming covers, player artwork and queue surfaces. The custom art and its colors remain local, without altering Spotify's metadata or playback order.
+- Replacement and reset use the correct artwork identity; an obsolete asynchronous image read cannot keep a previous custom cover or invalidate the same picture after reimport.
+- Artist and album title PNGs retain their real transparent background and original ink colors over normal themes, including positioned artist titles. The explicit accessibility High Contrast backing is retained.
+- The owner tested and approved the combined private Windows candidate. Offline actual-render regressions passed; no new physical FPS, CPU or memory benchmark is claimed.
+
 ## 1.3.10
 
 - Animate the complete CD Case into and out of the actual bottom player, using the same two-way Genie transition as supported Now Playing visualizers.
