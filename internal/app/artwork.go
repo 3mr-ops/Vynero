@@ -34,8 +34,12 @@ type artwork struct {
 	tint             ui.Color      // the cover's most vivid color
 	pal              *coverPalette // its colors, for the backdrop
 	failed           bool
-	highResolution   bool
-	used             time.Time // when it was last asked for
+	// Remote failures have a finite, paced retry window. Local imports
+	// remain invalid until the user replaces or resets them.
+	retryAt        time.Time
+	failureCount   int
+	highResolution bool
+	used           time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and
@@ -51,12 +55,17 @@ type artCache struct {
 	art               map[string]*artwork
 	busy              map[string]bool
 	sem               chan struct{}
+	sidebarDemand     int // main-thread scope for visible sidebar cover draws
+	sidebarBusy       int
 	post              func(func())
 	now               func() time.Time
 	original          activeOriginalArt
 	folderCoverLoader coverArtworkLoader
 	folderStackLoader coverArtworkLoader
 	swept             time.Time
+	retryWake         *time.Timer
+	retryWakeAt       time.Time
+	retryWakeSerial   uint64
 	budgetBytes       int64
 	budgetEntries     int
 	chargedBytes      int64
@@ -163,6 +172,40 @@ func (c *artCache) store(key string, a *artwork) {
 	}
 }
 
+// Only one timer wakes a settled view. It requests a redraw rather than
+// enqueuing downloads for hidden covers; the visible view decides what to load.
+func (c *artCache) wakeArtworkRetry(at time.Time) {
+	if c.post == nil || (!c.retryWakeAt.IsZero() && !at.Before(c.retryWakeAt)) {
+		return
+	}
+	if c.retryWake != nil {
+		c.retryWake.Stop()
+	}
+	c.retryWakeSerial++
+	serial := c.retryWakeSerial
+	c.retryWakeAt = at
+	c.retryWake = time.AfterFunc(max(time.Duration(0), at.Sub(c.now())), func() {
+		c.post(func() {
+			if serial == c.retryWakeSerial {
+				c.retryWake, c.retryWakeAt = nil, time.Time{}
+			}
+		})
+	})
+}
+
+func artworkRetryDelay(failures int) time.Duration {
+	switch failures {
+	case 1:
+		return 5 * time.Second
+	case 2:
+		return 15 * time.Second
+	case 3:
+		return 45 * time.Second
+	default:
+		return 2 * time.Minute
+	}
+}
+
 // get returns the cover at url, or nil while it loads.
 func (c *artCache) get(url string, backdrop bool) *artwork {
 	return c.getWithSource(url, backdrop, "")
@@ -202,7 +245,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 	now := c.now()
 	c.sweep(now)
 	failureKey := key + failureSuffix
-	if a := c.art[key]; a != nil && (!a.failed || failureKey == key) {
+	if a := c.art[key]; a != nil && !a.failed {
 		a.used = now
 		return a
 	}
@@ -216,13 +259,25 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 	}
 	// A stricter local surface can share a successful bitmap without
 	// suppressing the ordinary loader's own cover fallback on failure.
-	if failureKey != key {
-		if failure := c.art[failureKey]; failure != nil {
-			failure.used = now
+	failures := 0
+	if failure := c.art[failureKey]; failure != nil && failure.failed {
+		failure.used = now
+		if failure.retryAt.IsZero() {
 			return failure
 		}
+		if now.Before(failure.retryAt) {
+			c.wakeArtworkRetry(failure.retryAt)
+			return failure
+		}
+		failures = failure.failureCount
 	}
 	if c.busy[key] {
+		return nil
+	}
+	// Sidebar thumbnails are useful, but a large library must never occupy
+	// every worker ahead of the actual playlist/track/player artwork.
+	sidebar := c.sidebarDemand > 0
+	if sidebar && c.sidebarBusy >= 2 {
 		return nil
 	}
 	// Don't queue offscreen work during rapid scrolling. Each completed
@@ -233,6 +288,9 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		return nil
 	}
 	c.busy[key] = true
+	if sidebar {
+		c.sidebarBusy++
+	}
 	appearanceRev := c.appearanceRev
 	go func() {
 		bmp, img, err := load(c.dir, url, source)
@@ -257,6 +315,9 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		}
 		c.post(func() {
 			<-c.sem
+			if sidebar {
+				c.sidebarBusy--
+			}
 			delete(c.busy, key)
 			if localAppearanceSource(url) && appearanceRev != c.appearanceRev {
 				// A save/reset won the race. Let the following frame
@@ -271,7 +332,17 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 					}
 					c.badAppearances[local] = true
 				}
-				c.store(failureKey, &artwork{failed: true, used: c.now()})
+				failure := &artwork{failed: true, used: c.now()}
+				// Provider covers may fail temporarily, or after a network
+				// change. Never leave a visible cover permanently poisoned.
+				// Local import and bounded specialist loaders retain their
+				// existing validation/cache policies.
+				if !localAppearanceSource(url) && failureSuffix == "" && !strings.HasSuffix(url, folderFrontKey) {
+					failure.failureCount = min(failures+1, 4)
+					failure.retryAt = failure.used.Add(artworkRetryDelay(failure.failureCount))
+					c.wakeArtworkRetry(failure.retryAt)
+				}
+				c.store(failureKey, failure)
 				return
 			}
 			a := &artwork{bmp: bmp, tint: pal.c1, pal: &pal, used: c.now(), wordmarkInk: wordmarkInk, wordmarkBounds: wordmarkBounds}
@@ -308,17 +379,27 @@ func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
 		want = 640
 	}
 	failure := image.ErrFormat
+	var bmp *ui.Bitmap
+	var img image.Image
+	validate := func(b []byte) error {
+		var err error
+		bmp, img, err = decodeArt(b, want)
+		return err
+	}
 	for _, src := range spotify.CoverSources(sized, supplied) {
-		b, err := fetchCover(dir, src)
-		if err == nil {
-			var bmp *ui.Bitmap
-			var img image.Image
-			bmp, img, err = decodeArt(b, want)
-			if err == nil {
-				return bmp, img, nil
-			}
+		if _, err := fetchValidatedCover(dir, src, 0, spotify.Fetch, validate); err == nil {
+			return bmp, img, nil
+		} else {
+			failure = err
 		}
-		failure = err
+	}
+	// The same art may already be available at a different CDN size, for
+	// example a sidebar thumbnail. Reuse that exact cached image rather
+	// than adding more network requests or showing an empty square.
+	for _, src := range spotify.CachedCoverAlternates(sized, supplied) {
+		if _, err := readCachedCover(dir, src, 0, validate); err == nil {
+			return bmp, img, nil
+		}
 	}
 	return nil, nil, failure
 }

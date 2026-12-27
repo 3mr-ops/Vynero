@@ -2,6 +2,13 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.12
+
+- Fix blank artwork in large libraries by loading only visible sidebar covers and reserving download capacity for playlist, track and playback artwork.
+- Automatically retry failed remote artwork using bounded backoff instead of leaving a visible cover blank indefinitely.
+- Recover corrupt cached covers and reject invalid image responses. Use the same artwork's cached CDN rendition when the requested size is unavailable.
+- Preserve existing local custom artwork, settings, and playback behavior.
+
 ## 1.3.11
 
 - Custom album covers now follow songs into Now Playing visualizers, including the CD Case disc and rear cases, Cover Carousel previous/upcoming covers, player artwork and queue surfaces. The custom art and its colors remain local, without altering Spotify's metadata or playback order.

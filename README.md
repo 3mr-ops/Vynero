@@ -7,10 +7,10 @@
 <p align="center">An independent Spotify desktop player with expressive lyrics, album-art visualizers, and a Windows taskbar player.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/3mr-ops/Vynero/releases/download/v1.3.11/Vynero-1.3.11-windows-x64.zip">Download Windows x64</a></strong>
+  <strong><a href="https://github.com/3mr-ops/Vynero/releases/download/v1.3.12/Vynero-1.3.12-windows-x64.zip">Download Windows x64</a></strong>
   · <a href="https://3mr-ops.github.io/Vynero/">Product tour</a>
   · <a href="https://3mr-ops.github.io/Vynero/ar.html" lang="ar">العربية</a>
-  · <a href="https://github.com/3mr-ops/Vynero/releases/tag/v1.3.11">Release notes</a>
+  · <a href="https://github.com/3mr-ops/Vynero/releases/tag/v1.3.12">Release notes</a>
 </p>
 
 ## Find your way around
@@ -23,7 +23,11 @@
 | **Playback & queue** | Search and reorder the queue, undo changes, set a sleep timer, use shortcuts, and review optional local listening stats. |
 | **Lyric Quote Studio** | Select lines, style the text and artwork, and copy or save the quote as a PNG. The app supports English and Arabic RTL. |
 
-### What’s new in Vynero 1.3.11
+### What’s new in Vynero 1.3.12 — Artwork Recovery Hotfix
+
+- **Covers that recover.** Large libraries no longer monopolize artwork download workers. Visible sidebar covers load without blocking the active playlist, track list and bottom player. Failed covers retry automatically and invalid disk cache entries are repaired; exact cached artwork can serve as a fallback.
+
+### Introduced in Vynero 1.3.11
 
 - **Your album art, everywhere you listen.** A custom album cover now follows the song into Now Playing, CD Case, the neighboring covers in Cover Carousel, and supported player and queue surfaces. Replacing or restoring a cover refreshes its artwork without changing Spotify's original metadata or queue.
 - **Transparent artist and album titles.** PNG wordmarks keep their true transparency and original colors over normal themes, including the live-positioned artist title. High Contrast accessibility still provides a contrasting backing.
@@ -84,7 +88,7 @@ On the shared renderer candidate, all 16 synthetic visualizer resource runs and 
 | CD Case / Cover Carousel CPU | 1.43% / 1.49% |
 | Active frame-log completions | 94.6–123.6/s |
 
-These are short synthetic process-only measurements, not guaranteed instantaneous CPU or physical-display FPS. Some individual intervals exceed the 90 Hz frame budget. These historical figures were measured for 1.3.5, not 1.3.11. Full historical validation is in the [1.3.5 release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.5).
+These are short synthetic process-only measurements, not guaranteed instantaneous CPU or physical-display FPS. Some individual intervals exceed the 90 Hz frame budget. These historical figures were measured for 1.3.5, not 1.3.12. Full historical validation is in the [1.3.5 release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.5).
 
 ### A closer look
 
@@ -99,15 +103,15 @@ These are short synthetic process-only measurements, not guaranteed instantaneou
 
 ## Run the Windows release
 
-1. Download the [Windows x64 ZIP](https://github.com/3mr-ops/Vynero/releases/download/v1.3.11/Vynero-1.3.11-windows-x64.zip) and extract it to a new folder.
+1. Download the [Windows x64 ZIP](https://github.com/3mr-ops/Vynero/releases/download/v1.3.12/Vynero-1.3.12-windows-x64.zip) and extract it to a new folder.
 2. Close the regular app and run `Vynero.exe`. Windows WebView2 is required. The release uses the normal profile. Existing Windows Preview users may run `Vynero.exe --reuse-preview-profile` to reuse their current isolated settings and sign-in state without copying data.
 3. Sign in to Spotify to use account features. Lyrics, translation, and timing depend on the track and provider. Optional offline translation requires a separate model and runtime download and additional disk space.
 
-The official Windows portable executable is not Authenticode-signed. The ZIP is independently authenticated for Vynero in-app updates with its pinned Ed25519 public key. The [release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.11) document the test coverage and remaining limits. A macOS package is unavailable for this release. Real-display 90 FPS and sample-accurate gapless playback were not independently verified.
+The official Windows portable executable is not Authenticode-signed. The ZIP is independently authenticated for Vynero in-app updates with its pinned Ed25519 public key. The [release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.12) document the test coverage and remaining limits. A macOS package is unavailable for this release. Real-display 90 FPS and sample-accurate gapless playback were not independently verified.
 
 ## Source, setup, and credits
 
-- [Exact released source](https://github.com/3mr-ops/Vynero/tree/v1.3.11) · [Matching source ZIP](https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.11.zip) · [SHA-256 in release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.11)
-- [Development setup](https://github.com/3mr-ops/Vynero/blob/v1.3.11/DEVELOPMENT.en.md) · [Source provenance and profile compatibility](https://github.com/3mr-ops/Vynero/blob/v1.3.11/SOURCE-PROVENANCE.md) · [Previous SpotVerse setup](https://github.com/3mr-ops/Vynero/blob/fa7dfb7e0e15c052cabe4b9693f1764448355e02/README.md)
+- [Exact released source](https://github.com/3mr-ops/Vynero/tree/v1.3.12) · [Matching source ZIP](https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.12.zip) · [SHA-256 in release notes](https://github.com/3mr-ops/Vynero/releases/tag/v1.3.12)
+- [Development setup](https://github.com/3mr-ops/Vynero/blob/v1.3.12/DEVELOPMENT.en.md) · [Source provenance and profile compatibility](https://github.com/3mr-ops/Vynero/blob/v1.3.12/SOURCE-PROVENANCE.md) · [Previous SpotVerse setup](https://github.com/3mr-ops/Vynero/blob/fa7dfb7e0e15c052cabe4b9693f1764448355e02/README.md)
 - Vynero continues the work of [MySpotify](https://github.com/margbug01/MySpotify) and its contributors. SpotVerse credits include Discord `0amr`. Spotify is unaffiliated with Vynero.
-- [AGPL-3.0 license](https://github.com/3mr-ops/Vynero/blob/v1.3.11/LICENSE) · [Third-party notices](https://github.com/3mr-ops/Vynero/tree/v1.3.11/licenses)
+- [AGPL-3.0 license](https://github.com/3mr-ops/Vynero/blob/v1.3.12/LICENSE) · [Third-party notices](https://github.com/3mr-ops/Vynero/tree/v1.3.12/licenses)

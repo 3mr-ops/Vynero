@@ -73,24 +73,52 @@ func boundedCoverBytes(r io.Reader, limit int64) ([]byte, error) {
 }
 
 func fetchCachedCover(dir, url string, limit int64, fetch func(string) ([]byte, error)) ([]byte, error) {
-	if localAppearanceSource(url) {
-		return nil, errAppearance
-	} // only the local artwork resolver may serve app-owned pictures
+	return fetchValidatedCover(dir, url, limit, fetch, nil)
+}
+
+func cacheableCover(dir, url string) bool {
 	host, _, _ := strings.Cut(strings.TrimPrefix(url, "https://"), "/")
-	if dir == "" || !strings.HasSuffix(host, ".scdn.co") && !strings.HasSuffix(host, ".spotifycdn.com") {
-		return fetch(url)
+	return dir != "" && strings.HasPrefix(url, "https://") && (strings.HasSuffix(host, ".scdn.co") || strings.HasSuffix(host, ".spotifycdn.com"))
+}
+
+func readCachedCover(dir, url string, limit int64, validate func([]byte) error) ([]byte, error) {
+	if !cacheableCover(dir, url) {
+		return nil, os.ErrNotExist
 	}
 	path := coverFile(dir, url)
-	if f, err := os.Open(path); err == nil {
-		b, err := boundedCoverBytes(f, limit)
-		f.Close()
-		if err != nil {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	b, err := boundedCoverBytes(f, limit)
+	f.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(b) == 0 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if validate != nil {
+		if err := validate(b); err != nil {
 			return nil, err
 		}
-		if len(b) > 0 {
-			// Used now: pruneCovers drops those used longest ago.
-			now := time.Now()
-			os.Chtimes(path, now, now)
+	}
+	now := time.Now()
+	os.Chtimes(path, now, now)
+	return b, nil
+}
+
+// A corrupt cache file or a non-image HTTP 200 must not poison future
+// launches. Validate before using or storing data; an invalid disk hit
+// goes back to the same approved remote address once, and only valid
+// replacement bytes are written. No other user's cache files are touched.
+func fetchValidatedCover(dir, url string, limit int64, fetch func(string) ([]byte, error), validate func([]byte) error) ([]byte, error) {
+	if localAppearanceSource(url) {
+		return nil, errAppearance
+	}
+	cacheable := cacheableCover(dir, url)
+	if cacheable {
+		if b, err := readCachedCover(dir, url, limit, validate); err == nil {
 			return b, nil
 		}
 	}
@@ -98,6 +126,18 @@ func fetchCachedCover(dir, url string, limit int64, fetch func(string) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
+	if limit > 0 && int64(len(b)) > limit {
+		return nil, fmt.Errorf("encoded artwork exceeds cache limit")
+	}
+	if validate != nil {
+		if err := validate(b); err != nil {
+			return nil, err
+		}
+	}
+	if !cacheable {
+		return b, nil
+	}
+	path := coverFile(dir, url)
 	written := false
 	if os.MkdirAll(dir, 0o755) == nil {
 		if f, err := os.CreateTemp(dir, "*.part"); err == nil {

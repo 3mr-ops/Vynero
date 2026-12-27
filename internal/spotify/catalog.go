@@ -228,6 +228,55 @@ func CoverSources(sized, supplied string) []string {
 	return list
 }
 
+// CachedCoverAlternates lists only known same-art CDN sizes for disk
+// lookups. Unlike CoverSources, none of these are new network requests.
+func CachedCoverAlternates(sized, supplied string) []string {
+	seen := map[string]bool{}
+	for _, v := range CoverSources(sized, supplied) {
+		seen[v] = true
+	}
+	var alternate []string
+	for _, source := range []string{supplied, sized} {
+		pic, _, _ := strings.Cut(source, "#")
+		u, err := url.Parse(pic)
+		if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() != u.Host || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || u.String() != pic {
+			continue
+		}
+		isHex := func(s string) bool {
+			for _, c := range s {
+				if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+					return false
+				}
+			}
+			return true
+		}
+		if u.Host == "mosaic.scdn.co" {
+			_, sizeAndIDs, _ := strings.Cut(u.Path, "/")
+			size, ids, ok := strings.Cut(sizeAndIDs, "/")
+			if !ok || (size != "60" && size != "300" && size != "640") || len(ids) < 40 || len(ids) > 160 || len(ids)%40 != 0 || !isHex(ids) {
+				continue
+			}
+			pic = "https://mosaic.scdn.co/640/" + ids
+		} else {
+			if u.Host != "i.scdn.co" && !strings.HasSuffix(u.Host, ".spotifycdn.com") {
+				continue
+			}
+			id, ok := strings.CutPrefix(u.Path, "/image/")
+			if !ok || len(id) != 40 || !isHex(id) || !(strings.HasPrefix(id, "ab67616d0000") || strings.HasPrefix(id, "ab6761610000")) {
+				continue
+			}
+		}
+		for _, size := range []int{640, 300, 48} {
+			candidate := cdnSized(pic, size)
+			if !seen[candidate] {
+				seen[candidate] = true
+				alternate = append(alternate, candidate)
+			}
+		}
+	}
+	return alternate
+}
+
 func albumCoverCode(pic string) (int, bool) {
 	const prefix = "https://"
 	host, path, ok := strings.Cut(strings.TrimPrefix(pic, prefix), "/")
