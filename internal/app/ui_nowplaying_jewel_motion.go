@@ -40,10 +40,10 @@ func jewelSpinTarget(position, duration time.Duration) float64 {
 // original, otherwise get a screen-sized bounded actual cover. The hover
 // path only starts ordinary cache work; it never schedules idle painting.
 func (a *app) jewelNowPlayingCover(c *ui.Context, tr *spotify.Track, w, h float32, prewarm bool) *artwork {
-	if a.art == nil || tr == nil || tr.Album.PicURL == "" {
+	source := a.trackArtworkSource(tr)
+	if a.art == nil || source == "" {
 		return nil
 	}
-	source := tr.Album.PicURL
 	if a.art.original.source == source && bitmap(a.art.original.cover) != nil {
 		return a.art.original.cover
 	}

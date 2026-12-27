@@ -173,7 +173,7 @@ func (a *app) trackAccent(tr *spotify.Track, fallback ui.Color) ui.Color {
 	if tr == nil || a.art == nil {
 		return fallback
 	}
-	if cover := a.art.get(spotify.Sized(tr.Album.PicURL, 120), false); cover != nil && !cover.failed {
+	if cover := a.art.get(spotify.Sized(a.trackArtworkSource(tr), 120), false); cover != nil && !cover.failed {
 		return cover.tint
 	}
 	return fallback
@@ -202,7 +202,7 @@ func (a *app) applyAlbumColors(c *ui.Context, t *ui.Theme) {
 			if a.loadingCollectionHeader(album) {
 				cover = a.collectionMotion.art
 			} else {
-				cover = a.art.get(spotify.Sized(album.Cover(), 200), false)
+				cover = a.art.get(spotify.Sized(a.appearanceArt(album.ID, album.Cover()), 200), false)
 			}
 			if (cover == nil || cover.failed) && a.collectionMotion != nil && a.collectionMotion.target == a.route {
 				// Blend from the actual source photograph on entry, rather

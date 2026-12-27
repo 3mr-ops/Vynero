@@ -68,6 +68,7 @@ func (a *app) finishAppearance(d *appearanceEditor) {
 		return
 	}
 	d.open = false
+	a.redraw()
 }
 
 // Called only by the explicit button, never from a provider-supplied path.

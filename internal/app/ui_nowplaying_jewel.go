@@ -429,7 +429,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
 			stack := a.jewelStackCoverArt(c, presentation.stack, l.side)
-			art = seen.handoff(tr.Album.PicURL, art, &stack)
+			art = seen.handoff(a.trackArtworkSource(tr), art, &stack)
 			hidden := c.WindowHidden()
 			stage.Draw(func(p *ui.Painter, r ui.Rect) {
 				paintJewelArtworkStackMotion(p, r, d, l.side, stack, rasters, !hidden && !p.Preferences().ReduceMotion)
@@ -685,10 +685,11 @@ func (a *app) jewelTray(c *ui.Context, tr *spotify.Track, art *artwork, d jewelT
 		motion := ui.Local(disc, "jewel-disc-motion", func() jewelDiscMotion { return jewelDiscMotion{} })
 		reflection := ui.Local(disc, "jewel-disc-reflection", func() coverFaceRaster { return coverFaceRaster{} })
 		hidden := c.WindowHidden()
+		source := a.trackArtworkSource(tr)
 		disc.Draw(func(p *ui.Painter, r ui.Rect) {
 			// Cache the complete annular print at bounded resolution; rotation
 			// is the sole running paint-only transform. No mask/texture rebuild.
-			a.paintJewelDiscMotion(p, r, tr.Album.PicURL, art, d, hidden, motion)
+			a.paintJewelDiscMotion(p, r, source, art, d, hidden, motion)
 			if !d.solid {
 				neutral := jewelPrismTones(d)
 				glint := reflection.bitmap(p, r, nil, neutral.shine, func(cp *ui.Painter, b ui.Rect) { paintJewelDiscReflection(cp, b, neutral) })

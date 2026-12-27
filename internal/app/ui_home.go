@@ -254,7 +254,7 @@ func (a *app) homeRecentTracks(c *ui.Context) {
 				var collectionCover ui.Element
 				song.Children(func() {
 					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
-						collectionCover = a.cover(c, tr.Album.PicURL, 80, coverSize, 4)
+						collectionCover = a.cover(c, a.trackArtworkSource(tr), 80, coverSize, 4)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						metadataText(c, tr.Name).FontSize(titleSize).SingleLine()

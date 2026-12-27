@@ -162,19 +162,24 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	pl := a.pl
 	tr := pl.Current()
 	w, h := c.Size()
+	source := a.trackArtworkSource(tr)
 	var art *artwork
 	if a.jewelCaseActive(w, h) {
 		art = a.jewelNowPlayingCover(c, tr, w, h, false)
 	} else {
-		art = a.nowPlayingCover(tr.Album.PicURL)
+		art = a.nowPlayingCover(source)
 	}
 	// The colors stay the last song's while its cover loads, rather than
 	// going gray between the two.
 	shown := art
-	if art == nil && tr.Album.PicURL != "" {
+	// Legitimate artwork transitions keep the old ambient colours while
+	// loading, but never borrow an old local picture after a custom source
+	// has changed (including reset or switching accounts).
+	if art == nil && source != "" && (a.npArtSource == source ||
+		!localAppearanceSource(a.npArtSource) && !localAppearanceSource(source)) {
 		shown = a.npArt
 	}
-	a.npArt = shown
+	a.npArt, a.npArtSource = shown, source
 	tint := ui.RGB(120, 120, 130)
 	if shown != nil && !shown.failed {
 		tint = shown.tint
@@ -1545,7 +1550,7 @@ func (a *app) queuePane(c *ui.Context) {
 				if jewelQueue {
 					ui.Text(c, fmt.Sprint(r+1)).Width(25).Shrink(0).FontSize(11).FontWeight(650).FontFeatures("tnum").TextColor(white.Alpha(.65)).TextAlign(ui.Center)
 				}
-				a.cover(c, tr.Album.PicURL, 96, 42, 7)
+				a.cover(c, a.trackArtworkSource(tr), 96, 42, 7)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {

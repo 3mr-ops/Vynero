@@ -182,7 +182,7 @@ func (a *app) taskbarLyricArtwork(background string) taskbarLyricArtwork {
 	if background != "album" || a.art == nil || a.pl.Current() == nil {
 		return taskbarLyricArtwork{}
 	}
-	if cover := a.art.getCover(a.pl.Current().Album.PicURL, 120, true); cover != nil && !cover.failed {
+	if cover := a.art.getCover(a.trackArtworkSource(a.pl.Current()), 120, true); cover != nil && !cover.failed {
 		return taskbarLyricArtwork{materialNeutralBackdrop(cover), cover.tint}
 	}
 	return taskbarLyricArtwork{}

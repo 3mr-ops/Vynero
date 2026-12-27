@@ -159,9 +159,9 @@ func (a *app) settingsGlassPreview(c *ui.Context) {
 	strength := float32(min(1, max(0, a.settings.GlassIntensity)))
 	var cover *ui.Bitmap
 	if a.art != nil && a.pl != nil {
-		if tr := a.pl.Current(); tr != nil && tr.Album.PicURL != "" {
+		if tr := a.pl.Current(); tr != nil && a.trackArtworkSource(tr) != "" {
 			pixels := artPixels(max(300, min(440, a.settingsContentWidth(c))), c.PixelScale())
-			cover = bitmap(a.art.getCover(tr.Album.PicURL, pixels, false))
+			cover = bitmap(a.art.getCover(a.trackArtworkSource(tr), pixels, false))
 		}
 	}
 	ui.Column(c).Padding(3, 14, 11, 14).Gap(5).Children(func() {

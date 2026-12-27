@@ -168,7 +168,7 @@ func (a *app) miniView(c *ui.Context) {
 	var cover *artwork
 	tint := pal.accent
 	if tr != nil {
-		cover = a.art.get(spotify.Sized(tr.Album.PicURL, 96), false)
+		cover = a.art.get(spotify.Sized(a.trackArtworkSource(tr), 96), false)
 		if !followCustom && chosen == nil && cover != nil && !cover.failed {
 			tint = cover.tint
 		}
