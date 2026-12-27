@@ -151,9 +151,7 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 		if current.UID == "" {
 			current.UID = old.current.UID
 		}
-		if current.Album.PicURL == "" {
-			current.Album.PicURL = old.current.Album.PicURL
-		}
+		current.Album = mergeConnectMetadata(current, old.current).Album
 	}
 	old.current = current
 	if next.ID != "" {
@@ -161,9 +159,7 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 			if next.UID == "" {
 				next.UID = old.next.UID
 			}
-			if next.Album.PicURL == "" {
-				next.Album.PicURL = old.next.Album.PicURL
-			}
+			next.Album = mergeConnectMetadata(next, old.next).Album
 		}
 		old.next = next
 	}
@@ -174,14 +170,14 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 		if old.previous[0].ID != "" && !jewelSameObserved(old.previous[0], p) {
 			old.previous[1] = spotify.Track{}
 		}
-		if p.Album.PicURL == "" && jewelSameObserved(old.previous[0], p) {
-			p.Album.PicURL = old.previous[0].Album.PicURL
+		if jewelSameObserved(old.previous[0], p) {
+			p.Album = mergeConnectMetadata(p, old.previous[0]).Album
 		}
 		old.previous[0] = p
 	}
 	if p := actualPrev[1]; p.ID != "" {
-		if p.Album.PicURL == "" && jewelSameObserved(old.previous[1], p) {
-			p.Album.PicURL = old.previous[1].Album.PicURL
+		if jewelSameObserved(old.previous[1], p) {
+			p.Album = mergeConnectMetadata(p, old.previous[1]).Album
 		}
 		old.previous[1] = p
 	}
@@ -191,8 +187,8 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 	for i, p := range old.previous {
 		if p.ID != "" {
 			stack.present[i] = true
-			if actualPrev[i].ID == "" || stack.urls[i] == "" {
-				stack.urls[i] = p.Album.PicURL
+			if actualPrev[i].ID == "" || stack.urls[i] == "" || stack.albums[i] == "" {
+				stack.setAlbum(i, p)
 			}
 		}
 	}

@@ -716,7 +716,7 @@ func (a *app) playerBar(c *ui.Context) {
 					if pixelDock {
 						radius = 1
 					}
-					cover := a.cover(c, tr.Album.PicURL, 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade).Bind(&a.npDockCover)
+					cover := a.cover(c, a.trackArtworkSource(tr), 120, 48, radius).Shrink(0).Shadow(0, 2, 8, 0, p.cardShade).Bind(&a.npDockCover)
 					if titleRoom >= 48 {
 						if flight := a.artworkFlightTransition(c, tr, ui.ElementTransition{}); flight.Match != nil {
 							cover.Transition(flight)

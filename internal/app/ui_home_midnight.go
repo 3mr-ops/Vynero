@@ -124,7 +124,7 @@ func (a *app) midnightRecentSongs(c *ui.Context, tracks []spotify.Track, rowHeig
 				var collectionCover ui.Element
 				song.Children(func() {
 					ui.Box(c).Size(coverSize, coverSize).Shrink(0).Children(func() {
-						collectionCover = a.cover(c, tr.Album.PicURL, 80, coverSize, 6)
+						collectionCover = a.cover(c, a.trackArtworkSource(tr), 80, coverSize, 6)
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 						metadataText(c, tr.Name).FontSize(titleSize).FontWeight(650).TextColor(p.text).SingleLine()

@@ -314,6 +314,34 @@ func (a *app) appearanceArt(uri, original string) string {
 	return original
 }
 
+// Album artwork is a local presentation choice, not a change to the recording.
+// Resolve the canonical album URI for every surface that draws a track, without
+// writing the local picture into the player queue or any provider metadata.
+func (a *app) albumArtworkSource(uri, original string) string {
+	if len(a.settings.appearances) == 0 || !strings.HasPrefix(uri, "spotify:album:") {
+		return original
+	}
+	return a.appearanceArt(uri, original)
+}
+
+func (a *app) trackArtworkSource(tr *spotify.Track) string {
+	if tr == nil {
+		return ""
+	}
+	if tr.Episode || len(a.settings.appearances) == 0 {
+		return tr.Album.PicURL
+	}
+	al := tr.Album
+	// A partial Connect acknowledgement can omit the album URI. Use the
+	// already observed exact recording, never a cover/title similarity.
+	if al.ID == "" && tr.ID != "" && a.connect != nil {
+		if known, ok := a.connect.known[tr.URI()]; ok {
+			al = mergeConnectMetadata(*tr, known).Album
+		}
+	}
+	return a.albumArtworkSource(al.ID, al.PicURL)
+}
+
 // Returns a view copy on demand, never a provider/cache/playback model.
 func (a *app) collectionAppearanceView(pl *spotify.Playlist) *spotify.Playlist {
 	if pl == nil || len(a.settings.appearances) == 0 {
@@ -412,8 +440,21 @@ func (a *app) saveAppearanceImages(key string, o collectionAppearance, picture, 
 		}
 	}
 	if a.art != nil {
+		if old.Picture != o.Picture || old.Wordmark != o.Wordmark || len(picture) > 0 || len(wordmark) > 0 {
+			a.art.appearanceRev++
+		}
 		a.art.clearAppearanceFailures(appearancePrefix, o.Picture, old.Picture)
 		a.art.clearAppearanceFailures(appearanceWordmarkPrefix, o.Wordmark, old.Wordmark)
+	}
+	if a.pl != nil && old.Picture != o.Picture {
+		source := a.trackArtworkSource(a.pl.Current())
+		// Invalidate the closed player's retained palette/preview too.
+		if a.npArtSource != source && (localAppearanceSource(a.npArtSource) || localAppearanceSource(source)) {
+			a.npArt, a.npArtSource = nil, ""
+		}
+		if a.art != nil && localAppearanceSource(a.art.original.source) && a.art.original.source != source {
+			a.art.nowPlayingOriginal("")
+		}
 	}
 	return nil
 }

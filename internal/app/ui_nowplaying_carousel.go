@@ -322,8 +322,8 @@ func (a *app) carouselProviderPrevious(tr *spotify.Track) [3]spotify.Track {
 		previous = cluster.PreviousThree()
 	}
 	for i, prev := range previous {
-		if prev.ID != "" && prev.Album.PicURL == "" {
-			previous[i].Album.PicURL = state.known[prev.URI()].Album.PicURL
+		if prev.ID != "" && (prev.Album.PicURL == "" || prev.Album.ID == "") {
+			previous[i].Album = mergeConnectMetadata(prev, state.known[prev.URI()]).Album
 		}
 	}
 	return previous
@@ -1044,11 +1044,12 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 			if !ok {
 				continue
 			}
+			source := a.carouselPresentationArtURL(track)
 			bmp := bitmap(art)
-			if pos != at || bmp == nil {
-				bmp = bitmap(a.art.getCover(a.carouselPresentationArtURL(track), tier, false))
+			if pos != at || bmp == nil || source != a.trackArtworkSource(tr) {
+				bmp = bitmap(a.art.getCover(source, tier, false))
 			}
-			bmp, used := mem.remember(virtual+s.basis, track, bmp, pos == at)
+			bmp, used := mem.remember(virtual+s.basis, track, source, bmp, pos == at)
 			usedPrevious = usedPrevious || used
 			a.carouselCard(c, track, bmp, d, width, side, (float32(virtual)-center)*dir, pos, i, at, tr.ID, pos != at, s.hoverOK && s.hoverPos == pos)
 		}
@@ -1058,14 +1059,15 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	})
 }
 
-func (s *carouselPaintMemory) remember(world int, track *spotify.Track, bmp *ui.Bitmap, current bool) (*ui.Bitmap, bool) {
+func (s *carouselPaintMemory) remember(world int, track *spotify.Track, source string, bmp *ui.Bitmap, current bool) (*ui.Bitmap, bool) {
 	usedPrevious := false
 	slot := &s.seen[carouselWrap(world, len(s.seen))]
-	occurrence, source := carouselOccurrenceOf(track), track.Album.PicURL
+	occurrence := carouselOccurrenceOf(track)
 	// A selected original and the neighbor's thumbnail load independently.
 	// Preserve only art for this exact occurrence and compatible source;
 	// never show the outgoing cover as the incoming track's artwork.
-	inherited := slot.world == world && slot.occurrence == occurrence && (source == "" || source == slot.source)
+	compatible := func(old string) bool { return source == old || source == "" && !localAppearanceSource(old) }
+	inherited := slot.world == world && slot.occurrence == occurrence && compatible(slot.source)
 	if source == "" && inherited {
 		source = slot.source
 	}
@@ -1073,10 +1075,10 @@ func (s *carouselPaintMemory) remember(world int, track *spotify.Track, bmp *ui.
 		if inherited {
 			bmp = slot.bmp
 		}
-		if bmp == nil && s.largeCurrent.occurrence == occurrence && (source == "" || source == s.largeCurrent.source) {
+		if bmp == nil && s.largeCurrent.occurrence == occurrence && compatible(s.largeCurrent.source) {
 			bmp = s.largeCurrent.bmp
 		}
-		if bmp == nil && s.largePrevious.occurrence == occurrence && (source == "" || source == s.largePrevious.source) {
+		if bmp == nil && s.largePrevious.occurrence == occurrence && compatible(s.largePrevious.source) {
 			bmp = s.largePrevious.bmp
 			usedPrevious = bmp != nil
 		}

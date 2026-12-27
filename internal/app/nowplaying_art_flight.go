@@ -25,10 +25,11 @@ func (a *app) artworkFlightTransition(c *ui.Context, tr *spotify.Track, base ui.
 	if a.jewelCaseActive(w, h) {
 		return base
 	}
-	if c.Preferences().ReduceMotion || current == nil || tr == nil || tr.ID == "" || tr.Album.PicURL == "" || current.ID != tr.ID || current.Episode != tr.Episode || current.Album.PicURL != tr.Album.PicURL || current.UID != tr.UID {
+	source := a.trackArtworkSource(tr)
+	if c.Preferences().ReduceMotion || current == nil || tr == nil || tr.ID == "" || source == "" || current.ID != tr.ID || current.Episode != tr.Episode || a.trackArtworkSource(current) != source || current.UID != tr.UID {
 		return base
 	}
-	base.Match = nowPlayingArtworkMatch{track: tr.ID, album: tr.Album.PicURL, uid: tr.UID, episode: tr.Episode}
+	base.Match = nowPlayingArtworkMatch{track: tr.ID, album: source, uid: tr.UID, episode: tr.Episode}
 	base.Fly, base.ScaleContent = true, true
 	// Match moves the shared art independently; do not animate ordinary
 	// layout changes of a carousel card, or resize of the dock itself.

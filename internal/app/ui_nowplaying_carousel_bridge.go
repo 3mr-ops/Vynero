@@ -51,14 +51,15 @@ func (s *carouselVisualSnapshot) match(tr *spotify.Track, world int) bool {
 	got := s.at(world)
 	return got != nil && sameJewelTrack(got, tr) && jewelUIDCompatible(got, tr)
 }
-func (s *carouselVisualSnapshot) artURL(tr *spotify.Track) string {
+func (s *carouselVisualSnapshot) fillAlbum(tr spotify.Track) spotify.Track {
 	for i := range s.n {
 		old := &s.slots[i].track
-		if old.Album.PicURL != "" && previousOccurrence(*old, *tr) {
-			return old.Album.PicURL
+		if previousOccurrence(*old, tr) {
+			tr.Album = mergeConnectMetadata(tr, *old).Album
+			break
 		}
 	}
-	return ""
+	return tr
 }
 
 // Capture only exact bounded slots from the real provider projection.
@@ -140,11 +141,9 @@ func (a *app) carouselRememberVerified(tr *spotify.Track, q []spotify.Track, ord
 	next := carouselCaptureVisual(q, order, at, motion.basis, at, &prev, scope, a.carouselContextForScope(tr, scope))
 	for i := range next.n {
 		track := &next.slots[i].track
-		if track.Album.PicURL == "" {
-			track.Album.PicURL = mem.intent.artURL(track)
-			if track.Album.PicURL == "" {
-				track.Album.PicURL = mem.verified.artURL(track)
-			}
+		if track.Album.PicURL == "" || track.Album.ID == "" {
+			*track = mem.intent.fillAlbum(*track)
+			*track = mem.verified.fillAlbum(*track)
 		}
 	}
 	mem.verified = next
@@ -189,8 +188,8 @@ func (a *app) carouselRememberIntent(pos int, track *spotify.Track) {
 	// still limits active artwork loads. A warm cache does no work.
 	if motion.tier > 0 && a.art != nil {
 		for offset := -3; offset <= 3; offset++ {
-			if tr := mem.intent.at(mem.intent.current + offset); tr != nil && tr.Album.PicURL != "" {
-				a.art.getCover(tr.Album.PicURL, motion.tier, false)
+			if src := a.trackArtworkSource(mem.intent.at(mem.intent.current + offset)); src != "" {
+				a.art.getCover(src, motion.tier, false)
 			}
 		}
 	}
@@ -295,16 +294,16 @@ func (a *app) carouselBridgeFrame(c *ui.Context, tr *spotify.Track, q []spotify.
 }
 
 func (a *app) carouselPresentationArtURL(track *spotify.Track) string {
-	if track.Album.PicURL != "" {
-		return track.Album.PicURL
+	if track == nil {
+		return ""
 	}
-	if mem := a.coverCarousel.visual; mem != nil {
-		if url := mem.intent.artURL(track); url != "" {
-			return url
-		}
-		return mem.verified.artURL(track)
+	if (track.Album.PicURL == "" || track.Album.ID == "") && a.coverCarousel.visual != nil {
+		mem := a.coverCarousel.visual
+		presentation := mem.intent.fillAlbum(*track)
+		presentation = mem.verified.fillAlbum(presentation)
+		return a.trackArtworkSource(&presentation)
 	}
-	return ""
+	return a.trackArtworkSource(track)
 }
 
 // Read-only bridge uses exactly the stage's existing position channel and
@@ -373,15 +372,20 @@ func (a *app) paintCarouselBridge(c *ui.Context, stage ui.Element, tr *spotify.T
 			selected := item.world == f.world
 			current := item.track
 			bmp := (*ui.Bitmap)(nil)
-			if selected && sameJewelTrack(track, tr) && jewelUIDCompatible(track, tr) && tr.Album.PicURL != "" {
-				current.Album.PicURL = tr.Album.PicURL
+			if selected && sameJewelTrack(track, tr) && jewelUIDCompatible(track, tr) {
+				// Current metadata is authoritative, while this bounded
+				// copy can supply missing fields from its verified slot.
+				current = mergeConnectMetadata(*tr, current)
 				track = &current
-				bmp = bitmap(art)
+				if a.trackArtworkSource(tr) == a.carouselPresentationArtURL(track) {
+					bmp = bitmap(art)
+				}
 			}
+			source := a.carouselPresentationArtURL(track)
 			if bmp == nil && a.art != nil {
-				bmp = bitmap(a.art.getCover(track.Album.PicURL, tier, false))
+				bmp = bitmap(a.art.getCover(source, tier, false))
 			}
-			bmp, _ = mem.remember(item.world, track, bmp, selected)
+			bmp, _ = mem.remember(item.world, track, source, bmp, selected)
 			pos := item.world - s.basis
 			a.carouselCard(c, track, bmp, d, width, side, offset, pos, -1, f.world-s.basis, tr.ID, !selected, false)
 		}

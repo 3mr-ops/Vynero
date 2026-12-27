@@ -208,8 +208,7 @@ func jewelStackQueueSlots(q []spotify.Track, order []int, at int) jewelStack {
 		if p >= 0 && p < len(order) {
 			i := order[p]
 			if i >= 0 && i < len(q) {
-				stack.urls[slot] = q[i].Album.PicURL
-				stack.present[slot] = q[i].ID != "" || q[i].Album.PicURL != ""
+				stack.setAlbum(slot, q[i])
 			}
 		}
 	}
@@ -236,7 +235,7 @@ func (a *app) jewelStackSlots(tr *spotify.Track) jewelStack {
 	}
 	for i := range 2 {
 		if previous[i].ID != "" {
-			stack.urls[i], stack.present[i] = previous[i].Album.PicURL, true
+			stack.setAlbum(i, previous[i])
 		}
 	}
 
@@ -288,7 +287,16 @@ func (a *app) jewelAcknowledgedSkipHistory(tr *spotify.Track) [3]spotify.Track {
 type jewelStack struct {
 	present [4]bool
 	urls    [4]string
+	albums  [4]string // canonical album IDs alongside raw provider sources
 	bitmaps [4]*ui.Bitmap
+}
+
+func (s *jewelStack) setAlbum(i int, track spotify.Track) {
+	s.present[i], s.urls[i] = track.ID != "" || track.Album.PicURL != "", track.Album.PicURL
+	s.albums[i] = ""
+	if !track.Episode {
+		s.albums[i] = track.Album.ID
+	}
 }
 
 func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) jewelStack {
@@ -296,6 +304,9 @@ func (a *app) jewelStackCovers(c *ui.Context, tr *spotify.Track, side float32) j
 }
 
 func (a *app) jewelStackCoverArt(c *ui.Context, stack jewelStack, side float32) jewelStack {
+	for i := range stack.urls {
+		stack.urls[i] = a.albumArtworkSource(stack.albums[i], stack.urls[i])
+	}
 	urls := stack.urls
 	if a.art == nil {
 		return stack

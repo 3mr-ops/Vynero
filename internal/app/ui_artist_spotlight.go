@@ -344,7 +344,7 @@ func (a *app) spotlightTrack(c *ui.Context, pg *spotify.ArtistPage, i int, keys 
 	row.Children(func() {
 		art := ui.Box(c.Key("art")).Size(37, 37).Shrink(0)
 		art.Children(func() {
-			a.cover(c, tr.Album.PicURL, 64, 37, 5)
+			a.cover(c, a.trackArtworkSource(tr), 64, 37, 5)
 			if playing {
 				ui.Box(c).Absolute().Top(0).Left(0).Bottom(0).Right(0).Center().Radius(5).Background(ui.RGBA(0, 0, 0, .58)).PassThrough().Children(func() { a.nowPlayingBars(c) })
 			}

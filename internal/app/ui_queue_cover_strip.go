@@ -180,7 +180,7 @@ func (a *app) drawQueueCoverStrip(c *ui.Context, queue []spotify.Track, order []
 							FontFeatures("tnum").TextColor(white.Alpha(.68)).AccessHidden(true)
 						ui.Box(c.Key("row-art")).Size(50, 50).Shrink(0).Radius(5).Clip().Center().AccessHidden(true).
 							Background(ui.Hex("#252629")).Children(func() {
-							if art := a.queueCovers.lookups[i].bitmap(a.art, item.track.Album.PicURL); art != nil {
+							if art := a.queueCovers.lookups[i].bitmap(a.art, a.trackArtworkSource(item.track)); art != nil {
 								ui.Image(c, art).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Contain).PassThrough()
 							} else {
 								identityIconAt(c, iconNote, 17).TextColor(white.Alpha(.45))

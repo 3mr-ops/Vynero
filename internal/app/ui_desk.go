@@ -869,7 +869,7 @@ func (d *desk) tint() ui.Color {
 		}
 	}
 	if tr := a.pl.Current(); tr != nil {
-		if art := a.art.get(spotify.Sized(tr.Album.PicURL, 96), false); art != nil && !art.failed {
+		if art := a.art.get(spotify.Sized(a.trackArtworkSource(tr), 96), false); art != nil && !art.failed {
 			return art.tint.Mix(white, 0.3)
 		}
 	}
@@ -931,7 +931,7 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 				}
 				swatch("", l10n.T("Follow the cover"), func() {
 					if tr := a.pl.Current(); tr != nil {
-						a.cover(c, tr.Album.PicURL, 96, 20, 10)
+						a.cover(c, a.trackArtworkSource(tr), 96, 20, 10)
 						return
 					}
 					ui.Box(c).Size(20, 20).Radius(999).Background(p.hover).Center().Children(func() {

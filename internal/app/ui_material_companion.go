@@ -225,7 +225,7 @@ func (a *app) materialCompanionTrackInfo(c *ui.Context) {
 			ui.Row(c.Key("material-companion-track-identity")).FillWidth().AlignItems(ui.Center).Gap(11).
 				Children(func() {
 					side := min(84, max(70, s.width*.23))
-					a.materialCompanionCover(c.Key("material-companion-cover"), tr.Album.PicURL, l10n.T("Album cover"), side, 13, softInk)
+					a.materialCompanionCover(c.Key("material-companion-cover"), a.trackArtworkSource(tr), l10n.T("Album cover"), side, 13, softInk)
 					ui.Column(c.Key("material-companion-track-text")).Grow(1).Basis(0).MinWidth(0).Gap(4).
 						Children(func() {
 							title := materialCompanionTrackTitle(tr)
@@ -388,7 +388,7 @@ func (a *app) materialCompanionQueueList(c *ui.Context) {
 		currentCard := ui.Row(c.Key("queue-current")).FillWidth().AlignItems(ui.Center).
 			MinHeight(68).Gap(9).Padding(9)
 		a.materialContainer(c, currentCard, fill.Mix(p.identity.selected, .28), 16).Children(func() {
-			a.materialCompanionCover(c.Key("current-cover"), current.Album.PicURL, "", 42, 9, muted)
+			a.materialCompanionCover(c.Key("current-cover"), a.trackArtworkSource(current), "", 42, 9, muted)
 			ui.Column(c.Key("current-credit")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, l10n.T("Now Playing")).TextColor(muted).FontSize(11).FontWeight(670).
 					Role(ui.RoleHeading).Level(2)
@@ -445,7 +445,7 @@ func (a *app) materialCompanionQueueList(c *ui.Context) {
 					ui.Text(c.Key("position"), number.Format(i+1)).MinWidth(18).Shrink(0).
 						Direction(ui.LeftToRight).TextAlign(ui.Center).FontFeatures("tnum").FontSize(11).
 						TextColor(muted).AccessHidden(true)
-					a.materialCompanionCover(c.Key("next-cover"), tr.Album.PicURL, "", 34, 8, muted)
+					a.materialCompanionCover(c.Key("next-cover"), a.trackArtworkSource(tr), "", 34, 8, muted)
 					ui.Column(c.Key("next-credit")).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 						a.materialCompanionQueueTrack(c, tr, ink, muted, false)
 					})

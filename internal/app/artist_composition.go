@@ -160,15 +160,15 @@ func paintArtistLayer(c *ui.Context, bmp *ui.Bitmap, r ui.Rect) ui.Element {
 
 // Use the same physical placement and dimensions in the editing canvas and
 // the panorama. Keep existing unplaced wordmarks and all non-artists intact.
-func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, surface ui.Color, high bool, g layerGeometry, title string) bool {
+func artistPositionedTitle(c *ui.Context, bmp *ui.Bitmap, ink, _ ui.Color, high bool, g layerGeometry, title string) bool {
 	rect := g.rect
 	if bmp == nil || rect.W <= 0 || rect.H <= 0 {
 		return false
 	}
-	// A small backing on conflicting surfaces retains the PNG's alpha and
-	// branding without moving its content; backing and image share bounds.
+	// The editor and the saved panorama both preserve the original PNG
+	// background. A contrast plate is opt-in via accessibility mode only.
 	bg := ui.Color{}
-	if high || paletteContrast(ink, surface) < 3.5 {
+	if high {
 		bg = paletteReadableOn(ink)
 	}
 	box := ui.Box(c.Key("placed-artist-title")).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Background(bg).Clip().Role(ui.RoleHeading).Level(1).Label(title).Tooltip(title).PassThrough()

@@ -46,6 +46,7 @@ type coverArtworkLoader func(dir, sized, source string) (*ui.Bitmap, image.Image
 
 type artCache struct {
 	appearanceDir     string
+	appearanceRev     uint64
 	badAppearances    map[string]bool
 	art               map[string]*artwork
 	busy              map[string]bool
@@ -232,6 +233,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		return nil
 	}
 	c.busy[key] = true
+	appearanceRev := c.appearanceRev
 	go func() {
 		bmp, img, err := load(c.dir, url, source)
 		var blurred, matrix *image.RGBA
@@ -256,6 +258,11 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		c.post(func() {
 			<-c.sem
 			delete(c.busy, key)
+			if localAppearanceSource(url) && appearanceRev != c.appearanceRev {
+				// A save/reset won the race. Let the following frame
+				// request the new file; do not cache an obsolete result.
+				return
+			}
 			if err != nil {
 				if localAppearanceSource(url) {
 					local, _, _ := strings.Cut(url, "#")

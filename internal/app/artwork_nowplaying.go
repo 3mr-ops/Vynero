@@ -57,8 +57,17 @@ func (c *artCache) loadNowPlayingOriginal() {
 	source, generation := current.source, current.generation
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	current.loading, current.cancel, current.attempts = true, cancel, current.attempts+1
+	appearanceDir, appearanceRev := c.appearanceDir, c.appearanceRev
 	go func() {
-		cover, transient := loadNowPlayingCover(ctx, c.dir, source)
+		var cover *artwork
+		var transient bool
+		if localAppearanceSource(source) {
+			// Custom artwork is an app-owned, hash-verified local file.
+			// It must never enter the CDN/original HTTP path.
+			cover = loadActiveAppearanceCover(appearanceDir, source)
+		} else {
+			cover, transient = loadNowPlayingCover(ctx, c.dir, source)
+		}
 		cancel()
 		c.post(func() {
 			current := &c.original
@@ -69,7 +78,19 @@ func (c *artCache) loadNowPlayingOriginal() {
 				}
 				return
 			}
+			if localAppearanceSource(source) && appearanceRev != c.appearanceRev {
+				// The same content-addressed name may have been reimported
+				// while a previous decode was in flight.
+				current.finished = false
+				return
+			}
 			current.cover, current.finished = cover, true
+			if cover == nil && localAppearanceSource(source) {
+				if c.badAppearances == nil {
+					c.badAppearances = map[string]bool{}
+				}
+				c.badAppearances[source] = true
+			}
 			if cover == nil && transient && current.attempts == 1 {
 				current.retry = time.AfterFunc(nowPlayingArtRetry, func() {
 					c.post(func() {
@@ -83,6 +104,21 @@ func (c *artCache) loadNowPlayingOriginal() {
 			}
 		})
 	}()
+}
+
+// One active, bounded original for local album artwork. The import already
+// normalized the real image to at most 1400px, so even smaller legitimate
+// custom pictures are valid and no pixels are invented by an upscaler.
+func loadActiveAppearanceCover(dir, source string) *artwork {
+	if !strings.HasPrefix(source, appearancePrefix) {
+		return nil
+	}
+	bmp, img, err := loadAppearanceArt(dir, spotify.Sized(source, 1400), source)
+	if err != nil {
+		return nil
+	}
+	pal := paletteOf(img)
+	return &artwork{bmp: bmp, backdrop: ui.NewBitmap(blurImage(img)), matrixSource: shrink(img, 112), tint: pal.c1, pal: &pal, highResolution: true}
 }
 
 func activeCoverURLs(source string) []string {

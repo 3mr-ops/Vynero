@@ -1089,7 +1089,7 @@ func (a *app) trackRows(c *ui.Context, tracks []spotify.Track, covers bool, head
 			})
 			var collectionCover ui.Element
 			if covers {
-				collectionCover = a.cover(c, tr.Album.PicURL, 96, 38, 6)
+				collectionCover = a.cover(c, a.trackArtworkSource(tr), 96, 38, 6)
 			}
 			ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
 				name := p.text

@@ -627,7 +627,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 				}
 				info.Children(func() {
 					if mode != "minimal" && t != nil && a.art != nil {
-						art := a.art.get(spotify.Sized(t.Album.PicURL, 96), false)
+						art := a.art.get(spotify.Sized(a.trackArtworkSource(t), 96), false)
 						sz := min(width-8, float32(34))
 						ui.Box(c).Size(sz, sz).Radius(taskbarArtRadius(theme)).Clip().Shrink(0).Background(ink.Alpha(0.12)).
 							Children(func() { artImage(c, bitmap(art), taskbarArtRadius(theme), 1) })
@@ -823,7 +823,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 				if mode != "minimal" && (track != nil && a.art != nil || preview) {
 					var art *artwork
 					if track != nil && a.art != nil {
-						art = a.art.get(spotify.Sized(track.Album.PicURL, 96), false)
+						art = a.art.get(spotify.Sized(a.trackArtworkSource(track), 96), false)
 					}
 					artSize := min(float32(34), height-8)
 					ui.Box(c).Size(artSize, artSize).Radius(taskbarArtRadius(theme)).Clip().Shrink(0).Background(foreground.Alpha(0.12)).

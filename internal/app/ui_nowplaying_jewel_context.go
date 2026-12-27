@@ -90,7 +90,7 @@ func (a *app) captureJewelVisualHold(action string, index int) {
 			for i, offset := range []int{-1, -2, 1, 2} {
 				t := atSlot(at + delta + offset)
 				if t.ID != "" && t.UID != "" {
-					h.targetStack.present[i], h.targetStack.urls[i] = true, t.Album.PicURL
+					h.targetStack.setAlbum(i, t)
 				}
 			}
 		}
@@ -162,7 +162,7 @@ func (a *app) jewelPresentation(c *ui.Context, tr *spotify.Track) jewelVisualFra
 		f.scope = h.scope
 		for i := range f.stack.present {
 			if !f.stack.present[i] && remembered.present[i] {
-				f.stack.present[i], f.stack.urls[i] = true, remembered.urls[i]
+				f.stack.present[i], f.stack.urls[i], f.stack.albums[i] = true, remembered.urls[i], remembered.albums[i]
 			}
 		}
 	}

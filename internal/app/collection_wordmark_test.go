@@ -202,18 +202,15 @@ func TestCollectionWordmarkUI(t *testing.T) {
 			if b.H < 15 || b.W < 30 || b.X < 0 || b.Y < 0 || b.X+b.W > float32(tc.w)+1 || b.Y+b.H > float32(tc.h) {
 				t.Fatalf("wordmark invalid bounds: %+v", b)
 			}
-			// The main graphic is painted in its three-to-one ratio. A low contrast
-			// graphic may have a six-pixel neutral plate; that plate is not a stretch.
-			ratios := []float32{b.W / b.H, (b.W - 12) / (b.H - 12)}
-			if !(ratios[0] > 2.95 && ratios[0] < 3.05 || ratios[1] > 2.95 && ratios[1] < 3.05) {
+			// Normal-mode headings retain the exact canvas ratio with no
+			// contrast plate or padding overriding their alpha.
+			ratio := b.W / b.H
+			if ratio <= 2.95 || ratio >= 3.05 {
 				t.Fatalf("wordmark stretched: %+v", b)
 			}
 			// Inspect the rendered PNG pixels through the real page, not just
 			// the stored image. Sample away from every antialiased edge.
 			pad := float32(0)
-			if ratios[0] < 2.95 || ratios[0] > 3.05 {
-				pad = 6
-			}
 			ink := color.NRGBA{19, 23, 27, 255}
 			if tc.light {
 				ink = color.NRGBA{247, 244, 237, 255}
@@ -227,10 +224,9 @@ func TestCollectionWordmarkUI(t *testing.T) {
 			if !near(sampled.R, ink.R) || !near(sampled.G, ink.G) || !near(sampled.B, ink.B) {
 				t.Fatalf("actual wordmark ink: %v want %v", sampled, ink)
 			}
-			clear := px(.025, .025)
-			if near(clear.R, ink.R) && near(clear.G, ink.G) && near(clear.B, ink.B) {
-				t.Fatalf("PNG margin no longer transparent: %v", clear)
-			}
+			// A real background can intentionally be close to the chosen ink
+			// color. Test its exact transparent composition over controlled
+			// backgrounds in TestWordmarkNormalModeAlphaCompositing.
 			saveTestFrame(t, tt, "wordmark-heading-"+tc.kind+"-"+tc.lang+".png")
 			if tc.kind == "album" {
 				if album.Name != original || album.CoverURL != originalArt {
