@@ -50,7 +50,7 @@ func wordmarkDetails(img image.Image) (ui.Color, ui.Rect, bool) {
 // readers and playback retain the same text and canonical provider IDs.
 // Until the cached image loads, or if the local file is gone, the usual text
 // heading remains. The image is never stretched or re-tinted.
-func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth, maxHeight float32, surface ui.Color) bool {
+func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth, maxHeight float32, _ ui.Color) bool {
 	if maxWidth < 40 || maxHeight < 20 {
 		return false
 	}
@@ -63,12 +63,12 @@ func (a *app) collectionTitleWordmark(c *ui.Context, uri, title string, maxWidth
 	if iw <= 0 || ih <= 0 {
 		return false
 	}
-	// A contrasting backing is used only when the chosen ink and theme
-	// surface have low contrast (or a user explicitly uses high contrast).
-	// It preserves the PNG's alpha and exactly the colors they supplied.
+	// Honor the chosen PNG's alpha even when ink is close to the theme
+	// color: a contrast rectangle makes a transparent logo look opaque.
+	// Only the explicit accessibility high-contrast mode adds a plate.
 	bg := ui.Color{}
 	pad := float32(0)
-	if c.Preferences().HighContrast || paletteContrast(art.wordmarkInk, surface) < 3.5 {
+	if c.Preferences().HighContrast {
 		bg = paletteReadableOn(art.wordmarkInk)
 		pad = 6
 	}
