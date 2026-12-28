@@ -345,9 +345,9 @@ func (a *app) miniLyricsView(c *ui.Context, pal palette) {
 				a.instrumentalNotes(c, gap, 15, pal.text)
 				return
 			}
-			ui.Text(c, line.Text).FontSize(15).FontWeight(650).TextColor(item.AnimateColor("lyric-highlight", color, ui.Snappy))
+			a.lyricText(c, line.Text).FontSize(15).FontWeight(650).TextColor(item.AnimateColor("lyric-highlight", color, ui.Snappy))
 			if line.Translation != "" {
-				ui.Text(c, line.Translation).FontSize(13).TextColor(pal.muted)
+				a.lyricText(c, line.Translation).FontSize(13).TextColor(pal.muted)
 			}
 		})
 	}).Grow(1).MinHeight(0).Padding(6, 2).Gap(10)

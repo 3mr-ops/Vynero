@@ -346,7 +346,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				// Wide compound controls get their own line inside a half-card.
 				// Toggles and short fields stay inline rather than wasting space.
-				if label == l10n.T("Local preview ready") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
+				if label == l10n.T("Arabic lyrics font") || label == l10n.T("Local preview ready") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
 					label == l10n.T("Optional audio models") || label == l10n.T("Adaptive Transition model pack") || label == l10n.T("Karaoke model pack") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
@@ -614,6 +614,9 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
+				row(l10n.T("Arabic lyrics font"), l10n.T("Use this face for Arabic lyrics in the player and taskbar."), func() {
+					a.arabicLyricFontPicker(c.Key("main-arabic-lyrics-font"), p)
+				})
 				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), "", &s.LyricsProvider,
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
 				selectOption("lyrics-style", l10n.T("Lyrics style"), l10n.T("Classic uses a standard scrolling list. Focused enlarges the lyrics and draws attention to the current line."), &s.LyricsStyle,

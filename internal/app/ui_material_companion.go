@@ -348,13 +348,13 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 				a.instrumentalNotes(c, gap, 16, ink)
 				return
 			}
-			original := ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
+			original := a.lyricText(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
 				FontSize(16).FontWeight(680).TextColor(ink).Description(line.Translation)
 			if i == at {
 				original.Current(ui.CurrentItem)
 			}
 			if line.Translation != "" {
-				ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().
+				a.lyricText(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().
 					TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(12).TextColor(ink).AccessHidden(true)
 			}
 		})

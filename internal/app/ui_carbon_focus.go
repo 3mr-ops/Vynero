@@ -115,7 +115,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 								b.Background(p.hover)
 							}
 							b.Children(func() {
-								carbonLyricTypeface(c, ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FontSize(min(26, max(15, w*.023))).TextAlign(ui.Center).MaxLines(2).TextColor(ink), l.Text)
+								carbonLyricTypeface(c, a.lyricText(c, l.Text).Direction(lyricDirection(l.Text)).FontSize(min(26, max(15, w*.023))).TextAlign(ui.Center).MaxLines(2).TextColor(ink), l.Text)
 							})
 							if b.Clicked() {
 								pl.Seek(l.At)
@@ -158,7 +158,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 								if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
 									e := ui.RichText(c.Key("focus-words")).MaxWidthPercent(100).Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
 										MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
-									carbonLyricTypeface(c, e, l.Text)
+									carbonLyricTypeface(c, a.lyricFont(e, l.Text), l.Text)
 									e.Children(func() {
 										for i, word := range l.Words {
 											frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
@@ -174,11 +174,11 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 										}
 									}
 								} else {
-									carbonLyricTypeface(c, ui.Text(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).MaxWidthPercent(100).TextAlign(ui.Center).MaxLines(3), l.Text)
+									carbonLyricTypeface(c, a.lyricText(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).MaxWidthPercent(100).TextAlign(ui.Center).MaxLines(3), l.Text)
 								}
 							})
 							if l.Translation != "" {
-								ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
+								a.lyricText(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
 							}
 						})
 					}

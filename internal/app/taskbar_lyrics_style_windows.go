@@ -65,6 +65,8 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	choose("Lyric animation", taskbarLyricMotions, &s.TaskbarLyricsMotion)
 	choose("Lyrics font", taskbarLyricFonts[:taskbarLegacyFontsAt], &s.TaskbarLyricsFont)
 	choose("Classic fonts", taskbarLyricFonts[taskbarLegacyFontsAt:], &s.TaskbarLyricsFont)
+	ui.Text(c, l10n.T("Arabic lyrics font")).FontSize(13).FontWeight(700).TextColor(p.text)
+	a.arabicLyricFontPicker(c.Key("strip-arabic-lyrics-font"), p)
 	if s.TaskbarLyricsFont == "doto" {
 		ui.Text(c, l10n.T("Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.")).FontSize(12).TextColor(p.muted)
 	}
@@ -80,6 +82,7 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 			pos = elapsed
 		}
 		var cache taskbarPhraseCache
+		cache.setArabicFont(s.LyricsArabicFont)
 		wait := drawTaskbarCue(c, &cache, line, pos, 1, min(360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
 		if demo {
 			if bound := taskbarWordBoundary(line, pos); bound > 0 && (wait == 0 || bound < wait) {

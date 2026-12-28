@@ -303,6 +303,7 @@ type taskbarPhraseKey struct {
 	timed, hc        bool
 }
 type taskbarPhraseCache struct {
+	arabicID string
 	timed    bool
 	pulseInk []ui.Span
 	key      taskbarPhraseKey
@@ -312,6 +313,12 @@ type taskbarPhraseCache struct {
 	spans    []ui.Span
 	bucket   int
 	valid    bool
+}
+
+func (m *taskbarPhraseCache) setArabicFont(id string) {
+	if m.arabicID != id {
+		m.arabicID, m.valid = id, false
+	}
 }
 
 func (m *taskbarPhraseCache) linePages(c *ui.Context, text string, w float32) []string {
@@ -354,8 +361,9 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 	}
 	w := max(1, long-26)
 	if !m.valid || m.key != key {
-		*m = taskbarPhraseCache{key: key, valid: true, bucket: -9999}
+		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999}
 		m.font = taskbarLyricsTypeface(c, font, l.Text, short)
+		m.font.family = arabicLyricStack(m.arabicID, l.Text, m.font.family)
 		m.size = min(22, max(12, short*.53)) * m.font.scale
 		// Different scripts have different ascenders/descenders. Fit actual glyph
 		// extent, not an arbitrary number of lines estimated from Latin metrics.

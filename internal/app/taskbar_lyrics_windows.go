@@ -322,6 +322,7 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 			// The shared gap clock schedules its own end; no pending vocal animation.
 			return
 		}
+		a.taskbarLyricsPaint.setArabicFont(a.settings.LyricsArabicFont)
 		wait := drawTaskbarCue(c, &a.taskbarLyricsPaint, line, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing)
 		if wait > 0 && (f.wait == 0 || wait < f.wait) {
 			f.wait = wait

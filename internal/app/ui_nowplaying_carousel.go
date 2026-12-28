@@ -1308,10 +1308,10 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			Padding(12, w*.13, 55, w*.13).Center().Gap(16)
 		body.Children(func() {
 			width := w * .74
-			current := a.carouselLyrics.line(0, tr.ID, &lines[cur], c.Theme().Font, size, width)
+			current := a.carouselLyrics.line(0, tr.ID, &lines[cur], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur].Text, c.Theme().Font), size, width)
 			var previous *carouselLyricLine
 			if !reduced && cur > 0 && l.At-lines[cur-1].End < 2*time.Second && pos < l.At+450*time.Millisecond {
-				previous = a.carouselLyrics.line(1, tr.ID, &lines[cur-1], c.Theme().Font, size, width)
+				previous = a.carouselLyrics.line(1, tr.ID, &lines[cur-1], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur-1].Text, c.Theme().Font), size, width)
 				if a.playbackPlayer().Playing() {
 					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
@@ -1359,7 +1359,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				}
 			}
 			if l.Translation != "" {
-				ui.Text(c.Key("translation"), l.Translation).FillWidth().Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).
+				a.lyricText(c.Key("translation"), l.Translation).FillWidth().Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).
 					FontSize(size * .43).FontWeight(600).TextColor(white.Alpha(.67))
 			}
 			// Keep the preview's two-line area stable, even while it dissolves.
@@ -1372,7 +1372,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			if cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) {
 				reveal = max(l.At, lines[cur+1].At-5*time.Second)
 				if pos >= reveal {
-					upcoming = a.carouselLyrics.line(2, tr.ID, &lines[cur+1], c.Theme().Font, previewSize, width)
+					upcoming = a.carouselLyrics.line(2, tr.ID, &lines[cur+1], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur+1].Text, c.Theme().Font), previewSize, width)
 					nextBox.Role(ui.RoleText).Label(lines[cur+1].Text)
 				} else if a.playbackPlayer().Playing() {
 					c.After(max(time.Millisecond, time.Duration(float64(reveal-pos)/max(.1, a.playbackPlayer().Rate()))))
@@ -1380,7 +1380,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			}
 			if !reduced && cur > 0 && !lyrics.IsCredit(l.Text) &&
 				!carouselWasQuietBefore(lines, cur) && pos < l.At+450*time.Millisecond {
-				promoted = a.carouselLyrics.line(3, tr.ID, &lines[cur], c.Theme().Font, previewSize, width)
+				promoted = a.carouselLyrics.line(3, tr.ID, &lines[cur], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur].Text, c.Theme().Font), previewSize, width)
 				if a.playbackPlayer().Playing() {
 					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}

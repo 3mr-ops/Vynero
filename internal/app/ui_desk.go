@@ -418,6 +418,11 @@ func (d *desk) lyrics(c *ui.Context) {
 	fade.n = len(main.words)
 	fade.primary, fade.joined = main.words, lyricContainsStrongRTL(main.text)
 	rows := layout(lines, cur, main, under)
+	if cur >= 0 {
+		for i := range rows {
+			rows[i].font = arabicLyricStack(a.settings.LyricsArabicFont, rows[i].text, "")
+		}
+	}
 	w, h := c.Size()
 	showTitle := tr != nil && cur >= 0 && a.settings.DeskTrackTitle
 	title := ""
@@ -468,17 +473,17 @@ func deskPaintSizes(c *ui.Context, rows []deskRow, title string, desired, width,
 		row := &rows[i]
 		row.size *= desired
 		if row.words == nil && row.text != "" {
-			_, h := c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			_, h := c.MeasureText(width, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 			// Very long translated lines get a second readable line.
-			_, one := c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			_, one := c.MeasureText(0, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 			if h > one*2.1 {
 				for range 6 {
 					if h <= one*2.1 {
 						break
 					}
 					row.size *= .9
-					_, h = c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
-					_, one = c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+					_, h = c.MeasureText(width, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
+					_, one = c.MeasureText(0, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 				}
 			}
 			fixed += h + 2
@@ -516,7 +521,7 @@ func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
 	if !row.joined && len(row.words) > 0 {
 		for i, word := range row.words {
 			text := strings.TrimRight(word.Text, " ")
-			w, h := c.MeasureText(0, ui.Span{Text: text, Size: row.size, Weight: 800})
+			w, h := c.MeasureText(0, ui.Span{Font: row.font, Text: text, Size: row.size, Weight: 800})
 			if w > width-4 {
 				// One unspaced token (e.g. CJK) can wrap as a shaped paragraph.
 				row.joined = true
@@ -540,7 +545,7 @@ func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
 	if text == "" {
 		text = "M"
 	}
-	_, h := c.MeasureText(width, ui.Span{Text: text, Size: row.size, Weight: 800})
+	_, h := c.MeasureText(width, ui.Span{Font: row.font, Text: text, Size: row.size, Weight: 800})
 	return h + 2
 }
 
@@ -551,6 +556,9 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 	case row.joined && row.words != nil:
 		e := deskShadow(ui.RichText(c.Key(deskBit{row.line, row.text, -2})).Direction(lyricDirection(row.text)).
 			Width(width).TextAlign(deskParagraphAlignment(row.justify, c.Direction(), lyricDirection(row.text))).FontSize(row.size).FontWeight(800).PassThrough())
+		if row.font != "" {
+			e.Font(row.font)
+		}
 		e.Children(func() {
 			for i, word := range row.words {
 				ui.Text(c.Key(i), word.Text).TextColor(row.color(i))
@@ -578,6 +586,9 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 	case row.text != "":
 		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).Direction(lyricDirection(row.text)).
 			Width(width).TextAlign(ui.Center).FontSize(row.size).FontWeight(600).TextColor(white.Alpha(.78)).PassThrough())
+		if row.font != "" {
+			e.Font(row.font)
+		}
 		if motion.under != nil {
 			motion.under(fade, e)
 		} else {
@@ -648,6 +659,7 @@ var deskCrossfade = deskMotion{
 // deskRow is a row of the desktop lyrics: the words of line, or with no
 // words, text under a line, or with no text either, room for a line.
 type deskRow struct {
+	font    string
 	line    int // keys its words (deskBit)
 	text    string
 	words   []lyrics.Word

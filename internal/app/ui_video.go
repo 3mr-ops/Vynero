@@ -429,7 +429,7 @@ func (a *app) mvLyrics(c *ui.Context, controls bool) {
 		AnimatePose(pose, ui.Animation{Duration: 200 * time.Millisecond}).Children(func() {
 		caption := func(text string, size float32, color ui.Color) {
 			ui.Box(c).Padding(4, 12).Radius(8).Background(black.Alpha(0.55)).PassThrough().Children(func() {
-				ui.Text(c, text).FontSize(size).FontWeight(700).TextColor(color).TextAlign(ui.Center).PassThrough()
+				a.lyricText(c, text).FontSize(size).FontWeight(700).TextColor(color).TextAlign(ui.Center).PassThrough()
 			})
 		}
 		caption(l.Text, f, white)

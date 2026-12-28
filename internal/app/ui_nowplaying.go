@@ -1042,9 +1042,9 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		ui.Scroll(c.Key("plain-lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, 24, 0).Children(func() {
 			ui.Column(c).FillWidth().Gap(16).Padding(10, 12).Children(func() {
 				for _, line := range lines {
-					ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
+					a.lyricText(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
 					if line.Translation != "" {
-						ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(translationSize).TextColor(white.Alpha(0.70))
+						a.lyricText(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(translationSize).TextColor(white.Alpha(0.70))
 					}
 				}
 			})
@@ -1151,9 +1151,9 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							// replacing a long line must not bump the surrounding list.
 							ui.Box(c.Key("rest-place")).FillWidth().MinHeight(lyricSize * 1.25).Children(func() {
 								ui.Column(c).FillWidth().Gap(6).Opacity(0).AccessHidden(true).Children(func() {
-									ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-.4)
+									a.lyricText(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-.4)
 									if l.Translation != "" {
-										ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().FontSize(translationSize).FontWeight(600)
+										a.lyricText(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().FontSize(translationSize).FontWeight(600)
 									}
 								})
 								ui.Row(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).AlignItems(ui.Center).Children(func() { a.instrumentalNotes(c, gap, lyricSize*.73, white) })
@@ -1175,7 +1175,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							// Only its ink, glow and scale change with the song clock.
 							reduced := c.Preferences().ReduceMotion
 							paintOnly := !reduced && !tr.Episode
-							paragraph := ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).JoinedRTLInk(arabicLyric(l.Text))
+							paragraph := a.lyricFont(ui.RichText(c.Key("words")), l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).JoinedRTLInk(arabicLyric(l.Text))
 							paragraph.Children(func() {
 								for wi, wd := range l.Words {
 									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
@@ -1214,13 +1214,13 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 								}
 							}
 						} else {
-							lineText := ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white).JoinedRTLInk(arabicLyric(l.Text))
+							lineText := a.lyricText(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white).JoinedRTLInk(arabicLyric(l.Text))
 							if jewel && on && !l.Unsynced && !c.Preferences().ReduceMotion {
 								lineText.TextShadow(0, 0, 9, white.Alpha(.36))
 							}
 						}
 						if l.Translation != "" {
-							ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))
+							a.lyricText(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().TextAlign(lyricTranslationAlignment(l.Text, l.Translation)).FontSize(translationSize).FontWeight(600).TextColor(white.Alpha(0.7))
 						}
 					})
 				})

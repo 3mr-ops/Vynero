@@ -184,6 +184,7 @@ type settings struct {
 	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
 	TaskbarLyricsMotion       string `json:"taskbarLyricsMotion,omitempty"`
 	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
+	LyricsArabicFont          string `json:"lyricsArabicFont,omitempty"`
 	TaskbarLyricsFont         string `json:"taskbarLyricsFont,omitempty"`
 }
 

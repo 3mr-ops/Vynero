@@ -143,10 +143,10 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 			// The translation, and the line coming next, along the foot.
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).PaddingX(w * 0.1).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
 				if !rest && cur >= 0 && lines[cur].Translation != "" {
-					ui.Text(c.Key("translation"), lines[cur].Translation).Direction(lyricDirection(lines[cur].Translation)).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
+					a.lyricText(c.Key("translation"), lines[cur].Translation).Direction(lyricDirection(lines[cur].Translation)).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
 				if cur+1 < len(lines) {
-					ui.Text(c.Key("next"), lines[cur+1].Text).Direction(lyricDirection(lines[cur+1].Text)).FontSize(16).TextColor(white.Alpha(0.58)).TextAlign(ui.Center)
+					a.lyricText(c.Key("next"), lines[cur+1].Text).Direction(lyricDirection(lines[cur+1].Text)).FontSize(16).TextColor(white.Alpha(0.58)).TextAlign(ui.Center)
 				}
 			})
 		})
@@ -222,6 +222,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	} else if mixed {
 		font = appFontDefault
 	}
+	font = arabicLyricStack(a.settings.LyricsArabicFont, l.Text, font)
 	if dir == ui.RightToLeft || mixed {
 		f = min(f, max(24, h*0.085))
 	}
@@ -230,7 +231,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	if c.Preferences().ReduceMotion || len(l.Words) == 0 || mixed {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
 			Center().PaddingX(w * 0.11).Opacity(fade).PassThrough().Children(func() {
-			ui.Text(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
+			a.lyricText(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
 				LineHeight(1.38).TextAlign(ui.Center).TextColor(white)
 		})
 		return
