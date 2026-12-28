@@ -78,25 +78,25 @@ func TestTaskbarLyricsClockDissolvesAndSleeps(t *testing.T) {
 	lines := []lyrics.Line{{At: 2 * time.Second, End: 4 * time.Second, Text: "First fixture"}, {At: 5 * time.Second, End: 6 * time.Second, Text: "Second fixture"}, {At: 15 * time.Second, End: 17 * time.Second, Text: "Last fixture"}}
 	check := func(pos time.Duration, text string, alpha float32, wait time.Duration, reduce bool) {
 		t.Helper()
-		f := taskbarLyricAt(lines, pos, reduce)
+		f := taskbarLyricAt(lines, pos)
 		if f.text != text || math.Abs(float64(f.alpha-alpha)) > .001 || f.wait != wait {
 			t.Fatalf("at %v reduce=%v: got %+v, want %q %.2f %v", pos, reduce, f, text, alpha, wait)
 		}
 	}
 	check(time.Second, "", 0, time.Second, false)
-	check(2*time.Second, "First fixture", 0, 16*time.Millisecond, false)
-	check(2*time.Second+110*time.Millisecond, "First fixture", .5, 16*time.Millisecond, false)
-	check(3*time.Second, "First fixture", 1, 1780*time.Millisecond, false)
-	check(5*time.Second-110*time.Millisecond, "First fixture", .5, 16*time.Millisecond, false)
-	check(5*time.Second, "Second fixture", 0, 16*time.Millisecond, false)
-	check(6*time.Second+890*time.Millisecond, "Second fixture", .5, 16*time.Millisecond, false)
+	check(2*time.Second, "First fixture", 1, 3*time.Second, false)
+	check(2*time.Second+110*time.Millisecond, "First fixture", 1, 2890*time.Millisecond, false)
+	check(3*time.Second, "First fixture", 1, 2*time.Second, false)
+	check(5*time.Second-110*time.Millisecond, "First fixture", 1, 110*time.Millisecond, false)
+	check(5*time.Second, "Second fixture", 1, 2*time.Second, false)
+	check(6*time.Second+890*time.Millisecond, "Second fixture", 1, 110*time.Millisecond, false)
 	check(9*time.Second, "", 0, 6*time.Second, false)
-	check(16*time.Second, "Last fixture", 1, 1780*time.Millisecond, false)
+	check(16*time.Second, "Last fixture", 1, 2*time.Second, false)
 	check(18*time.Second, "", 0, 0, false)
 	check(2*time.Second, "First fixture", 1, 3*time.Second, true)
 	check(5*time.Second-110*time.Millisecond, "First fixture", 1, 110*time.Millisecond, true)
 	check(9*time.Second, "", 0, 6*time.Second, true)
-	if f := taskbarLyricAt([]lyrics.Line{{Text: "No timing", Unsynced: true}}, time.Second, false); f != (taskbarLyricFrame{}) {
+	if f := taskbarLyricAt([]lyrics.Line{{Text: "No timing", Unsynced: true}}, time.Second); f != (taskbarLyricFrame{}) {
 		t.Fatalf("guessed unsynced text: %+v", f)
 	}
 }

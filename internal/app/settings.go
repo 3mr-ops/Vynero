@@ -182,6 +182,7 @@ type settings struct {
 	m2mInstalled bool   // checked at startup or after explicit setup
 
 	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
+	TaskbarLyricsMotion       string `json:"taskbarLyricsMotion,omitempty"`
 	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
 	TaskbarLyricsFont         string `json:"taskbarLyricsFont,omitempty"`
 }

@@ -298,6 +298,8 @@ type app struct {
 	miniPage              int
 	miniExpanded          bool
 	taskbarWidget         *mygo.Window
+	taskbarLyricsPaint    taskbarPhraseCache
+	taskbarLyricsPreview  time.Time
 	taskbarLyricsWindow   *mygo.Window
 	taskbarLyricsStatus   string
 	taskbarRegionRadius   uintptr
