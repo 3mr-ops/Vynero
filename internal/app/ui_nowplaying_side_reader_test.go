@@ -52,6 +52,13 @@ func TestNoLyricsReaderCentersAndRetainsPendingGeometry(t *testing.T) {
 					t.Fatal("pending first fetch prematurely centered cover")
 				}
 				a.pl.SetLyrics(nil)
+				v.Frame()
+				v.Advance(80 * time.Millisecond)
+				closing := center()
+				target := float32(w) * .5
+				if (waiting-target)*(closing-target) < 0 || math.Abs(float64(closing-target)) >= math.Abs(float64(waiting-target)) {
+					t.Fatalf("cover crossed the center before the reader closed: %.1f → %.1f", waiting, closing)
+				}
 				settle(v)
 				centered := center()
 				if math.Abs(float64(centered-float32(w)*.5)) > 18 {

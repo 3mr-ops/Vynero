@@ -110,7 +110,7 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 				})
 			})
 		}
-		if a.npLyricsMissing {
+		if a.sideReaderArtLeads(chassis, f) {
 			drawMedia()
 			drawReadout()
 		} else {

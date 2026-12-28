@@ -82,7 +82,7 @@ func (a *app) signalPlayerContent(c *ui.Context, tr *spotify.Track, art *artwork
 	split.Children(func() {
 		reader := func() { a.sideReader(c, f, w-2*inset-posterWidth-14, func() { a.signalPlayerReadout(c, tr, h, s) }) }
 		poster := func() { a.signalPlayerPoster(c, tr, art, tint, posterWidth, albumSize, s) }
-		if a.npLyricsMissing {
+		if a.sideReaderArtLeads(split, f) {
 			poster()
 			reader()
 		} else {

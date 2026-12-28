@@ -47,6 +47,19 @@ func (a *app) sideReaderMotion(c *ui.Context, row ui.Element, gap float32) float
 	return f
 }
 
+// Nothing and Signal traditionally put their lyrics before the cover.
+// Change direction only at the centered rest position, never jump the
+// physical cover to the other edge when a completed miss begins closing.
+func (a *app) sideReaderArtLeads(row ui.Element, f float32) bool {
+	type order struct{ lead, closed bool }
+	state := ui.Local(row, "side-reader-order", func() order { return order{a.npLyricsMissing, f <= 0} })
+	if f <= 0 || state.closed {
+		state.lead = a.npLyricsMissing
+		state.closed = f <= 0
+	}
+	return state.lead
+}
+
 func (a *app) sideReader(c *ui.Context, f, width float32, draw func()) {
 	if f <= 0 || width <= 0 {
 		return
