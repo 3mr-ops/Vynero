@@ -138,7 +138,7 @@ func (d *desk) setTopDock(top bool) {
 func (a *app) setDesk(on bool) {
 	a.settings.DeskLyrics = on
 	if d := a.desk; d != nil {
-		d.preview = on && !a.pl.Playing()
+		d.preview = on && !a.playbackPlayer().Playing()
 		if d.preview && !a.settings.DeskLocked {
 			d.options = true
 		}
@@ -158,13 +158,13 @@ func (a *app) toggleDesk() {
 // deskShown says the desk lyrics show: on, and, hiding them when paused,
 // playing.
 func (a *app) deskShown() bool {
-	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.pl.Playing() || (a.desk != nil && a.desk.preview))
+	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.playbackPlayer().Playing() || (a.desk != nil && a.desk.preview))
 }
 
 // syncDesk shows or hides the desk window as deskShown asks.
 func (a *app) syncDesk() {
 	if a.desk != nil {
-		if a.pl.Playing() {
+		if a.playbackPlayer().Playing() {
 			a.desk.preview = false
 		}
 		a.desk.setEnabled(a.deskShown())
@@ -331,7 +331,7 @@ func (d *desk) view(c *ui.Context) {
 // and a way to close the lyrics.
 func (d *desk) tools(c *ui.Context, shown float32) {
 	a := d.a
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Row(c).Direction(ui.LeftToRight).Gap(2).AlignItems(ui.Center).Opacity(shown).Children(func() {
 		if iconButton(c.Key("prev"), iconPrev, 16, white, l10n.T("Previous")).Clicked() {
 			pl.Prev()
@@ -368,7 +368,7 @@ func (d *desk) tools(c *ui.Context, shown float32) {
 // name and artists, or nothing playing, the app's name.
 func (d *desk) lyrics(c *ui.Context) {
 	a := d.a
-	pl := a.pl
+	pl := a.playbackPlayer()
 	tr := pl.Current()
 	lines, loaded := pl.Lyrics()
 	if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
@@ -848,7 +848,7 @@ func (d *desk) wordColors(c *ui.Context, l *lyrics.Line, pos time.Duration, play
 	// Build the actual word colors only while playback changes them; a
 	// silent gap waits in wall time for the next word. Keep the existing
 	// reduced-motion cadence rather than forcing rapid semantic builds.
-	pl := d.a.pl
+	pl := d.a.playbackPlayer()
 	if playing {
 		if c.Preferences().ReduceMotion {
 			if wait, ok := wordsWait(l, pos, pl.Rate()); ok {
@@ -878,7 +878,7 @@ func (d *desk) tint() ui.Color {
 			return k.color
 		}
 	}
-	if tr := a.pl.Current(); tr != nil {
+	if tr := a.playbackPlayer().Current(); tr != nil {
 		if art := a.art.get(spotify.Sized(a.trackArtworkSource(tr), 96), false); art != nil && !art.failed {
 			return art.tint.Mix(white, 0.3)
 		}
@@ -940,7 +940,7 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 					}
 				}
 				swatch("", l10n.T("Follow the cover"), func() {
-					if tr := a.pl.Current(); tr != nil {
+					if tr := a.playbackPlayer().Current(); tr != nil {
 						a.cover(c, a.trackArtworkSource(tr), 96, 20, 10)
 						return
 					}

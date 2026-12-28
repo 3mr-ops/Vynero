@@ -279,9 +279,9 @@ func (a *app) syncTaskbarWidget() {
 			w.Close()
 		}
 	} else {
-		hasTrack := a.pl.Current() != nil
+		hasTrack := a.playbackPlayer().Current() != nil
 		now := time.Now()
-		if !hasTrack || a.pl.Playing() {
+		if !hasTrack || a.playbackPlayer().Playing() {
 			a.taskbarPausedAt = time.Time{}
 		} else if a.taskbarPausedAt.IsZero() {
 			a.taskbarPausedAt = now
@@ -601,7 +601,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 	if width < 18 || height < 128 {
 		return
 	}
-	t := a.pl.Current()
+	t := a.playbackPlayer().Current()
 	p := paletteFor(c.Theme())
 	theme, mode := a.settings.TaskbarTheme, a.settings.TaskbarMode
 	style := taskbarWidgetColors(theme, a.settings.TaskbarPalette, a.settings.TaskbarColor, a.trackAccent(t, p.accent))
@@ -665,7 +665,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 			}
 			transport.Children(func() {
 				if control("prev", iconPrev, 11, l10n.T("Previous")).Disabled(t == nil).Clicked() {
-					a.pl.Prev()
+					a.playbackPlayer().Prev()
 				}
 				play := ui.ButtonBase(c.Key("play")).Size(controlWidth, button).Shrink(0).Radius(999).
 					Center().FocusRing(false).Cursor(ui.CursorPointer).Label(l10n.T("Play/Pause")).Disabled(t == nil)
@@ -676,12 +676,12 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 				}
 				play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk)
 				play = taskbarConceptKey(play, theme, style, true)
-				play.Children(func() { playPause(c, play, a.pl.Playing(), 12) })
+				play.Children(func() { playPause(c, play, a.playbackPlayer().Playing(), 12) })
 				if play.Clicked() {
-					a.pl.TogglePlay()
+					a.playbackPlayer().TogglePlay()
 				}
 				if control("next", iconNext, 11, l10n.T("Next")).Disabled(t == nil).Clicked() {
-					a.pl.Next()
+					a.playbackPlayer().Next()
 				}
 			})
 			if height >= 310 {
@@ -731,16 +731,16 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 }
 
 func (a *app) sideTaskbarTimeline(c *ui.Context, style taskbarStyle, title string) {
-	dur := a.pl.Duration().Seconds()
+	dur := a.playbackPlayer().Duration().Seconds()
 	st := &a.taskbarScrub
 	if !st.active && !st.held {
-		st.v = a.pl.Position().Seconds()
+		st.v = a.playbackPlayer().Position().Seconds()
 	}
 	ui.Column(c.Key("timeline")).FillWidth().Grow(1).MinHeight(0).Gap(5).AlignItems(ui.Center).Children(func() {
 		metadataText(c, title).FillWidth().FontSize(11).FontWeight(700).TextColor(style.ink).MaxLines(2)
 		bar := ui.SliderBase(c.Key("taskbar-seek"), &st.v, 0, max(1, dur)).Vertical().FillWidth().
 			Grow(1).MinHeight(0).PaddingY(4).FocusRing(false).Label(l10n.T("Playback position")).
-			Disabled(a.pl.Current() == nil || dur <= 0).Cursor(ui.CursorPointer)
+			Disabled(a.playbackPlayer().Current() == nil || dur <= 0).Cursor(ui.CursorPointer)
 		bar.HandleInput(func(ev ui.InputEvent) bool {
 			switch ev.Kind {
 			case ui.InputPointerDown:
@@ -756,7 +756,7 @@ func (a *app) sideTaskbarTimeline(c *ui.Context, style taskbarStyle, title strin
 		case st.active || bar.Changed():
 			st.active = false
 			if dur > 0 {
-				a.pl.Seek(secs(min(st.v, max(0, dur-1))))
+				a.playbackPlayer().Seek(secs(min(st.v, max(0, dur-1))))
 			}
 		}
 		hot := bar.Hovered() || st.held
@@ -774,13 +774,13 @@ func (a *app) sideTaskbarTimeline(c *ui.Context, style taskbarStyle, title strin
 				p.Fill(ui.Rect{X: x - 4, Y: head - 4, W: 8, H: 8}, style.ink, 4)
 			}
 		})
-		ui.Text(c, clock(a.pl.Position())).FontSize(9).FontFeatures("tnum").TextColor(style.ink.Alpha(0.76)).SingleLine()
+		ui.Text(c, clock(a.playbackPlayer().Position())).FontSize(9).FontFeatures("tnum").TextColor(style.ink.Alpha(0.76)).SingleLine()
 	})
 	a.tickTimes(c)
 }
 
 func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
-	track := a.pl.Current()
+	track := a.playbackPlayer().Current()
 	p := paletteFor(c.Theme())
 	tint := a.trackAccent(track, p.accent)
 	theme := a.settings.TaskbarTheme
@@ -870,7 +870,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		}
 		transport.Children(func() {
 			if control("prev", iconPrev, 11, buttonWidth, l10n.T("Previous")).Disabled(track == nil && !preview).Clicked() && !preview {
-				a.pl.Prev()
+				a.playbackPlayer().Prev()
 			}
 			play := ui.ButtonBase(c.Key("play")).Size(buttonWidth+3, controlHeight).Shrink(0).Radius(999).Center().FocusRing(false).
 				Cursor(ui.CursorPointer).Label(l10n.T("Play/Pause")).Disabled(track == nil && !preview)
@@ -881,12 +881,12 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 			}
 			play.Background(play.AnimateColor("fill", fill, ui.Snappy)).TextColor(style.buttonInk)
 			play = taskbarConceptKey(play, theme, style, true)
-			play.Children(func() { playPause(c, play, a.pl.Playing(), 12) })
+			play.Children(func() { playPause(c, play, a.playbackPlayer().Playing(), 12) })
 			if play.Clicked() && !preview {
-				a.pl.TogglePlay()
+				a.playbackPlayer().TogglePlay()
 			}
 			if control("next", iconNext, 11, buttonWidth, l10n.T("Next")).Disabled(track == nil && !preview).Clicked() && !preview {
-				a.pl.Next()
+				a.playbackPlayer().Next()
 			}
 		})
 		utility := ui.Row(c.Key("utility")).AlignItems(ui.Center).Gap(3).Shrink(0)
@@ -971,8 +971,8 @@ func (a *app) taskbarTimeline(c *ui.Context, style taskbarStyle, title string, w
 			ui.Text(c, title).Direction(lyricDirection(title)).FillWidth().TextAlign(ui.Start).FontSize(11).FontWeight(700).TextColor(style.ink).SingleLine()
 		}
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-			at := clock(a.pl.Position())
-			if preview && a.pl.Current() == nil {
+			at := clock(a.playbackPlayer().Position())
+			if preview && a.playbackPlayer().Current() == nil {
 				at = "1:36"
 			}
 			if width >= 300 {
@@ -989,7 +989,7 @@ func (a *app) taskbarTimeline(c *ui.Context, style taskbarStyle, title string, w
 				return
 			}
 			a.scrubber(c.Key("taskbar-seek"), &a.taskbarScrub, style.ink.Alpha(0.18), style.accent, 12, ui.Transparent).
-				Grow(1).MinWidth(0).Disabled(a.pl.Current() == nil)
+				Grow(1).MinWidth(0).Disabled(a.playbackPlayer().Current() == nil)
 			a.tickTimes(c)
 		})
 	})

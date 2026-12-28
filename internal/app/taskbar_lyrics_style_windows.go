@@ -11,10 +11,10 @@ import (
 )
 
 func (a *app) taskbarLyricArtwork(background string) taskbarLyricArtwork {
-	if background != "album" || a.art == nil || a.pl.Current() == nil {
+	if background != "album" || a.art == nil || a.playbackPlayer().Current() == nil {
 		return taskbarLyricArtwork{}
 	}
-	if cover := a.art.getCover(a.trackArtworkSource(a.pl.Current()), 120, true); cover != nil && !cover.failed {
+	if cover := a.art.getCover(a.trackArtworkSource(a.playbackPlayer().Current()), 120, true); cover != nil && !cover.failed {
 		return taskbarLyricArtwork{materialNeutralBackdrop(cover), cover.tint}
 	}
 	return taskbarLyricArtwork{}
@@ -26,15 +26,15 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	if s.TaskbarLyrics {
 		status := a.taskbarLyricsStatus
 		if status == "" {
-			lines, loaded := a.pl.Lyrics()
-			status = taskbarLyricDataStatus(true, a.pl.Current() != nil, loaded, lines)
+			lines, loaded := a.playbackPlayer().Lyrics()
+			status = taskbarLyricDataStatus(true, a.playbackPlayer().Current() != nil, loaded, lines)
 			if status == "" {
 				status = "Waiting for taskbar placement."
 			}
 		}
 		ui.Text(c, l10n.T(status)).FontSize(12).TextColor(p.muted)
 		if status == "No lyrics were returned for this song." && motionButton(c.Key("retry-taskbar-lyrics"), l10n.T("Retry lyrics")).Clicked() {
-			if a.pl.RetryMissingLyrics() {
+			if a.playbackPlayer().RetryMissingLyrics() {
 				a.setTaskbarLyricsStatus("Loading lyrics.")
 				a.redraw()
 			}
