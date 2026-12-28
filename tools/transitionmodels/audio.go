@@ -5,7 +5,6 @@ package main
 import (
 	"encoding/binary"
 	"errors"
-	"io"
 	"math"
 	"math/cmplx"
 	"math/rand"
@@ -33,86 +32,6 @@ func generated(n int) pcm {
 	return a
 }
 
-// Only local, explicitly selected uncompressed mono/stereo 44.1 kHz PCM16 WAV.
-// Read at most the samples we need; no network protocols, media service or recording.
-func wavWindow(path string, limit int, tail bool) (pcm, float64, error) {
-	var a pcm
-	if !validLocalPath(path) || !isLocalDisk(path) {
-		return a, 0, errors.New("select a regular WAV on a local disk")
-	}
-	f, e := os.Open(path)
-	if e != nil {
-		return a, 0, e
-	}
-	defer f.Close()
-	fi, e := f.Stat()
-	if e != nil || !fi.Mode().IsRegular() {
-		return a, 0, errors.New("not a regular WAV")
-	}
-	var h [12]byte
-	if _, e = io.ReadFull(f, h[:]); e != nil || string(h[:4]) != "RIFF" || string(h[8:]) != "WAVE" {
-		return a, 0, errors.New("only uncompressed RIFF WAV files are supported")
-	}
-	end := int64(binary.LittleEndian.Uint32(h[4:])) + 8
-	if end > fi.Size() || end < 12 {
-		return a, 0, errors.New("invalid WAV length")
-	}
-	channels := 0
-	for n, pos := 0, int64(12); pos < end && n < 256; n++ {
-		var chunk [8]byte
-		if _, e = f.ReadAt(chunk[:], pos); e != nil {
-			return a, 0, e
-		}
-		ln := int64(binary.LittleEndian.Uint32(chunk[4:]))
-		pos += 8
-		if pos+ln > end {
-			return a, 0, errors.New("invalid WAV chunk")
-		}
-		switch string(chunk[:4]) {
-		case "fmt ":
-			var b [16]byte
-			if ln < 16 {
-				return a, 0, errors.New("short WAV format")
-			}
-			if _, e = f.ReadAt(b[:], pos); e != nil {
-				return a, 0, e
-			}
-			channels = int(binary.LittleEndian.Uint16(b[2:]))
-			if binary.LittleEndian.Uint16(b[:]) != 1 || binary.LittleEndian.Uint32(b[4:]) != rate || binary.LittleEndian.Uint16(b[14:]) != 16 || (channels != 1 && channels != 2) || int(binary.LittleEndian.Uint16(b[12:])) != 2*channels {
-				return a, 0, errors.New("select an uncompressed 44.1 kHz 16-bit mono or stereo WAV")
-			}
-		case "data":
-			if channels == 0 {
-				return a, 0, errors.New("missing WAV format")
-			}
-			total := int(ln / int64(2*channels))
-			if total < rate {
-				return a, 0, errors.New("WAV shorter than one second")
-			}
-			n := min(total, limit)
-			start := 0
-			if tail {
-				start = total - n
-			}
-			raw := make([]byte, n*2*channels)
-			if _, e = f.ReadAt(raw, pos+int64(start*2*channels)); e != nil {
-				return a, 0, e
-			}
-			a = pcm{make([]float32, n), make([]float32, n)}
-			for j := range a.l {
-				off := j * 2 * channels
-				a.l[j] = float32(int16(binary.LittleEndian.Uint16(raw[off:]))) / 32768
-				a.r[j] = a.l[j]
-				if channels == 2 {
-					a.r[j] = float32(int16(binary.LittleEndian.Uint16(raw[off+2:]))) / 32768
-				}
-			}
-			return a, float64(start) / rate, nil
-		}
-		pos += ln + (ln & 1)
-	}
-	return a, 0, errors.New("no usable WAV data")
-}
 func mirror(i, n int) int {
 	if n <= 1 {
 		return 0

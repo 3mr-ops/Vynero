@@ -54,14 +54,14 @@ func TestWaveAndOutputBoundaries(t *testing.T) {
 	if writeNewWAV(w, generated(rate)) == nil {
 		t.Fatal("input overwritten")
 	}
-	a, offset, e := wavWindow(w, rate, true)
+	a, offset, e := audioWindow(w, rate, true)
 	if e != nil || offset != 2 || len(a.r) != rate {
 		t.Fatal(offset, e)
 	}
-	if _, _, e = wavWindow("https://example.invalid/x.wav", rate, false); e == nil {
+	if _, _, e = audioWindow("https://example.invalid/x.wav", rate, false); e == nil {
 		t.Fatal("accepted remote")
 	}
-	if _, _, e = wavWindow(`\\share\x.wav`, rate, false); e == nil {
+	if _, _, e = audioWindow(`\\share\x.wav`, rate, false); e == nil {
 		t.Fatal("accepted network path")
 	}
 }

@@ -63,3 +63,13 @@ The Geist Project Authors — Geist Sans, unmodified variable TrueType; Geist-OF
   Archive entry geist-font/Geist/variable/Geist[wght].ttf (bundled as internal/app/fonts/GeistSans.ttf)
   Embedded typeface version 1.900; variable wght 100–900.
   SHA-256 7f57c0a648bad24a125960ce59b4e646c9ee9ebcdaf4b36f4eeca32eb54d847a
+
+Optional AutoMix/Karaoke local audio worker codecs
+-------------------------------------------------
+github.com/hajimehoshi/go-mp3 v0.3.4 — github.com_hajimehoshi_go-mp3-LICENSE (Apache-2.0)
+github.com/icza/bitio v1.1.0 — github.com_icza_bitio-LICENSE (Apache-2.0)
+github.com/mewkiz/flac v1.0.14 — github.com_mewkiz_flac-LICENSE (Unlicense)
+github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d — github.com_mewkiz_pkg-UNLICENSE
+ github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 — github.com_mewpkg_term-UNLICENSE
+The codecs are pinned to MyGo's existing dependency versions; they are used only
+for explicit local file decoding in the optional worker, not provider streams.

@@ -77,21 +77,21 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 		a = generated(n)
 	case "mix-preview":
 		if len(args) != 4 {
-			return r, errors.New("select two local PCM WAV tracks and a new preview WAV destination")
+			return r, errors.New("select two local WAV, MP3 or FLAC tracks and a new preview WAV destination")
 		}
 		r.Pack = "automix"
 	case "analyze":
 		if len(args) != 2 {
-			return r, errors.New("select an authorized local WAV")
+			return r, errors.New("select an authorized local WAV, MP3 or FLAC")
 		}
 		r.Pack = "automix"
-		a, _, e = wavWindow(args[1], 20*rate, false)
+		a, _, e = audioWindow(args[1], 20*rate, false)
 	case "karaoke-preview":
 		if len(args) != 3 {
-			return r, errors.New("select a local WAV and a new preview WAV destination")
+			return r, errors.New("select a local WAV, MP3 or FLAC and a new preview WAV destination")
 		}
 		r.Pack = "karaoke"
-		a, _, e = wavWindow(args[1], stemSamples, false)
+		a, _, e = audioWindow(args[1], stemSamples, false)
 		out = args[2]
 	default:
 		return r, errors.New("unknown command")
@@ -137,7 +137,7 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 			r.Results["vocalCurve"] = x.voice
 			r.Results["vocalHopSeconds"] = 1024. / rate
 		}
-		name := "local WAV"
+		name := "local audio"
 		if r.Action == "test" {
 			name = "synthetic 120 BPM click track"
 		}

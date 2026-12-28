@@ -31,3 +31,17 @@ func isLocalDisk(p string) bool {
 	t := windows.GetDriveType(s)
 	return t == 2 || t == 3 || t == 6
 }
+
+// Do not open online-only placeholders, reparse-point files or files for which
+// Windows requests hydration from a remote provider.
+func localAudioAttributes(p string) bool {
+	w, e := windows.UTF16PtrFromString(p)
+	if e != nil {
+		return false
+	}
+	a, e := windows.GetFileAttributes(w)
+	if e != nil {
+		return false
+	}
+	return a&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_OPEN|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) == 0
+}

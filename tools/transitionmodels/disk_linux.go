@@ -25,3 +25,5 @@ func isLocalDisk(p string) bool {
 	}
 	return false
 }
+
+func localAudioAttributes(string) bool { return true }

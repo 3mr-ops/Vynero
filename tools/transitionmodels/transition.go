@@ -124,13 +124,13 @@ func renderTransition(a, b pcm, c cue) pcm {
 }
 func mixPreview(t *api, dir string, args []string) (map[string]any, string, error) {
 	if len(args) != 3 {
-		return nil, "", errors.New("select two local PCM WAV tracks and a new preview WAV destination")
+		return nil, "", errors.New("select two local WAV, MP3 or FLAC tracks and a new preview WAV destination")
 	}
-	a, base, e := wavWindow(args[0], 20*rate, true)
+	a, base, e := audioWindow(args[0], 20*rate, true)
 	if e != nil {
 		return nil, "", e
 	}
-	b, _, e := wavWindow(args[1], 20*rate, false)
+	b, _, e := audioWindow(args[1], 20*rate, false)
 	if e != nil {
 		return nil, "", e
 	}
