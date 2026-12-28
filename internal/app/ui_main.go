@@ -298,6 +298,7 @@ func (a *app) view(c *ui.Context) {
 		a.playlistNameDialog(c)
 		a.collectionAppearanceDialog(c)
 		a.localDetailsDialog(c)
+		a.localCatalogDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
 		a.coverPreviewLayer(c)

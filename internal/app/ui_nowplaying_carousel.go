@@ -247,6 +247,9 @@ func (a *app) carouselContext(tr *spotify.Track) string {
 	return a.carouselContextForScope(tr, a.presentationCollection())
 }
 func (a *app) carouselContextForScope(tr *spotify.Track, id string) string {
+	if tr != nil && tr.Local && a.localPresentationActive() && a.localFiles.catalog.playTitle != "" {
+		return a.localFiles.catalog.playTitle
+	}
 	if id == spotify.LikedURI {
 		return l10n.T("Liked Songs")
 	}

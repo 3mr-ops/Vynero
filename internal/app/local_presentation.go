@@ -35,10 +35,10 @@ func (a *app) playbackPlayer() *player.Player {
 	if q.presentation == nil {
 		q.presentation = player.NewLocalPresentation(a.localTransportControl)
 	}
-	if q.presentationRev != q.revision || len(q.presentationTracks) != len(q.songs) {
-		q.presentationTracks = make([]spotify.Track, len(q.songs))
+	if q.presentationRev != q.revision || len(q.presentationTracks) != q.limit() {
+		q.presentationTracks = make([]spotify.Track, q.limit())
 		q.presentationRev = q.revision
-		for i, s := range q.songs {
+		for i, s := range q.songs[:q.limit()] {
 			q.presentationTracks[i] = a.localTrack(s)
 		}
 	}
@@ -124,7 +124,7 @@ func (a *app) localTransportControl(action string, value any) bool {
 		}
 	case "reorder":
 		if move, ok := value.(player.QueueMove); ok && !q.mixing {
-			order := make([]int, len(q.songs))
+			order := make([]int, q.limit())
 			for i := range order {
 				order[i] = i
 			}
@@ -134,7 +134,7 @@ func (a *app) localTransportControl(action string, value any) bool {
 				for i, k := range moved {
 					next[i] = q.songs[k]
 				}
-				q.songs = next
+				q.songs = append(next, q.songs[q.limit():]...)
 				q.current = slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
 				q.revision++
 				q.clearPlan()
@@ -155,12 +155,21 @@ func (a *app) shuffleLocal(on bool) {
 	}
 	q.shuffle = on
 	if on {
-		rand.Shuffle(len(q.songs), func(i, j int) { q.songs[i], q.songs[j] = q.songs[j], q.songs[i] })
+		rand.Shuffle(q.limit(), func(i, j int) { q.songs[i], q.songs[j] = q.songs[j], q.songs[i] })
 		i := slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
 		q.songs[0], q.songs[i] = q.songs[i], q.songs[0]
 		q.current = 0
 	} else {
-		slices.SortFunc(q.songs, func(a, b localSong) int { return a.id - b.id })
+		rank := map[int]int{}
+		for i, id := range q.catalog.original {
+			rank[id] = i + 1
+		}
+		slices.SortFunc(q.songs[:q.limit()], func(a, b localSong) int {
+			if rank[a.id] != rank[b.id] {
+				return rank[a.id] - rank[b.id]
+			}
+			return a.id - b.id
+		})
 		q.current = slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
 	}
 	q.revision++
@@ -184,24 +193,30 @@ func (a *app) localAlbumDetails(id string) bool {
 		return false
 	}
 	for _, s := range a.localFiles.songs {
-		if a.localTrack(s).Album.ID == id {
-			a.openLocalDetails(localID(s.id))
-			return true
+		tr := a.localTrack(s)
+		if tr.Artists[0].ID == id || tr.Album.ID == id {
+			a.goTo(route{page: pageLocalFiles, section: a.localGroupID(s, tr.Artists[0].ID == id)})
+			break
 		}
-	}
-	if i := localIndex(&a.localFiles, id); i >= 0 {
-		a.openLocalDetails(localID(a.localFiles.songs[i].id))
 	}
 	return true
 }
 func localUnknownError(id string) error { return fmt.Errorf("unknown selected local recording %q", id) }
 
 func (a *app) localRoute(r route) bool {
-	if strings.HasPrefix(r.playlist, "vynero:local:") {
-		return a.localAlbumDetails(r.playlist)
-	}
-	if strings.HasPrefix(r.artist, "vynero:local:") {
-		return a.localAlbumDetails(r.artist)
+	if strings.HasPrefix(r.playlist, "vynero:local:") || strings.HasPrefix(r.artist, "vynero:local:") {
+		for _, s := range a.localFiles.songs {
+			tr := a.localTrack(s)
+			if r.artist != "" && tr.Artists[0].ID == r.artist {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(s, true)})
+				return true
+			}
+			if r.playlist != "" && tr.Album.ID == r.playlist {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(s, false)})
+				return true
+			}
+		}
+		return true
 	}
 	if strings.HasPrefix(r.track, "local:") {
 		a.openLocalDetails(r.track)

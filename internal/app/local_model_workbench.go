@@ -37,7 +37,7 @@ func (a *app) openModelWorkbench(karaoke bool, idx int) {
 		}
 		if idx >= 0 && idx < len(q.songs) {
 			first = q.songs[idx].path
-			if idx+1 < len(q.songs) {
+			if idx+1 < q.limit() {
 				next = q.songs[idx+1].path
 			}
 		}

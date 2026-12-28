@@ -192,6 +192,32 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		return
 	}
 	if tr.Local {
+		if i := localIndex(&a.localFiles, tr.ID); i >= 0 && b.submenu != nil {
+			song := a.localFiles.songs[i]
+			q := &a.localFiles
+			b.submenu(l10n.T("Add to local playlist"), iconPlus, func(m menuBuilder) {
+				if m.item(l10n.T("New local playlist"), iconPlus) {
+					q.catalog.dialog, q.catalog.draft, q.catalog.pendingPath = "new", "", song.path
+				}
+				for i := range q.catalog.lists {
+					list := &q.catalog.lists[i]
+					if m.item(list.Name, folderIcon) {
+						a.setLocalMembership(list, song.path, true)
+					}
+				}
+			})
+			if a.route.page == pageLocalFiles {
+				if list := q.localList(a.route.section); list != nil && b.item(l10n.T("Remove from this playlist"), iconTrash) {
+					a.setLocalMembership(list, song.path, false)
+				}
+			}
+			if b.item(l10n.T("Go to local artist"), iconUser) {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, true)})
+			}
+			if b.item(l10n.T("Go to local album"), folderIcon) {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, false)})
+			}
+		}
 		if i := localIndex(&a.localFiles, tr.ID); crossfadeHere && i >= 0 {
 			if b.item(l10n.T("Try Adaptive Transition"), iconShuffle) {
 				a.openModelWorkbench(false, i)

@@ -133,7 +133,7 @@ func TestLocalFilesQueueUI(t *testing.T) {
 		t.Fatal("local pause failed")
 	}
 	click(t, v, "Clear local queue")
-	if len(q.songs) != 0 || q.playing || len(f.files) != 0 {
+	if len(q.songs) != 2 || q.current != -1 || q.active || q.playing || len(f.files) != 0 {
 		t.Fatal("queue clear leaked registered files")
 	}
 }
