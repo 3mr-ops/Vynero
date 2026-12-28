@@ -22,17 +22,26 @@ func (b *modelOutput) Write(p []byte) (int, error) {
 }
 
 func invokeModelPack(ctx context.Context, action, pack string) (modelReport, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return modelReport{}, err
-	}
-	worker := filepath.Join(filepath.Dir(exe), "vynero-models.exe")
 	args := []string{action}
 	if pack != "" {
 		args = append(args, pack)
 	}
-	if _, err := os.Stat(worker); err != nil {
+	data, err := invokeModelWorker(ctx, args...)
+	if err != nil {
 		return modelReport{}, err
+	}
+	return parseModelReport(data, action, pack)
+}
+
+func invokeModelWorker(ctx context.Context, args ...string) ([]byte, error) {
+
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	worker := filepath.Join(filepath.Dir(exe), "vynero-models.exe")
+	if _, err := os.Stat(worker); err != nil {
+		return nil, err
 	}
 	cmd := exec.Command(worker, args...)
 	// The private/reused app profile redirects LOCALAPPDATA, but large,
@@ -52,10 +61,10 @@ func invokeModelPack(ctx context.Context, action, pack string) (modelReport, err
 	// app exit, hides the console, and owns no unrelated Windows process.
 	done, err := startTranslationJob(ctx, cmd)
 	if err != nil {
-		return modelReport{}, err
+		return nil, err
 	}
 	if err = <-done; err != nil {
-		return modelReport{}, fmt.Errorf("model worker failed: %w", err)
+		return out.buffer.Bytes(), fmt.Errorf("model worker failed: %w", err)
 	}
-	return parseModelReport(out.buffer.Bytes(), action, pack)
+	return out.buffer.Bytes(), nil
 }

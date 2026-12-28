@@ -929,6 +929,7 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 						row(l10n.T("Audition ending"), l10n.T(hint), func() {
 							if motionButton(c.Key("mix-preview"), l10n.T("Play test sound")).Disabled(a.pl.Playing() || a.pl.IsRemote()).Clicked() {
+								a.localModel.stopAudition()
 								if !a.pl.PreviewAutoMix() {
 									a.autoMixNotice = "The test player could not start."
 								} else {
@@ -951,6 +952,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			if crossfadeHere {
 				sectionGroup(settingsAudio, l10n.T("Optional audio models"), func() { a.modelPackRows(c, row) })
+				sectionGroup(settingsAudio, l10n.T("Local audio previews"), func() { a.localModelRows(c, row) })
 			}
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {

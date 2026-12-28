@@ -354,6 +354,7 @@ window.vinyl = {
     endMix(cur);cur.mixMode=AutoMix.has(mode)?mode:'';cur.mixLead=mixLead(seconds);reportMixRoute(cur);tickMix(cur);
   },
   mixPreview(mode,volume,seconds){auditionMix(mode,volume,seconds)},
+  stopMixPreview(){stopAudition()},
   // eq sets the gain of each band in dB, or null for none.
   eq(gains) {
     if (!eq && !gains) return;

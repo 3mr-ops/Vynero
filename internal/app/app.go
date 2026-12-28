@@ -61,6 +61,7 @@ type route struct {
 type app struct {
 	autoMixNotice    string
 	modelPacks       modelPackState
+	localModel       localModelPreview
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -384,6 +385,10 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	if a.pl.Playing() || a.pl.IsRemote() {
+		a.localModel.stopAudition()
+		a.localModel.abort()
+	}
 	a.keepSleepTimer()
 	a.notePlayed()
 	a.heardNow()
@@ -566,6 +571,7 @@ func Run(translationAssets fs.FS) error {
 	// macOS for the local network, which shouldn't be asked at launch).
 	defer a.closeCastResources()
 	defer a.modelPacks.abort()
+	defer a.localModel.close()
 	defer func() {
 		a.fogSpectrum.reset()
 		a.syncSpectrum(false)

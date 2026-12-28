@@ -119,3 +119,11 @@ func (p *Player) AutoMixRoute() string {
 	defer o.mu.Unlock()
 	return o.mixRoute
 }
+
+// StopAutoMixPreview stops the optional audition when a different local
+// audition starts; it does not pause or change the music.
+func (p *Player) StopAutoMixPreview() {
+	if p.Web != nil {
+		p.Web.send("vinyl.stopMixPreview()")
+	}
+}
