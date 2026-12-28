@@ -345,7 +345,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				// Toggles and short fields stay inline rather than wasting space.
 				if label == l10n.T("Local preview ready") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
-					label == l10n.T("Optional audio models") || label == l10n.T("AutoMix model pack") || label == l10n.T("Karaoke model pack") ||
+					label == l10n.T("Optional audio models") || label == l10n.T("Adaptive Transition model pack") || label == l10n.T("Karaoke model pack") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
 					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
 					ui.Column(c).Padding(11, 14).Gap(7).Children(func() {
@@ -877,7 +877,7 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			if crossfadeHere {
 				sectionGroup(settingsAudio, l10n.T("Playback"), func() {
-					row(l10n.T("AutoMix ending"), l10n.T("Automatic chooses by track length and available effects. Tracks from the same album keep their original transition."), func() {
+					row(l10n.T("Ending effect"), l10n.T("Automatic chooses by track length and available effects. Tracks from the same album keep their original transition."), func() {
 						modes := []struct {
 							id    player.AutoMixMode
 							label string
@@ -896,6 +896,7 @@ func (a *app) settingsPage(c *ui.Context) {
 									a.autoMixNotice = ""
 									s.AutoMix = string(m.id)
 									a.pl.SetAutoMix(m.id)
+									a.syncLocalDeckPresentation()
 									a.changed()
 									break
 								}
@@ -908,6 +909,7 @@ func (a *app) settingsPage(c *ui.Context) {
 								ui.Text(c, fmt.Sprintf(l10n.T("%d s"), int(player.NormalizeAutoMixLead(s.AutoMixLead)))).FontSize(12).TextColor(settingsSecondary).Width(36).TextAlign(ui.End)
 								if ui.Slider(c.Key("mix-lead"), &s.AutoMixLead, 1, 12).Width(120).Step(1).Label(l10n.T("Effect starts")).Changed() {
 									a.pl.SetAutoMixLead(s.AutoMixLead)
+									a.syncLocalDeckPresentation()
 									a.changed()
 								}
 							})

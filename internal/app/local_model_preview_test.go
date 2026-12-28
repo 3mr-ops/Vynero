@@ -109,7 +109,7 @@ func TestLocalModelPreviewSettings(t *testing.T) {
 	}
 	click(t, v, "Choose outgoing audio")
 	click(t, v, "Choose incoming audio")
-	click(t, v, "Generate AutoMix preview")
+	click(t, v, "Generate transition preview")
 	finish := func() {
 		select {
 		case f := <-updates:

@@ -274,6 +274,12 @@ func (a *app) connectButton(c *ui.Context) {
 // nowPlayingConnectButton places the same device picker beside the volume
 // slider in Now Playing, wearing a dark Liquid Glass popover surface.
 func (a *app) nowPlayingConnectButton(c *ui.Context, tint ui.Color) {
+	if a.localPresentationActive() {
+		if iconButton(c.Key("return-streaming"), iconHome, 17, white, l10n.T("Back to streaming")).Clicked() {
+			a.leaveLocalPresentation()
+		}
+		return
+	}
 	// Keep Now Playing's Liquid Glass dark in light mode while preserving appFont.
 	ui.Themed(c.Key("connect-np-theme"), nowPlayingPopupTheme(c.Theme())).Background(ui.Transparent).Children(func() {
 		a.renderConnectButton(c, "np", connectSurfaceForNowPlaying(tint), a.nowPlaying)

@@ -617,7 +617,7 @@ func (a *app) playerBar(c *ui.Context) {
 	if runtime.GOOS == "windows" {
 		controls += 36
 	}
-	if deskHere {
+	if deskHere && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
 	if a.connect != nil && !a.localPresentationActive() {

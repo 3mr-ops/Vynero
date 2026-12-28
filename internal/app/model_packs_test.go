@@ -76,7 +76,7 @@ func TestModelPacksPlaybackUI(t *testing.T) {
 	if !a.modelPacks.known || a.modelPacks.mixReady {
 		t.Fatal("readiness incorrect")
 	}
-	click(t, v, "Download AutoMix models")
+	click(t, v, "Download Adaptive Transition models")
 	req = call("install", "automix")
 	if a.modelPacks.operation != "install" || a.modelPacks.pack != "automix" {
 		t.Fatal("no progress state")
@@ -86,7 +86,7 @@ func TestModelPacksPlaybackUI(t *testing.T) {
 	if !a.modelPacks.mixReady || a.modelPacks.karaokeReady {
 		t.Fatal("wrong pack marked ready")
 	}
-	click(t, v, "Test AutoMix models")
+	click(t, v, "Test Adaptive Transition models")
 	req = call("test", "automix")
 	req.reply <- modelReport{OK: true, Action: "test", Pack: "automix", AutoMixReady: true, Results: &modelMetrics{BPM: 121.3, BeatCount: 16, DownbeatCount: 4, SecondsAnalyzed: 8, ElapsedMs: 314}}
 	finish()

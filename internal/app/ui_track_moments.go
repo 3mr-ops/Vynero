@@ -158,6 +158,9 @@ func (a *app) jumpTrackMoment(item trackMoment) {
 }
 
 func (a *app) trackMomentsButton(c *ui.Context) {
+	if a.localPresentationActive() {
+		return
+	}
 	w, _ := c.Size()
 	if w < 1000 || a.pl == nil {
 		return

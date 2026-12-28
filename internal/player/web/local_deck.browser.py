@@ -18,6 +18,7 @@ with sync_playwright() as pw:
   u=urlparse(r.request.url)
   assert u.hostname=="127.0.0.1" and u.path.startswith("/cap/"),u
   if u.path=="/cap/":return r.fulfill(content_type="text/html",body=(here/"local_deck.html").read_bytes())
+  if u.path=="/cap/automix.js":return r.fulfill(content_type="text/javascript",body=(here/"automix.js").read_bytes())
   if u.path=="/cap/event":events.append(json.loads(r.request.post_data));return r.fulfill(status=204,body="")
   if u.path.startswith("/cap/audio/"):
    b=files[int(u.path.rsplit("/",1)[1])]

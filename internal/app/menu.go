@@ -18,10 +18,10 @@ func (a *app) syncDockMenu() {
 		return
 	}
 	toggle := l10n.T("Play")
-	if a.pl.Playing() {
+	if a.playbackPlayer().Playing() {
 		toggle = l10n.T("Pause")
 	}
-	idle := a.pl.Current() == nil
+	idle := a.playbackPlayer().Current() == nil
 	sig := toggle + fmt.Sprint(idle, a.settings.DeskLyrics, a.settings.DeskLocked)
 	if sig == a.dockSig {
 		return
@@ -34,9 +34,9 @@ func (a *app) syncDockMenu() {
 		}
 	}
 	mygo.App.Dock.SetMenu(mygo.NewMenu(append([]*mygo.MenuItem{
-		{Label: toggle, Disabled: idle, Click: run(func() { a.pl.TogglePlay() })},
-		{Label: l10n.T("Next"), Disabled: idle, Click: run(func() { a.pl.Next() })},
-		{Label: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
+		{Label: toggle, Disabled: idle, Click: run(func() { a.playbackPlayer().TogglePlay() })},
+		{Label: l10n.T("Next"), Disabled: idle, Click: run(func() { a.playbackPlayer().Next() })},
+		{Label: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.playbackPlayer().Prev() })},
 		mygo.Separator(),
 	}, a.deskMenu(run)...)))
 }
@@ -118,9 +118,9 @@ func (a *app) setMenu() {
 			{Role: mygo.RoleSelectAll, Label: l10n.T("Select All")},
 		}},
 		{Label: l10n.T("Controls"), Submenu: []*mygo.MenuItem{
-			{Label: l10n.T("Play/Pause"), Click: run(func() { a.pl.TogglePlay() })},
-			{Label: l10n.T("Next"), Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.pl.Next() })},
-			{Label: l10n.T("Previous"), Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.pl.Prev() })},
+			{Label: l10n.T("Play/Pause"), Click: run(func() { a.playbackPlayer().TogglePlay() })},
+			{Label: l10n.T("Next"), Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.playbackPlayer().Next() })},
+			{Label: l10n.T("Previous"), Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.playbackPlayer().Prev() })},
 			mygo.Separator(),
 			{Label: l10n.T("Like/Unlike"), Accelerator: "CmdOrCtrl+D", Click: run(a.likeCurrent)},
 			mygo.Separator(),
@@ -129,7 +129,7 @@ func (a *app) setMenu() {
 			mygo.Separator(),
 			{Label: l10n.T("Now Playing"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
 				a.showMain()
-				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
+				a.nowPlaying = !a.nowPlaying && a.playbackPlayer().Current() != nil
 				if a.nowPlaying && a.materialExpandedDefault() {
 					a.npPane = a.defaultNowPlayingPane()
 				}

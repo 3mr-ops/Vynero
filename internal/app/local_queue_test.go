@@ -94,7 +94,7 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if len(q.songs) != 2 {
 		t.Fatal("local songs not registered")
 	}
-	sw, ok := v.AccessByRole(ui.RoleSwitch, "AI AutoMix for local queue")
+	sw, ok := v.AccessByRole(ui.RoleSwitch, "Adaptive Transition")
 	if !ok {
 		t.Fatal("no local model toggle")
 	}
@@ -103,7 +103,7 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if !q.mixEnabled {
 		t.Fatal("local model toggle did not enable")
 	}
-	click(t, v, "Play local song")
+	click(t, v, "generated-1")
 	if !q.playing || a.pl.Playing() || len(a.pl.Queue()) != 0 || f.count("load") != 1 {
 		t.Fatal("local playback changed provider or failed")
 	}
@@ -124,8 +124,10 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if q.current != 1 || q.position != 1 || q.mixing || f.count("load") != 1 || len(f.clips) != 0 {
 		t.Fatal("incoming song was reloaded instead of adopting cue")
 	}
+	v.Advance(time.Second)
+	v.Frame()
 	saveTestFrame(t, v, "Vynero-local-queue.png")
-	click(t, v, "Pause local song")
+	click(t, v, "Play/Pause")
 	if q.playing || f.count("pause") < 1 {
 		t.Fatal("local pause failed")
 	}

@@ -45,9 +45,15 @@ type localQueue struct {
 	presentation                                                *player.LocalPresentation
 	presentationTracks                                          []spotify.Track
 	presentationRev, revision                                   uint64
-	observed                                                    time.Time
-	shuffle                                                     bool
-	repeat                                                      player.RepeatMode
+	metadataSem                                                 chan struct{}
+	metadataStop                                                chan struct{}
+	sentEndGen                                                  int
+	sentEndMode                                                 string
+	sentEndLead                                                 float64
+
+	observed time.Time
+	shuffle  bool
+	repeat   player.RepeatMode
 
 	notice, mixStatus string
 	transport         localTransport
@@ -285,6 +291,7 @@ func (a *app) loadLocal(i int) {
 	q.observed = time.Now()
 	q.notice, q.mixStatus = "", ""
 	q.transport.Send("load", q.gen, q.songs[i].id, 0, true)
+	a.syncLocalDeckPresentation()
 	a.planLocalMix()
 }
 func (a *app) toggleLocal() {
@@ -361,6 +368,9 @@ func (a *app) removeLocal(i int) {
 		q.position, q.duration = 0, 0
 	}
 	q.clearPlan()
+	if old.artSource != "" && a.art != nil {
+		delete(a.art.localReaders, old.artSource)
+	}
 	q.songs = append(q.songs[:i], q.songs[i+1:]...)
 	q.revision++
 	if q.transport != nil {
@@ -383,6 +393,15 @@ func (a *app) removeLocal(i int) {
 func (a *app) clearLocalQueue() {
 	q := &a.localFiles
 	q.close()
+	if q.metadataStop != nil {
+		close(q.metadataStop)
+		q.metadataStop = nil
+	}
+	if a.art != nil {
+		for _, song := range q.songs {
+			delete(a.art.localReaders, song.artSource)
+		}
+	}
 	q.songs = nil
 	q.revision++
 	q.current = -1
@@ -412,6 +431,7 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		q.songs[q.current].duration = q.duration
 		q.playing = e.Playing
 		q.mixStatus = "Model transition completed."
+		a.syncLocalDeckPresentation()
 		a.planLocalMix()
 		return
 	}
@@ -428,6 +448,30 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 	}
 	q.playing = e.Playing
 	switch e.Kind {
+	case "system-next":
+		a.localSkip(1)
+		return
+	case "system-prev":
+		if q.position > 3 {
+			a.localSeek(0)
+		} else {
+			a.localSkip(-1)
+		}
+		return
+	case "system-play":
+		if !q.playing {
+			a.toggleLocal()
+		}
+		return
+	case "system-pause":
+		if q.playing {
+			a.toggleLocal()
+		}
+		return
+	case "system-seek":
+		a.localSeek(e.Position)
+		return
+
 	case "mixing":
 		q.mixing = true
 		q.mixStatus = "Playing model-powered DJ transition."
@@ -501,7 +545,7 @@ func (a *app) planLocalMix() {
 		return
 	}
 	if !a.modelPacks.mixReady || a.modelPacks.operation != "" || a.localModel.processing {
-		q.mixStatus = "AutoMix model not ready; original tracks will play."
+		q.mixStatus = "Adaptive Transition model not ready; original tracks will play."
 		return
 	}
 	if q.planning || q.clipID != 0 {
@@ -585,7 +629,7 @@ func (a *app) localFilesPage(c *ui.Context) {
 		})
 		if s, ok := q.selected(); ok && q.active {
 			ui.Row(c.Key("local-active-heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, s.name).FontSize(18).FontWeight(700).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, a.localTrack(s).Name).FontSize(18).FontWeight(700).Grow(1).MinWidth(0).SingleLine()
 				if motionButton(c.Key("local-open-np"), l10n.T("Open Now Playing")).Clicked() {
 					a.nowPlaying = true
 				}
@@ -597,8 +641,8 @@ func (a *app) localFilesPage(c *ui.Context) {
 
 		ui.Column(c.Key("local-automix")).Padding(16).Radius(12).Background(p.press).Gap(6).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, l10n.T("AI AutoMix for local queue")).FontSize(16).FontWeight(700).Grow(1)
-				if ui.Switch(c.Key("local-model-on"), &q.mixEnabled).Label(l10n.T("AI AutoMix for local queue")).Disabled(q.mixing).Changed() {
+				ui.Text(c, l10n.T("Adaptive Transition")).FontSize(16).FontWeight(700).Grow(1)
+				if ui.Switch(c.Key("local-model-on"), &q.mixEnabled).Label(l10n.T("Adaptive Transition")).Disabled(q.mixing).Changed() {
 					if q.mixEnabled {
 						a.planLocalMix()
 					} else {
@@ -630,31 +674,77 @@ func (a *app) localFilesPage(c *ui.Context) {
 		}
 		for i, s := range q.songs {
 			tr := a.localTrack(s)
-			ui.Row(c.Key(s.id)).Gap(10).Padding(12).Radius(8).AlignItems(ui.Center).Background(p.press).Children(func() {
-				ui.Text(c, fmt.Sprint(i+1)).Width(25).TextColor(p.muted)
-				a.cover(c.Key("local-art"), tr.Album.PicURL, 160, 48, 7)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					title := tr.Name
-					if i == q.current && q.playing {
-						title = "▶ " + title
+			current := q.active && i == q.current
+			ui.Row(c.Key(s.id)).Gap(6).Height(58).PaddingX(8).Radius(10).AlignItems(ui.Center).Children(func() {
+				row := ui.ButtonBase(c.Key("local-play-row")).Grow(1).MinWidth(0).Height(58).Gap(12).PaddingX(4).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+					PopoverMenu(a.songItems(&tr, ""), a.frostedContextMenu())
+				hovered := row.Hovered()
+				bg := ui.Transparent
+				if current {
+					bg = p.accent.Alpha(.09)
+				} else if hovered {
+					bg = p.hover
+				}
+				a.glassHighlight(row, row.AnimateColor("bg", bg, ui.Animation{Duration: 100 * time.Millisecond}))
+				row.Children(func() {
+					ui.Box(c).Width(26).Center().Children(func() {
+						if current && q.playing {
+							a.nowPlayingBars(c)
+						} else if hovered {
+							identityIcon(c, iconPlay).Size(13, 13).TextColor(p.text)
+						} else {
+							ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+						}
+					})
+					a.cover(c.Key("local-art"), tr.Album.PicURL, 96, 42, 6)
+					ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
+						name := p.text
+						if current {
+							name = p.accent
+						}
+						ui.Text(c, tr.Name).FontWeight(500).TextColor(name).FontSize(14).SingleLine()
+						ui.Text(c, tr.ArtistNames()).FontSize(12.5).TextColor(p.muted).SingleLine()
+					})
+					w, _ := c.Size()
+					if w-a.sidebarSize() > 730 {
+						ui.Text(c, tr.Album.Name).FontSize(12.5).TextColor(p.muted).Grow(2).Basis(0).MinWidth(0).SingleLine()
 					}
-					if motionButton(c.Key("local-play-row"), title).Label(title).Clicked() {
-						a.loadLocal(i)
+					if tr.Duration > 0 {
+						ui.Text(c, localTime(float64(tr.Duration)/1000)).Width(44).FontSize(12).TextColor(p.muted).TextAlign(ui.End)
 					}
-					ui.Text(c, tr.ArtistNames()+" · "+tr.Album.Name).FontSize(12).TextColor(p.muted).SingleLine()
 				})
-				if tr.Duration > 0 {
-					ui.Text(c, localTime(float64(tr.Duration)/1000)).FontSize(12).TextColor(p.muted)
+				if row.Clicked() {
+					a.loadLocal(i)
 				}
-				if motionButton(c.Key("local-edit"), l10n.T("Edit details")).Clicked() {
-					a.openLocalDetails(tr.ID)
-				}
-				if motionButton(c.Key("remove"), l10n.T("Remove local song")).Disabled(q.mixing).Clicked() {
-					a.removeLocal(i)
-				}
+				a.songMenu(c.Key("local-more"), &tr, 14, p.muted)
 			})
 		}
 
 	})
 }
 func localTime(sec float64) string { n := int(max(0, sec)); return fmt.Sprintf("%d:%02d", n/60, n%60) }
+
+func (a *app) syncLocalDeckPresentation() {
+	q := &a.localFiles
+	s, ok := q.selected()
+	if !ok || q.transport == nil || q.gen == 0 {
+		return
+	}
+	tr := a.localTrack(s)
+	q.transport.Send("meta", q.gen, tr.Name, tr.ArtistNames(), tr.Album.Name)
+	mode := player.AutoMixMode(a.settings.AutoMix).Valid()
+	if q.current+1 < len(q.songs) {
+		n := q.songs[q.current+1]
+		if s.meta.Album != "" && n.meta.Album != "" && tr.Album.ID == a.localTrack(n).Album.ID {
+			mode = player.MixOff
+		}
+	}
+	if q.repeat == player.RepeatOne {
+		mode = player.MixOff
+	}
+	lead := player.NormalizeAutoMixLead(a.settings.AutoMixLead)
+	if q.sentEndGen != q.gen || q.sentEndMode != string(mode) || q.sentEndLead != lead {
+		q.sentEndGen, q.sentEndMode, q.sentEndLead = q.gen, string(mode), lead
+		q.transport.Send("ending", q.gen, string(mode), lead)
+	}
+}

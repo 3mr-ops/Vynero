@@ -25,6 +25,9 @@ import (
 //go:embed web/local_deck.html
 var localDeckPage []byte
 
+//go:embed web/automix.js
+var localEndingJS []byte
+
 // LocalDeck never resolves provider music; its entire input is registered
 // regular file handles explicitly selected by the listener, or a bounded
 // model-rendered clip. It has no provider cookies, keys, or network client.
@@ -146,7 +149,7 @@ func (d *LocalDeck) Remove(id int) {
 }
 func (d *LocalDeck) Send(action string, args ...any) {
 	switch action {
-	case "load", "play", "pause", "seek", "volume", "prepare", "clearPlan", "stop":
+	case "load", "play", "pause", "seek", "volume", "prepare", "clearPlan", "stop", "ending", "meta":
 	default:
 		return
 	}
@@ -186,7 +189,7 @@ func (d *LocalDeck) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; media-src 'self'; connect-src 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; media-src 'self'; connect-src 'self'")
 	if r.Host != d.addr || !strings.HasPrefix(r.URL.Path, "/"+d.key+"/") {
 		http.NotFound(w, r)
 		return
@@ -196,6 +199,9 @@ func (d *LocalDeck) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "" && r.Method == "GET":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(localDeckPage)
+	case path == "automix.js" && r.Method == "GET":
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write(localEndingJS)
 	case path == "event" && r.Method == "POST":
 		if r.Header.Get("Origin") != "http://"+d.addr {
 			http.Error(w, "forbidden", 403)

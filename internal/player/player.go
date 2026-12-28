@@ -1092,6 +1092,10 @@ func (p *Player) Prev() {
 // PrevTrack plays the track before this one, however far this one has
 // played, as flicking the cover back does.
 func (p *Player) PrevTrack() {
+	if p.localPresentation {
+		p.control("prev_track", nil)
+		return
+	}
 	if p.control("skip_prev", nil) {
 		return
 	}

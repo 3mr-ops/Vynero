@@ -378,7 +378,7 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	p := &a.localModel
 	blocked := p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || a.modelPacks.operation != ""
 	row(l10n.T("Local audio previews"), l10n.T("Select audio you have permission to edit. Local WAV, MP3 or FLAC (mono or stereo, 8–192 kHz). Pause ordinary playback to process or audition. Your sources, streaming queue and account remain unchanged; nothing is uploaded."), func() {})
-	row(l10n.T("Model-powered AutoMix"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
+	row(l10n.T("Adaptive Transition preview"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
 	for _, item := range []struct {
 		id, label, button string
 		slot              *string
@@ -395,8 +395,8 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 			}
 		})
 	}
-	row(l10n.T("Build transition"), l10n.T("Requires the verified AutoMix model pack."), func() {
-		if motionButton(c.Key("local-gen-mix"), l10n.T("Generate AutoMix preview")).Disabled(blocked || !a.modelPacks.mixReady || p.outgoing == "" || p.incoming == "").Clicked() {
+	row(l10n.T("Build transition"), l10n.T("Requires the verified Adaptive Transition model pack."), func() {
+		if motionButton(c.Key("local-gen-mix"), l10n.T("Generate transition preview")).Disabled(blocked || !a.modelPacks.mixReady || p.outgoing == "" || p.incoming == "").Clicked() {
 			a.generateModelPreview("mix-preview")
 		}
 	})

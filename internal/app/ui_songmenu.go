@@ -192,8 +192,25 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		return
 	}
 	if tr.Local {
+		label := l10n.T("Enable Adaptive Transition")
+		if a.localFiles.mixEnabled {
+			label = l10n.T("Disable Adaptive Transition")
+		}
+		if !a.localFiles.mixing && b.item(label, iconShuffle) {
+			a.localFiles.mixEnabled = !a.localFiles.mixEnabled
+			if a.localFiles.mixEnabled {
+				a.planLocalMix()
+			} else {
+				a.localFiles.clearPlan()
+			}
+		}
 		if b.item(l10n.T("Edit details and artwork"), iconUser) {
 			a.openLocalDetails(tr.ID)
+		}
+		if !a.localFiles.mixing && b.item(l10n.T("Remove local song"), iconTrash) {
+			if i := localIndex(&a.localFiles, tr.ID); i >= 0 {
+				a.removeLocal(i)
+			}
 		}
 		if b.item(l10n.T("Copy song name"), iconCopy) {
 			copyText(tr.Name)

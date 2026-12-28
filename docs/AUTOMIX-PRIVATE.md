@@ -107,3 +107,28 @@ evidence, not a guarantee of sample-perfect Windows hardware output.
 No provider audio capture, new sign-in, model startup on ordinary playback,
 or public release occurs. The model helper processes only authorized local
 files explicitly selected in the interface.
+
+## Fifth private candidate: unified playback
+Local files now use the standard bottom player, transport, queue and Now
+Playing visualizers (including CD Case and Cover Carousel), with actual
+selected-file metadata and artwork. Click a local row to play; its usual
+More menu offers local details/artwork editing and removal. With a local
+track active, Back to streaming restores the retained normal source.
+Local files use the same keyboard/media controls and volume display.
+The local queue is still this-session only; it is not an indexed disk scan.
+Lyrics not provided by a selected file are shown as unavailable.
+
+**Adaptive Transition** replaces the old UI name AI AutoMix; installed
+model packs and serialized compatibility are unchanged. The optional model
+analyzes selected local songs only. **Ending effect**, Effect starts, and
+existing ordinary routes remain independent. A verified model splice
+takes precedence over an ending; local playback falls back to the requested
+ending when available. Same-album continuity and repeat-one are respected.
+The source is explicitly selected and provider playback is paused first;
+no Spotify queue replacement, stream recording or new account access occurs.
+
+The local editor reads embedded WAV/MP3/FLAC information and stores optional
+cover/title/artist/album and credits changes per selected track in the
+profile, without modifying original media files. Artwork is loaded through
+the standard bounded cover cache; it may be restored or hidden. Credits
+are user-entered or embedded file metadata, not claimed provider credits.

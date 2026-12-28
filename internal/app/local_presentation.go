@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"vinyl/internal/l10n"
 	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
@@ -52,11 +53,11 @@ func (a *app) localTrack(s localSong) spotify.Track {
 	}
 	artist := strings.TrimSpace(d.Artist)
 	if artist == "" {
-		artist = "Unknown artist"
+		artist = l10n.T("Unknown artist")
 	}
 	album := strings.TrimSpace(d.Album)
 	if album == "" {
-		album = "Local files"
+		album = l10n.T("Local files")
 	}
 	id := localID(s.id)
 	albumID := "vynero:local:album:" + id
@@ -80,6 +81,8 @@ func (a *app) localTransportControl(action string, value any) bool {
 		a.toggleLocal()
 	case "skip_next":
 		a.localSkip(1)
+	case "prev_track":
+		a.localSkip(-1)
 	case "skip_prev":
 		if q.position > 3 {
 			a.localSeek(0)
@@ -92,6 +95,7 @@ func (a *app) localTransportControl(action string, value any) bool {
 		}
 	case "volume":
 		if v, ok := value.(float64); ok {
+			a.volume = max(0, min(1, v))
 			q.volume = max(0, min(1, v))
 			if q.transport != nil {
 				q.transport.Send("volume", q.volume)

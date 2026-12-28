@@ -216,7 +216,7 @@ func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 			a.modelCommand("status", "")
 		}
 	})
-	for _, p := range []struct{ id, title, download, test string }{{"automix", "AutoMix model pack", "Download AutoMix models", "Test AutoMix models"}, {"karaoke", "Karaoke model pack", "Download karaoke models", "Test karaoke models"}} {
+	for _, p := range []struct{ id, title, download, test string }{{"automix", "Adaptive Transition model pack", "Download Adaptive Transition models", "Test Adaptive Transition models"}, {"karaoke", "Karaoke model pack", "Download karaoke models", "Test karaoke models"}} {
 		id, title := p.id, p.title
 		row(l10n.T(title), a.modelPackDescription(id), func() {
 			ui.Row(c).Gap(6).Wrap().Children(func() {

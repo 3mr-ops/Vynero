@@ -48,7 +48,26 @@ func (a *app) loadLocalMetadata(id int, path string) {
 		return
 	}
 	store := a.localStore()
+	q := &a.localFiles
+	if q.metadataSem == nil {
+		q.metadataSem = make(chan struct{}, 2)
+	}
+	if q.metadataStop == nil {
+		q.metadataStop = make(chan struct{})
+	}
+	sem, stop := q.metadataSem, q.metadataStop
 	go func() {
+		select {
+		case sem <- struct{}{}:
+		case <-stop:
+			return
+		}
+		defer func() { <-sem }()
+		select {
+		case <-stop:
+			return
+		default:
+		}
 		meta, err := readLocalDetails(store, path)
 		a.post(func() {
 			if err != nil {
@@ -97,6 +116,7 @@ func (a *app) applyLocalDetails(id int, path string, meta localmeta.Track, store
 	// cache, never retained for the whole library or forwarded to Spotify.
 	meta.Artwork = nil
 	s.meta = meta
+	a.syncLocalDeckPresentation()
 }
 func (a *app) openLocalDetails(id string) {
 	q := &a.localFiles
@@ -161,6 +181,10 @@ func (a *app) saveLocalDetails(reset bool) {
 	s.notice = ""
 	// Copy the slice before sending to the worker; no concurrent UI mutation.
 	draft.Credits = append([]localmeta.Credit(nil), draft.Credits...)
+	post := a.localFiles.post
+	if post == nil {
+		post = a.post
+	}
 	go func() {
 		var m localmeta.Track
 		var err error
@@ -169,7 +193,7 @@ func (a *app) saveLocalDetails(reset bool) {
 		} else {
 			m, err = store.Save(song.path, key, draft, art)
 		}
-		a.post(func() {
+		post(func() {
 			s := &a.localDetails
 			if s.id != id {
 				return
@@ -234,15 +258,19 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 				})
 			}
 			a.section(c, l10n.T("Credits"))
+			remove := -1
 			for j := range s.draft.Credits {
 				credit := &s.draft.Credits[j]
 				ui.Row(c.Key(j)).Gap(8).Children(func() {
 					ui.TextInput(c.Key("role"), &credit.Role).Placeholder(l10n.T("Role")).Label(l10n.T("Role")).Grow(1).MaxLength(100).Disabled(s.busy)
 					ui.TextInput(c.Key("name"), &credit.Name).Placeholder(l10n.T("Name")).Label(l10n.T("Name")).Grow(2).MaxLength(150).Disabled(s.busy)
 					if motionButton(c.Key("remove"), l10n.T("Remove credit")).Disabled(s.busy).Clicked() {
-						s.draft.Credits = append(s.draft.Credits[:j], s.draft.Credits[j+1:]...)
+						remove = j
 					}
 				})
+			}
+			if remove >= 0 {
+				s.draft.Credits = append(s.draft.Credits[:remove], s.draft.Credits[remove+1:]...)
 			}
 			if motionButton(c.Key("credit-add"), l10n.T("Add credit")).Disabled(s.busy || len(s.draft.Credits) >= 32).Clicked() {
 				s.draft.Credits = append(s.draft.Credits, localmeta.Credit{})
