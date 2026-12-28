@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
 	"vinyl/internal/localmeta"
@@ -30,6 +29,9 @@ type localDetailsEdit struct {
 	tagQueries     map[*string]localTagQuery
 	tagsDirty      bool
 	nextTagRefresh time.Time
+	crop           *localCoverEdit
+	artThumb       *localCoverAsset
+	instance       uint64
 }
 
 func (a *app) localStore() *localmeta.Store {
@@ -133,7 +135,7 @@ func (a *app) openLocalDetails(id string) {
 		return
 	}
 	s := q.songs[i]
-	a.localDetails = localDetailsEdit{open: true, id: s.id, key: s.meta.Key, draft: editableLocalDetails(s.meta.Details), tags: buildLocalTagIndex(a.eachLocalLibraryDetails)}
+	a.localDetails = localDetailsEdit{open: true, instance: a.localDetails.instance + 1, id: s.id, key: s.meta.Key, draft: editableLocalDetails(s.meta.Details), tags: buildLocalTagIndex(a.eachLocalLibraryDetails)}
 	if a.localDetails.draft.Title == "" {
 		a.localDetails.draft.Title = s.name
 	}
@@ -141,33 +143,6 @@ func (a *app) openLocalDetails(id string) {
 		a.localDetails.notice = "Reading selected audio file…"
 		a.loadLocalMetadata(s.id, s.path)
 	}
-}
-func (a *app) chooseLocalDetailArtwork() {
-	s := &a.localDetails
-	if s.busy {
-		return
-	}
-	s.busy = true
-	parent := a.win
-	id := s.id
-	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: l10n.T("Choose local cover artwork"), Filters: []mygo.FileFilter{{Name: "PNG / JPEG", Extensions: []string{"png", "jpg", "jpeg"}}}})
-		a.post(func() {
-			s := &a.localDetails
-			if !s.open || s.id != id {
-				return
-			}
-			s.busy = false
-			if err != nil {
-				s.notice = "Could not choose artwork."
-				return
-			}
-			if len(paths) == 1 {
-				s.art = localmeta.ArtworkEdit{Path: paths[0]}
-				s.notice = "New artwork selected. Save to apply it."
-			}
-		})
-	}()
 }
 func (a *app) saveLocalDetails(reset bool) {
 	s := &a.localDetails
@@ -215,6 +190,7 @@ func (a *app) saveLocalDetails(reset bool) {
 			s.key = m.Key
 			s.draft = editableLocalDetails(m.Details)
 			s.art = localmeta.ArtworkEdit{}
+			s.artThumb = nil
 			s.notice = "Local details saved."
 		})
 	}()
@@ -224,6 +200,9 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 	p := a.pal
 	if !s.open {
 		s.tags, s.tagQueries = nil, nil
+		s.crop = nil
+		s.artThumb = nil
+		s.art = localmeta.ArtworkEdit{}
 		return
 	}
 	// Include new imports and just-saved overrides without re-reading files
@@ -238,6 +217,10 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .45))
 		w, h := c.Size()
 		panel.Background(p.bg).Radius(16).Border(1, p.hairline).Width(min(660, w-32)).MaxHeight(max(240, h-32)).Padding(18).Gap(12)
+		if s.crop != nil {
+			a.localCoverFrameEditor(c.Key("local-crop"))
+			return
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Text(c, l10n.T("Local track details")).FontSize(23).FontWeight(700).Grow(1)
 			if motionButton(c.Key("local-close-details"), l10n.T("Close")).Disabled(s.busy).Clicked() {
@@ -249,15 +232,28 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 			if i := localIndex(&a.localFiles, localID(s.id)); i >= 0 {
 				track := a.localTrack(a.localFiles.songs[i])
 				ui.Row(c.Key("local-image-row")).AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-					a.cover(c.Key("local-art-display"), track.Album.PicURL, 180, 90, 8)
+					if s.art.Framed != nil && s.artThumb != nil {
+						drawLocalCoverFrame(c.Key("local-pending-art"), s.artThumb, s.art.Framed.Frame, 90, p.bg)
+					} else if s.art.Hide {
+						ui.Box(c.Key("local-hidden-art")).Size(90, 90).Radius(8).Background(p.bg)
+					} else {
+						a.cover(c.Key("local-art-display"), track.Album.PicURL, 180, 90, 8)
+					}
 					if motionButton(c.Key("choose-image"), l10n.T("Choose local cover artwork")).Disabled(s.busy).Clicked() {
 						a.chooseLocalDetailArtwork()
 					}
+					if (track.Album.PicURL != "" || s.artThumb != nil) && !s.art.Hide && !s.art.Reset {
+						if motionButton(c.Key("reframe-image"), l10n.T("Frame artwork")).Disabled(s.busy).Clicked() {
+							a.reframeLocalDetailArtwork()
+						}
+					}
 					if motionButton(c.Key("reset-image"), l10n.T("Use embedded artwork")).Disabled(s.busy).Clicked() {
+						s.artThumb = nil
 						s.art = localmeta.ArtworkEdit{Reset: true}
 						s.notice = "Embedded artwork will be restored on save."
 					}
 					if motionButton(c.Key("hide-image"), l10n.T("Hide artwork")).Disabled(s.busy).Clicked() {
+						s.artThumb = nil
 						s.art = localmeta.ArtworkEdit{Hide: true}
 						s.notice = "Artwork will be hidden on save."
 					}

@@ -23,15 +23,18 @@ type Store struct {
 type ArtworkEdit struct {
 	Path        string
 	Reset, Hide bool
+	Framed      *FramedArtwork
 }
 type override struct {
 	Details Details `json:"details"`
 	// Empty mode inherits embedded artwork. Custom image bytes and details are
-	// one atomic record, so interrupted saves never leak orphan image files.
-	ArtMode string `json:"artMode,omitempty"`
-	Art     []byte `json:"art,omitempty"`
-	MIME    string `json:"mime,omitempty"`
-	ArtSHA  string `json:"artSHA,omitempty"`
+	// one atomic record, so interrupted saves never expose half-applied edits.
+	ArtMode   string        `json:"artMode,omitempty"`
+	Art       []byte        `json:"art,omitempty"`
+	MIME      string        `json:"mime,omitempty"`
+	ArtSHA    string        `json:"artSHA,omitempty"`
+	SourceSHA string        `json:"frameSource,omitempty"`
+	Frame     *PictureFrame `json:"frame,omitempty"`
 }
 
 func NewStore(profileDir string) *Store { return &Store{profile: profileDir} }
@@ -104,6 +107,11 @@ func readRecord(root *os.Root, key string) (override, bool, error) {
 	if e = json.Unmarshal(raw, &o); e != nil || !validDetails(o.Details) {
 		return override{}, false, errors.New("invalid local metadata override")
 	}
+	if o.SourceSHA != "" || o.Frame != nil {
+		if o.ArtMode != "custom" || !validKey(o.SourceSHA) || o.Frame == nil || !o.Frame.valid() {
+			return override{}, false, errors.New("invalid local artwork frame")
+		}
+	}
 	switch o.ArtMode {
 	case "custom":
 		if !validStoredArtwork(o.Art, o.MIME) || len(o.Art) == 0 || o.ArtSHA != fmt.Sprintf("%x", sha256.Sum256(o.Art)) {
@@ -145,10 +153,13 @@ func writeRecord(root *os.Root, key string, o override) error {
 	if e != nil || len(b) > maxRecord {
 		return errors.New("local metadata override too large")
 	}
+	return writePrivateBlob(root, key+".json", b)
+}
+func writePrivateBlob(root *os.Root, dest string, b []byte) error {
 	// Only our random temporary file and exact hash-prefixed record in this app
 	// directory are referenced. A failed write never replaces the previous file.
 	var randBytes [12]byte
-	if _, e = rand.Read(randBytes[:]); e != nil {
+	if _, e := rand.Read(randBytes[:]); e != nil {
 		return e
 	}
 	tmp := ".pending-" + hex.EncodeToString(randBytes[:])
@@ -167,7 +178,7 @@ func writeRecord(root *os.Root, key string, o override) error {
 	if e = f.Close(); e != nil {
 		return e
 	}
-	return root.Rename(tmp, key+".json")
+	return root.Rename(tmp, dest)
 }
 
 // Read combines original embedded metadata with an app-private display override.
@@ -223,6 +234,9 @@ func (s *Store) Save(path, expectedKey string, d Details, art ArtworkEdit) (Trac
 	if art.Path != "" {
 		options++
 	}
+	if art.Framed != nil {
+		options++
+	}
 	if art.Reset {
 		options++
 	}
@@ -236,6 +250,12 @@ func (s *Store) Save(path, expectedKey string, d Details, art ArtworkEdit) (Trac
 	var mime string
 	if art.Path != "" {
 		imageBytes, mime, e = selectedArtwork(art.Path)
+		if e != nil {
+			return t, e
+		}
+	}
+	if art.Framed != nil {
+		imageBytes, mime, e = renderFramedArtwork(art.Framed)
 		if e != nil {
 			return t, e
 		}
@@ -257,6 +277,11 @@ func (s *Store) Save(path, expectedKey string, d Details, art ArtworkEdit) (Trac
 	if !ok {
 		o = override{}
 	}
+	previousSource := o.SourceSHA
+	if options != 0 {
+		o.Frame = nil
+		o.SourceSHA = ""
+	}
 	o.Details = d
 	if art.Reset || art.Hide {
 		mode := ""
@@ -268,14 +293,28 @@ func (s *Store) Save(path, expectedKey string, d Details, art ArtworkEdit) (Trac
 		o.MIME = ""
 		o.ArtSHA = ""
 	}
-	if art.Path != "" {
+	if art.Framed != nil {
+		o.SourceSHA, e = stageFrameSource(root, t.Key, art.Framed.Source)
+		if e != nil {
+			return t, e
+		}
+		pose := art.Framed.Frame
+		o.Frame = &pose
+	}
+	if art.Path != "" || art.Framed != nil {
 		o.ArtMode = "custom"
 		o.Art = imageBytes
 		o.MIME = mime
 		o.ArtSHA = fmt.Sprintf("%x", sha256.Sum256(imageBytes))
 	}
 	if e = writeRecord(root, t.Key, o); e != nil {
+		if o.SourceSHA != previousSource {
+			discardFrameSource(root, t.Key, o.SourceSHA)
+		}
 		return t, e
+	}
+	if previousSource != o.SourceSHA {
+		discardFrameSource(root, t.Key, previousSource)
 	}
 	return apply(t, o), nil
 }
@@ -313,8 +352,10 @@ func (s *Store) Reset(path, expectedKey string) (Track, error) {
 	if !st.Mode().IsRegular() {
 		return t, errors.New("invalid local metadata record")
 	}
+	old, _, _ := readRecord(root, t.Key) // Reset still repairs a corrupt legacy record.
 	if e = root.Remove(name); e != nil && !errors.Is(e, os.ErrNotExist) {
 		return t, e
 	}
+	discardFrameSource(root, t.Key, old.SourceSHA)
 	return t, nil
 }
