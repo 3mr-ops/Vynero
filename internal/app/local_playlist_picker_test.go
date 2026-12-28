@@ -20,7 +20,11 @@ func TestLocalPlaylistAddSongsPicker(t *testing.T) {
 			q := &a.localFiles
 			q.catalog.loaded = true
 			for i, s := range []struct{ title, artist string }{{"Sand & Sea", "نور"}, {"Night Bus", "Cedar Avenue"}, {"Over the Hills", "Greenhouse"}} {
-				q.songs = append(q.songs, localSong{id: i + 1, name: s.title, path: filepath.Join(t.TempDir(), s.title+".wav"), meta: localmeta.Track{Details: localmeta.Details{Title: s.title, Artist: s.artist, FeaturedArtists: []string{"June Field"}}}})
+				source := "picker-fixture:" + s.title
+				for _, tier := range []int{64, 96, 128, 192} {
+					a.art.art[regularCoverRequest(source, tier)] = &artwork{bmp: folderStackSyntheticBitmap(i)}
+				}
+				q.songs = append(q.songs, localSong{id: i + 1, artSource: source, name: s.title, path: filepath.Join(t.TempDir(), s.title+".wav"), meta: localmeta.Track{Details: localmeta.Details{Title: s.title, Artist: s.artist, FeaturedArtists: []string{"June Field"}}}})
 			}
 			list := a.createLocalPlaylist("Night drive", "")
 			a.open(route{page: pageLocalFiles, section: list.ID})

@@ -68,7 +68,7 @@ func (a *app) localPlaylistAddSongs(c *ui.Context, playlist *localPlaylist) {
 				}
 				button.Children(func() {
 					a.cover(c.Key("art"), tr.Album.PicURL, 80, 40, 5)
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Start).Gap(2).Children(func() {
 						ui.Text(c, tr.Name).SingleLine().FontSize(14).FontWeight(620).TextColor(p.text)
 						ui.Text(c, tr.ArtistNames()).SingleLine().FontSize(12).TextColor(p.muted)
 					})
