@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -20,11 +21,15 @@ func localMediaArtSource(s string) bool { return strings.HasPrefix(s, localMedia
 
 type localArtReader func() ([]byte, error)
 type localDetailsEdit struct {
-	open, busy  bool
-	id          int
-	key, notice string
-	draft       localmeta.Details
-	art         localmeta.ArtworkEdit
+	open, busy     bool
+	id             int
+	key, notice    string
+	draft          localmeta.Details
+	art            localmeta.ArtworkEdit
+	tags           *localTagIndex
+	tagQueries     map[*string]localTagQuery
+	tagsDirty      bool
+	nextTagRefresh time.Time
 }
 
 func (a *app) localStore() *localmeta.Store {
@@ -76,7 +81,7 @@ func (a *app) loadLocalMetadata(id int, path string) {
 			a.applyLocalDetails(id, path, meta, store)
 			if e := &a.localDetails; e.open && e.id == id && e.key == "" {
 				e.key = meta.Key
-				e.draft = meta.Details
+				e.draft = editableLocalDetails(meta.Details)
 				e.notice = ""
 			}
 		})
@@ -116,6 +121,9 @@ func (a *app) applyLocalDetails(id int, path string, meta localmeta.Track, store
 	// cache, never retained for the whole library or forwarded to Spotify.
 	meta.Artwork = nil
 	s.meta = meta
+	if a.localDetails.open {
+		a.localDetails.tagsDirty = true
+	}
 	a.syncLocalDeckPresentation()
 }
 func (a *app) openLocalDetails(id string) {
@@ -125,7 +133,7 @@ func (a *app) openLocalDetails(id string) {
 		return
 	}
 	s := q.songs[i]
-	a.localDetails = localDetailsEdit{open: true, id: s.id, key: s.meta.Key, draft: s.meta.Details}
+	a.localDetails = localDetailsEdit{open: true, id: s.id, key: s.meta.Key, draft: editableLocalDetails(s.meta.Details), tags: buildLocalTagIndex(a.eachLocalLibraryDetails)}
 	if a.localDetails.draft.Title == "" {
 		a.localDetails.draft.Title = s.name
 	}
@@ -205,7 +213,7 @@ func (a *app) saveLocalDetails(reset bool) {
 			}
 			a.applyLocalDetails(id, song.path, m, store)
 			s.key = m.Key
-			s.draft = m.Details
+			s.draft = editableLocalDetails(m.Details)
 			s.art = localmeta.ArtworkEdit{}
 			s.notice = "Local details saved."
 		})
@@ -215,7 +223,16 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 	s := &a.localDetails
 	p := a.pal
 	if !s.open {
+		s.tags, s.tagQueries = nil, nil
 		return
+	}
+	// Include new imports and just-saved overrides without re-reading files
+	// or rebuilding the index for each arriving track during a folder import.
+	if s.tagsDirty && !c.Now().Before(s.nextTagRefresh) {
+		s.tags = buildLocalTagIndex(a.eachLocalLibraryDetails)
+		s.tagQueries = nil
+		s.tagsDirty = false
+		s.nextTagRefresh = c.Now().Add(500 * time.Millisecond)
 	}
 	ui.DialogBase(c.Key("local-details"), &s.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .45))
@@ -254,7 +271,7 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 			} {
 				ui.Row(c.Key(f.label)).AlignItems(ui.Center).Gap(10).Children(func() {
 					ui.Text(c, l10n.T(f.label)).FontSize(13).Width(128).TextColor(p.muted)
-					ui.TextInput(c.Key("value"), f.ptr).Label(l10n.T(f.label)).Grow(1).MaxLength(300).Disabled(s.busy)
+					s.tagInput(c.Key("value"), f.label, f.ptr, 300).Label(l10n.T(f.label)).Grow(1).MinWidth(0).Disabled(s.busy)
 				})
 			}
 			a.section(c, l10n.T("Credits"))
@@ -262,8 +279,8 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 			for j := range s.draft.Credits {
 				credit := &s.draft.Credits[j]
 				ui.Row(c.Key(j)).Gap(8).Children(func() {
-					ui.TextInput(c.Key("role"), &credit.Role).Placeholder(l10n.T("Role")).Label(l10n.T("Role")).Grow(1).MaxLength(100).Disabled(s.busy)
-					ui.TextInput(c.Key("name"), &credit.Name).Placeholder(l10n.T("Name")).Label(l10n.T("Name")).Grow(2).MaxLength(150).Disabled(s.busy)
+					s.tagInput(c.Key("role"), "Role", &credit.Role, 100).Placeholder(l10n.T("Role")).Label(l10n.T("Role")).Grow(1).MinWidth(0).Disabled(s.busy)
+					s.tagInput(c.Key("name"), "Name", &credit.Name, 150).Placeholder(l10n.T("Name")).Label(l10n.T("Name")).Grow(2).MinWidth(0).Disabled(s.busy)
 					if motionButton(c.Key("remove"), l10n.T("Remove credit")).Disabled(s.busy).Clicked() {
 						remove = j
 					}
