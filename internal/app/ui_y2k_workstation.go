@@ -151,6 +151,8 @@ func (a *app) y2kDesktopTitle(c *ui.Context, height float32) {
 	switch a.route.page {
 	case pagePlaylist, pagePlaylistFolders:
 		page = "Your Library"
+	case pageLocalFiles:
+		page = "Local files"
 	case pageSettings:
 		page = "Settings"
 	case pageSearch:

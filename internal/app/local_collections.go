@@ -573,6 +573,7 @@ func (a *app) localCatalogDialog(c *ui.Context) {
 		back.Background(ui.RGBA(0, 0, 0, .4))
 		w, _ := c.Size()
 		panel.Background(a.pal.bg).Width(min(400, w-32)).Padding(18).Gap(12).Radius(12)
+		a.localDialogSkin(c, panel)
 		if action == "tools" {
 			a.localPlaybackOptions(c, &open)
 			return

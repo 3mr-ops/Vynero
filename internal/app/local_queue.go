@@ -690,12 +690,13 @@ func (a *app) localFilesPage(c *ui.Context) {
 			ui.Text(c, l10n.T(msg)).TextColor(p.muted)
 			return
 		}
+		shape := a.localShape()
 		for rowNum, i := range view {
 			s := q.songs[i]
 			tr := a.localTrack(s)
 			current := q.active && i == q.current
-			ui.Row(c.Key(s.id)).Gap(6).Height(58).PaddingX(8).Radius(10).AlignItems(ui.Center).Children(func() {
-				row := ui.ButtonBase(c.Key("local-play-row")).Grow(1).MinWidth(0).Height(58).Gap(12).PaddingX(4).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+			ui.Row(c.Key(s.id)).Gap(6).Height(shape.row).PaddingX(shape.inset).Radius(shape.edge).AlignItems(ui.Center).Children(func() {
+				row := ui.ButtonBase(c.Key("local-play-row")).Grow(1).MinWidth(0).Height(shape.row).Gap(shape.gap).PaddingX(4).Radius(shape.edge).AlignItems(ui.Center).FocusRing(true).Label(tr.Name).
 					PopoverMenu(a.songItems(&tr, ""), a.frostedContextMenu())
 				hovered := row.Hovered()
 				bg := ui.Transparent
@@ -715,7 +716,7 @@ func (a *app) localFilesPage(c *ui.Context) {
 							ui.Textf(c, "%d", rowNum+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
 						}
 					})
-					a.cover(c.Key("local-art"), tr.Album.PicURL, 96, 42, 6)
+					a.cover(c.Key("local-art"), tr.Album.PicURL, 96, min(42, shape.row-10), shape.radius)
 					ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
 						name := p.text
 						if current {

@@ -146,12 +146,17 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 	}
 
 	for _, g := range groups {
-		row := ui.ButtonBase(c.Key(g.ID)).FillWidth().Height(44).Gap(12).PaddingX(10).Radius(8).AlignItems(ui.Center).Label(g.Name)
+		shape := a.localShape()
+		row := ui.ButtonBase(c.Key(g.ID)).FillWidth().Height(shape.row).Gap(shape.gap).PaddingX(shape.inset).Radius(shape.edge).FocusRing(true).AlignItems(ui.Center).Label(g.Name)
 		if row.Hovered() {
 			row.Background(a.pal.hover)
 		}
 		row.Children(func() {
-			identityIcon(c, folderIcon).Size(17, 17).TextColor(a.pal.muted)
+			if g.artwork != "" {
+				a.cover(c.Key("local-album-art"), g.artwork, 96, min(42, shape.row-10), shape.radius)
+			} else {
+				identityIcon(c, folderIcon).Size(17, 17).TextColor(a.pal.muted)
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				ui.Text(c, g.Name).FontWeight(650).SingleLine()
 				if g.artistName != "" {

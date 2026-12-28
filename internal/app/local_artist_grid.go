@@ -155,25 +155,24 @@ func (a *app) localArtistGrid(c *ui.Context, groups []*localPlaylist) {
 func (a *app) localCollectionGrid(c *ui.Context, groups []*localPlaylist, artist bool) {
 	p := a.pal
 	width := max(float32(120), a.localContentWidth(c))
-	cols := max(1, int((width+18)/166))
+	s := a.localShape()
+	cols := max(1, int((width+s.gap)/s.step))
 	// The root scroll builds all cards. Use measured visible bounds for art
 	// demand so a big local library does not request all icons at once.
 	w, h := c.Size()
 	viewport := ui.Rect{W: w, H: h}
-	ui.Grid(c.Key("local-collection-grid")).Columns(cols).GapX(18).GapY(24).Children(func() {
-		for _, g := range groups {
-			card := ui.ButtonBase(c.Key(g.ID)).Column().Padding(8).Gap(8).Radius(8).MinWidth(0).AlignItems(ui.Stretch).Border(1, p.hairline).Background(p.text.Alpha(.035)).
+	ui.Grid(c.Key("local-collection-grid")).FillWidth().Columns(cols).GapX(s.gap).GapY(s.gap + 4).Children(func() {
+		for i, g := range groups {
+			card := ui.ButtonBase(c.Key(g.ID)).Column().Padding(s.inset).Gap(5).MinWidth(0).AlignItems(ui.Stretch).
 				Label(g.Name).FocusRing(true).PopoverMenu(func(m *ui.Menu) {
 				a.localCollectionIconMenu(m, g.ID)
 				if !artist {
 					a.localPlaylistFolderMenu(m, g.ID)
 				}
 			}, a.frostedContextMenu())
-			if card.Hovered() {
-				a.glassHighlight(card, p.hover)
-			}
+			a.localCardSurface(c, card, s)
 			card.Children(func() {
-				radius, glyph := float32(6), iconNote
+				radius, glyph := s.radius, iconNote
 				if artist {
 					glyph = iconUser
 				}
@@ -190,10 +189,7 @@ func (a *app) localCollectionGrid(c *ui.Context, groups []*localPlaylist, artist
 					}
 					a.coverFillWithDemand(c.Key("artist-cover"), source, 320, radius, !c.WindowHidden() && sidebarArtworkVisible(bounds, viewport))
 				})
-				ui.Column(c.Key("artist-caption")).AlignItems(ui.Center).Gap(3).MinWidth(0).Children(func() {
-					ui.Text(c, g.Name).FontWeight(650).FontSize(14).TextAlign(ui.Center).SingleLine().MinWidth(0)
-					ui.Text(c, l10n.Count("songCount", len(g.Paths))).FontSize(12).TextColor(p.muted).SingleLine()
-				})
+				a.localCardCaption(c.Key("artist-caption"), g.Name, len(g.Paths), i)
 			})
 			if card.Clicked() {
 				a.localFiles.catalog.editing = ""

@@ -18,7 +18,9 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 	if list != nil {
 		title = list.Name
 	}
-	ui.Row(c.Key("library-header")).FillWidth().AlignItems(ui.Center).Gap(12).Margin(0, 0, 16, 0).Children(func() {
+	h := ui.Row(c.Key("library-header")).FillWidth().AlignItems(ui.Center).Gap(12).Margin(0, 0, 12, 0)
+	a.localHeadingSurface(c, h)
+	h.Children(func() {
 		if list != nil && a.localContentWidth(c) >= 500 {
 			source := a.localCollectionArt(list)
 			radius := float32(8)
@@ -112,6 +114,23 @@ func (a *app) localToolButton(c *ui.Context, key string, icon *ui.SVG, primary, 
 			bg = p.hover
 		}
 	}
+	if m := p.identity; m != nil {
+		b.Radius(m.controlRadius)
+		if primary {
+			bg, fg = m.selected, m.onSelected
+			if b.Hovered() {
+				bg = bg.Mix(fg, .12)
+			}
+		}
+		if a.pixelThemeActive() {
+			a.pixelNavPlate(c, b, bg, primary)
+		} else if a.y2kActive() {
+			if !primary && bg == ui.Transparent {
+				bg = m.raised
+			}
+			a.y2kWindow(c, b, bg)
+		}
+	}
 	if c.Preferences().HighContrast {
 		b.Border(1, p.text)
 	}
@@ -136,9 +155,8 @@ func (a *app) localMenuStyle(c *ui.Context) ui.PopoverMenuButtonOptions {
 				r = 4
 			}
 			e.MinWidth(180).Padding(5).Radius(r).Background(a.pal.sidebar).Border(1, a.pal.hairline)
-			if a.chromeActive() {
-				chromeTrim(e, r, false)
-			}
+			a.localDialogSkin(c, e)
+			e.Padding(5)
 		}
 		o.Item = func(e ui.Element) { e.MinHeight(32).Radius(6) }
 	}
@@ -174,16 +192,48 @@ func (a *app) localLibraryNav(c *ui.Context, list *localPlaylist) {
 				for _, t := range localLibraryViews {
 					on := t.id == current
 					tab := ui.ButtonBase(c.Key(t.id+"-tab")).Column().Gap(4).Padding(5, 8, 0, 8).AlignItems(ui.Center).Role(ui.RoleTab).Label(l10n.T(t.label)).AccessSelected(on).FocusRing(true).Radius(4)
-					if tab.Hovered() {
-						tab.Background(p.hover)
-					}
+
 					fg, mark := p.muted, ui.Transparent
 					if on {
 						fg, mark = p.text, p.accent
 					}
+					identityTab := p.identity != nil
+					if identityTab {
+						m := p.identity
+						fill := ui.Transparent
+						if on {
+							fill, fg = m.selected, m.onSelected
+						} else if tab.Hovered() {
+							fill = p.hover
+						}
+						tab.Padding(4, 8).Radius(m.chipRadius).Background(fill)
+						if a.pixelThemeActive() {
+							a.pixelNavPlate(c, tab, fill, on)
+						}
+						if a.y2kActive() {
+							if !on {
+								fill = m.raised
+							}
+							a.y2kWindow(c, tab, fill)
+						}
+						if a.materialTheme() {
+							a.materialSettingsTab(c, tab, on, fill)
+						}
+						if a.pal.liquidGlassSelected() && on && !c.Preferences().HighContrast {
+							a.frostedAppChoice(tab, p, fill, true)
+							fg = p.text
+						}
+					} else if tab.Hovered() {
+						tab.Background(p.hover)
+					}
+					if on && c.Preferences().HighContrast {
+						tab.Border(1, fg)
+					}
 					tab.Children(func() {
 						ui.Text(c, l10n.T(t.short)).FontSize(14).FontWeight(620).SingleLine().TextColor(fg).AccessHidden(true)
-						ui.Box(c).FillWidth().Height(2).Radius(1).Background(mark).AccessHidden(true)
+						if !identityTab {
+							ui.Box(c).FillWidth().Height(2).Radius(1).Background(mark).AccessHidden(true)
+						}
 					})
 					if tab.Clicked() {
 						a.openLocalTab(t.id)

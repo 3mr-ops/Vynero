@@ -39,6 +39,7 @@ func (a *app) localSearchField(c *ui.Context, ownRow bool) {
 	}
 	r.Children(func() {
 		in := ui.TextInput(c.Key("input"), &s.query).Label(l10n.T("Search local library")).Placeholder(l10n.T("Search this view")).MaxLength(160).Grow(1).MinWidth(0).Height(31)
+		a.localSearchSkin(c, in)
 		if s.query != "" && iconButton(c.Key("clear"), iconX, 14, a.pal.muted, l10n.T("Clear local search")).Size(27, 27).Clicked() {
 			a.clearLocalSearch()
 			in.Focus()

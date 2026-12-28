@@ -217,6 +217,7 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 		backdrop.Background(ui.RGBA(0, 0, 0, .45))
 		w, h := c.Size()
 		panel.Background(p.bg).Radius(16).Border(1, p.hairline).Width(min(660, w-32)).MaxHeight(max(240, h-32)).Padding(18).Gap(12)
+		a.localDialogSkin(c, panel)
 		if s.crop != nil {
 			a.localCoverFrameEditor(c.Key("local-crop"))
 			return
