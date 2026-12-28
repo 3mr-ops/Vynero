@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -92,7 +93,9 @@ func TestLocalArtistGridAndIcon(t *testing.T) {
 				case <-time.After(5 * time.Millisecond):
 				}
 				for k, art := range a.art.art {
-					if strings.HasPrefix(k, source+"#") && art.bmp != nil && !art.failed {
+					suffix := strings.TrimPrefix(k, source+"#")
+					px, _ := strconv.Atoi(suffix)
+					if strings.HasPrefix(k, source+"#") && px > 128 && art.bmp != nil && !art.failed {
 						ready = true
 						break
 					}
