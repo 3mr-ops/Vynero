@@ -127,7 +127,12 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 	default:
 		return false
 	}
+	groups = a.localSearchGroups(groups)
 	if len(groups) == 0 {
+		if a.localSearchActive() {
+			ui.Text(c, l10n.T("No matching local collections.")).TextColor(a.pal.muted)
+			return true
+		}
 		msg := "Choose local songs to get started."
 		if a.route.section == localPlaylistsTab {
 			msg = "Create a playlist, then choose songs from your local library."
@@ -157,6 +162,7 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 		})
 		if row.Clicked() {
 			st.editing = ""
+			a.clearLocalSearch()
 			a.goTo(route{page: pageLocalFiles, section: g.ID})
 		}
 	}

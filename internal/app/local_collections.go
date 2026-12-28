@@ -620,6 +620,9 @@ func (a *app) localCatalogDialog(c *ui.Context) {
 				case "delete":
 					if list != nil {
 						id := list.ID
+						if key := localPlaylistIconKey(id); a.settings.appearances[key].Picture != "" {
+							_ = a.saveAppearance(key, collectionAppearance{}, nil)
+						}
 						st.lists = slices.DeleteFunc(st.lists, func(v localPlaylist) bool { return v.ID == id })
 						q.revision++
 						a.saveLocalCatalog()

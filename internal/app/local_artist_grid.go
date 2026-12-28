@@ -192,6 +192,7 @@ func (a *app) localCollectionGrid(c *ui.Context, groups []*localPlaylist, artist
 			})
 			if card.Clicked() {
 				a.localFiles.catalog.editing = ""
+				a.clearLocalSearch()
 				a.goTo(route{page: pageLocalFiles, section: g.ID})
 			}
 		}
