@@ -40,8 +40,8 @@ func runTaskbarNativeQA() int {
 		timeWindowEnd = started.Add(5 * time.Second)
 		l := dissolveSmoothFixture("مصباح Amber هادئ")
 		var cache taskbarPhraseCache
-		// Always measure an active entrance; no actual song or seek.
-		clock := func() time.Duration { return l.At + (time.Since(started) % (700 * time.Millisecond)) }
+		// Advance continuously through a synthetic authored line; no actual song or seek.
+		clock := func() time.Duration { return l.At + time.Since(started) }
 		opts := (&app{}).taskbarLyricsWindowOptions(360, 36, 96)
 		opts.Title = "Synthetic taskbar Dissolve"
 		opts.Position = &mygo.Point{X: 140, Y: 570}
@@ -53,13 +53,16 @@ func runTaskbarNativeQA() int {
 		opts.Content = ui.View(func(c *ui.Context) {
 			builds++
 			c.Root().Background(ui.Transparent).Clip()
-			drawTaskbarReadoutClock(c, &cache, l, nil, clock(), 1, 360, 36, "clear", "", "", "", taskbarLyricArtwork{}, true, 1, func() time.Duration {
+			wait := drawTaskbarReadoutClock(c, &cache, l, nil, clock(), 1, 360, 36, "clear", "", "", "", taskbarLyricArtwork{}, true, 1, func() time.Duration {
 				n := time.Now()
 				if n.After(started.Add(time.Second)) && n.Before(timeWindowEnd) {
 					times = append(times, n)
 				}
 				return clock()
 			})
+			if wait > 0 {
+				c.After(wait)
+			}
 		})
 		overlay := mygo.NewWindow(opts)
 		go func() {

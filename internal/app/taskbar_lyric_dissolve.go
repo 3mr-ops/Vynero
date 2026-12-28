@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -13,11 +14,11 @@ import (
 // glyph technique. Only the rise and drift are reduced to fit
 // the small taskbar lane. No fullscreen blur layer or per-frame reshaping.
 type taskbarDissolveLayout struct {
-	source, shapes       []ui.Span
-	piece                []int
-	layout               *ui.TextLayout
-	text                 string
-	width, height, short float32
+	source, shapes                 []ui.Span
+	piece                          []int
+	layout                         *ui.TextLayout
+	text                           string
+	width, height, short, inkWidth float32
 }
 
 func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line, width, short float32) *taskbarDissolveLayout {
@@ -75,19 +76,32 @@ func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line,
 	}
 	shape.Width = max(1, width-26)
 	d.layout = ui.ShapeRichTextWith(d.shapes, font, shape)
-	_, d.height = d.layout.Size()
+	d.inkWidth, d.height = d.layout.Size()
 
 	return d
+}
+
+// Keep any authored held final word, even if a provider's line-level
+// End was earlier than its last available word timestamp.
+func taskbarAuthoredEnd(l lyrics.Line) time.Duration {
+	end := max(l.At, l.End)
+	if l.Timed {
+		for _, w := range l.Words {
+			end = max(end, w.End)
+		}
+	}
+	return end
 }
 
 func taskbarDeskFade(cache *taskbarPhraseCache, l lyrics.Line, next *lyrics.Line, pos, cue time.Duration) deskFade {
 	f := deskFade{pos: pos, at: cue, enters: true}
 	// Finish the fade at the actual replacement or at the existing end
 	// of the readout during a long break. Never cut off a still-sung word.
-	if next != nil && next.At > cue && !next.RestOnly && next.At-l.End <= 4*time.Second {
+	end := taskbarAuthoredEnd(l)
+	if next != nil && next.At > cue && next.At-end <= 4*time.Second {
 		f.change = next.At
-	} else if l.End > cue {
-		f.change = l.End + time.Second
+	} else if end > cue {
+		f.change = end + time.Second
 	}
 	if n := len(cache.pages); n > 1 && cache.bucket >= 0 && cache.bucket < n-1 {
 		// A line-only page is a decorative readout, not word timing. Fade
@@ -132,22 +146,64 @@ func taskbarPieceInk(p taskbarWordPiece, l lyrics.Line, pos time.Duration, timed
 	return
 }
 
-func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, pieces []taskbarWordPiece, l lyrics.Line, alpha float32, timed bool, nudge float32) {
+// A timed line's authored interval or consecutive real line timestamps
+// determine the motion. Pages are display-only subdivisions of a line-only
+// source; they do not manufacture synchronized word cues.
+func taskbarFlowEnd(c *taskbarPhraseCache, l lyrics.Line, next *lyrics.Line, cue time.Duration) time.Duration {
+	if n := len(c.pages); n > 1 && c.bucket < n-1 {
+		return cue + (l.End-l.At)/time.Duration(n)
+	}
+	end := taskbarAuthoredEnd(l)
+	if next != nil && next.At > cue && (next.At < end || !next.RestOnly && (end <= cue || !c.timed && next.At-end <= 4*time.Second)) {
+		return next.At
+	}
+	return end
+}
+
+func taskbarFlowProgress(pos, from, end time.Duration) float32 {
+	if end <= from {
+		return .5
+	}
+	return clamp01(float32(pos-from) / float32(end-from))
+}
+
+func taskbarPulseProgress(piece taskbarWordPiece, l lyrics.Line, pos time.Duration, timed bool, linePhase float32) float32 {
+	// Line-only sources breathe as a whole; real word cues can pulse
+	// throughout their authored duration, but gaps never become sung words.
+	sine := func(x float32) float32 { return float32(math.Sin(float64(x) * math.Pi)) }
+	if !timed {
+		return sine(linePhase)
+	}
+	for i := piece.first; i >= 0 && i <= piece.last && i < len(l.Words); i++ {
+		w := l.Words[i]
+		if pos >= w.Start && pos < w.End {
+			return sine(taskbarFlowProgress(pos, w.Start, w.End))
+		}
+	}
+	return .22 * sine(linePhase)
+}
+
+func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, pieces []taskbarWordPiece, l lyrics.Line, alpha float32, timed bool, nudge float32, mode string, end time.Duration) {
 	f.n = len(d.shapes)
 	rt := float32(1)
 	if lyricDirection(l.Text) == ui.RightToLeft {
 		rt = -1
 	}
 	y := r.Y + (r.H-d.height)/2 + nudge
-	// At small sizes there is very little room for vertical motion. Scale
-	// the desktop's rise/drift down and keep the baseline clear of the clip.
-	amp := min(float32(1), max(0, (d.short-d.height-2)/9))
-	p.TextLayoutRepaintMotion(d.layout, r.X+6, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
+	// Motion is small enough to stay within the physical strip. It still
+	// moves between pixel centers, and across the actual entire line.
+	amp := min(float32(1), max(0, (d.short-d.height-2)/11))
+	phase := taskbarFlowProgress(f.pos, f.at, end)
+	flow := 2*phase - 1
+	p.TextLayoutRepaintAnimated(d.layout, r.X+6, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
 		word := pieces[d.piece[i]]
 		ink, _, sung := taskbarPieceInk(word, l, f.pos, timed)
-		in, out := taskbarDissolveWord(f, i, sung)
-		// Keep a readable floor for a word that is already being sung;
-		// decorative entrance never suppresses actual synchronization.
+		fade := f
+		index := i
+		if mode == "lift" || mode == "glide" || mode == "pulse" {
+			fade.n, index = 1, 0 // whole-strip entrance/release for these styles
+		}
+		in, out := taskbarDissolveWord(fade, index, sung)
 		floor := float32(.20)
 		if word.state == 2 {
 			floor = .80
@@ -158,9 +214,30 @@ func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, piec
 		in = max(floor, in)
 		k := alpha * in * (1 - out)
 		spread := (float32(i)+.5)/float32(max(1, f.n)) - .5
-		// The stagger, rise, and outward drift are the dissolve. Move and fade
-		// the original shaped glyph, never a blurred/offset second copy.
-		return white.Alpha(ink * k), ui.TextShadow{}, ui.Point{X: rt * spread * 7 * out * amp, Y: (3.5*(1-in) - 4.5*out) * amp}
+		scale := float32(1)
+		var drift ui.Point
+		switch mode {
+		case "lift":
+			// Same baseline moves gently upwards for the whole verse.
+			drift.Y = (-4*flow + 1.2*(1-in) - 1.2*out) * amp
+		case "glide":
+			// Whole phrase travels horizontally; mirror the reading direction.
+			drift.X = rt * (5*flow + 1.5*out - 1.5*(1-in))
+		case "pulse":
+			// The actual held word expands and contracts in its own cue;
+			// no scale jump at word boundaries and no duplicate outline.
+			limit := min(float32(.055), 10/max(1, d.inkWidth), max(0, (d.short-d.height-2)/max(1, d.height)))
+			scale += limit * taskbarPulseProgress(word, l, f.pos, timed, phase)
+		default:
+			// Dissolve: individual words gently disperse through the entire
+			// line (different offsets), with the original entrance and exit.
+			drift.X = rt * spread * (6*flow + 7*out) * amp
+			drift.Y = (flow*(1.9+2.2*spread) + 3.5*(1-in) - 4.5*out) * amp
+			// The current cue remains neutral white; only the neighboring
+			// ink ever breathes slightly as the connected phrase drifts.
+			// Do not introduce any extra glow, outline or second draw.
+		}
+		return white.Alpha(ink * k), ui.TextShadow{}, drift, scale
 	})
 }
 

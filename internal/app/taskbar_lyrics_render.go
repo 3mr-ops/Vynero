@@ -515,16 +515,16 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 	context := !cache.timed && presentation == "" && short >= 38 && next != nil &&
 		pos < next.At && next.At-line.End <= 4*time.Second && !next.RestOnly && strings.TrimSpace(next.Text) != ""
 	reduced, hc := c.Preferences().ReduceMotion, c.Preferences().HighContrast
-	if motion != "pulse" && len(cache.pages) < 2 {
+	if len(cache.pages) < 2 {
 		cue = line.At
 	}
 	rtl := lyricDirection(line.Text) == ui.RightToLeft
-	doDissolve := motion == "" && !reduced && !hc
+	retainedMotion := motion != "still" && !reduced && !hc
 	var fade deskFade
-	if doDissolve {
+	if retainedMotion {
 		fade = taskbarDeskFade(cache, line, next, pos, cue)
 	}
-	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || reduced || motion == "")
+	pose := taskbarCuePose{scale: 1}
 	// Sedgwick's hand-drawn p descends to −.551 em (its advertised
 	// descender is only −.312). Keep the original stroke inside the strip.
 	if fontID == "graffiti" && strings.HasPrefix(cache.font.family, "Sedgwick Ave Display,") && !containsArabicTaskbar(line.Text) {
@@ -532,20 +532,7 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 	}
 
 	spans := cache.spans
-	if pose.scale > 1 && cache.timed && !c.Preferences().HighContrast {
-		if cap(cache.pulseInk) < len(spans) {
-			cache.pulseInk = make([]ui.Span, len(spans))
-		}
-		cache.pulseInk = cache.pulseInk[:len(spans)]
-		copy(cache.pulseInk, spans)
-		for i := range spans {
-			if cache.pieces[i].state == 2 {
-				cache.pulseInk[i].Shadow = ui.NewTextShadow(0, 0, 3, white.Alpha(min(1, (pose.scale-1)/.09)*.7))
-			}
-		}
-		spans = cache.pulseInk
-		pose.scale = 1
-	}
+
 	// Signal uses a persistent cue ruler. Its authored-word segments advance
 	// only at real boundaries. For a line-only source use one continuous
 	// line-duration indicator, not pseudo-word segments.
@@ -621,7 +608,7 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 			p.Fill(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 2}, ui.Hex("#D7E5F4").Alpha((1-pose.rail)*.85), 1)
 		}
 	}).Children(func() {
-		if doDissolve {
+		if retainedMotion {
 			// A retained, single shaped line, as the desktop and carousel use:
 			// only its ink and very small rise/drift are repainted.
 			d := cache.dissolve.prepare(cache, line, long, short)
@@ -641,9 +628,11 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 						frame.pos = pos + time.Duration(float64(p.Now().Sub(at))*rate)
 					}
 				}
-				d.paint(p, r, frame, cache.pieces, line, alpha, cache.timed, yNudge)
+				end := taskbarFlowEnd(cache, line, next, cue)
+				d.paint(p, r, frame, cache.pieces, line, alpha, cache.timed, yNudge, motion, end)
 				if animate {
 					moving, wake := taskbarDissolveMotion(frame, cache.pieces, line, cache.timed)
+					moving = moving || frame.pos >= cue && frame.pos < end
 					if moving {
 						p.AnimationFrame()
 					} else if real := taskbarLyricRepaintWait(true, rate, wake); real > 0 {
@@ -653,7 +642,7 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 			})
 		} else {
 			text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).Opacity(alpha)
-			if motion != "" || hc {
+			if hc {
 				text.TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9))
 			}
 			// The native RichText layout needs this as its paragraph fallback;
@@ -667,7 +656,7 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 			if pose.scale != 1 {
 				text.Scale(pose.scale, pose.scale)
 			}
-			if background == "clear" && (motion != "" || hc) {
+			if background == "clear" && hc {
 				text.TextStroke(.7, ui.Hex("#000000"))
 			}
 			if background == "" {
@@ -679,12 +668,12 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 			nextFont := taskbarLyricsTypeface(c, fontID, next.Text, short)
 			nextFont.selectArabic(cache.arabicID, next.Text)
 			label := ui.Text(c.Key("up-next"), next.Text).Font(nextFont.fontForText(next.Text)).FontSize(sz).FontWeight(500).TextColor(ui.Hex("#A3AFBD")).TextAlign(ui.Center).MaxWidth(max(1, long-18)).SingleLine().Direction(lyricDirection(next.Text))
-			if (motion != "" || hc) && (background == "" || background == "clear") {
+			if hc && (background == "" || background == "clear") {
 				label.TextShadow(0, 1, 1, ui.Hex("#000000"))
 			}
 		}
 	})
-	if doDissolve && animate {
+	if retainedMotion && animate {
 		// The retained painter handles intermediate poses. Rebuild only for
 		// the real next cue, so Focus/Signal, shaping and accessibility are
 		// updated even while the preceding words sit perfectly still.
@@ -724,8 +713,9 @@ func taskbarLyricAt(lines []lyrics.Line, pos time.Duration) taskbarLyricFrame {
 	}
 	// As in sungLine, hold through a short instrumental pause. For a long
 	// break or the final line, dissolve one second past its real end.
-	end := max(line.At, line.End) + time.Second
-	if next != 0 && next-line.End <= 4*time.Second {
+	authoredEnd := taskbarAuthoredEnd(line)
+	end := authoredEnd + time.Second
+	if next != 0 && next-authoredEnd <= 4*time.Second {
 		end = next
 	} else if next != 0 {
 		end = min(end, next)

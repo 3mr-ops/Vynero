@@ -21,13 +21,14 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 		for _, bg := range []string{"clear", ""} {
 			t.Run(lang+"/"+bg, func(t *testing.T) {
 				l := dissolveSmoothFixture(text)
-				// Explicit authored windows, not rune-length weighted demo cues:
-				// the first word has settled, and the next two are still upcoming.
+				// Neutral midpoint of the full-line drift; explicit timing:
+				// completed first word, settled middle word, upcoming last.
+				windows := [3][2]time.Duration{{0, 2 * time.Second}, {2 * time.Second, 5 * time.Second}, {5 * time.Second, 7 * time.Second}}
 				for i := range l.Words {
-					l.Words[i].Start = l.At + time.Duration(i)*2*time.Second
-					l.Words[i].End = l.Words[i].Start + 2*time.Second
+					l.Words[i].Start = l.At + windows[i][0]
+					l.Words[i].End = l.At + windows[i][1]
 				}
-				at := l.At + 1700*time.Millisecond
+				at := l.At + 4*time.Second
 				var cache taskbarPhraseCache
 				v := ui.NewTesterWith(func(c *ui.Context) {
 					c.Root().Background(ui.Transparent).Clip()
@@ -54,7 +55,10 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 							if withInk {
 								p.TextLayoutRepaint(mask, r.X+6, r.Y+(r.H-d.height)/2, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
 									ink := float32(.44)
-									if cache.pieces[d.piece[i]].state == 2 {
+									switch cache.pieces[d.piece[i]].state {
+									case 1:
+										ink = .56
+									case 2:
 										ink = 1
 									}
 									return white.Alpha(ink), ui.TextShadow{}, ui.Point{}
@@ -126,9 +130,19 @@ func TestTaskbarDissolveRetainedRefresh(t *testing.T) {
 			pos = l.At + 1750*time.Millisecond
 			v.Advance(2 * step)
 			p0 = paints
+			for range hz / 5 {
+				pos += step
+				v.Advance(step)
+			}
+			if paints-p0 < hz/5-2 || builds != b0 {
+				t.Fatal("continuous motion stopped during a held real cue")
+			}
+			pos = l.End + 1500*time.Millisecond
+			v.Advance(2 * step)
+			p0 = paints
 			v.Advance(200 * time.Millisecond)
 			if paints != p0 || v.FramePending() {
-				t.Fatal("steady ink kept redrawing")
+				t.Fatal("completed lyric readout kept redrawing")
 			}
 			playing = false
 			pos = l.At + 70*time.Millisecond

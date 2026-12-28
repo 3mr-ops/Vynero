@@ -281,8 +281,9 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 	// Give the existing lyric readout its fade tail before decorating a
 	// real instrumental break. Otherwise notes would replace the final
 	// held word in the exact frame the authored word ended.
-	if notes && f.text != "" && a.settings.TaskbarLyricsMotion == "" && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast && !lines[f.index].RestOnly {
+	if notes && pos < gap.From+time.Second && f.text != "" && a.settings.TaskbarLyricsMotion != "still" && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast && !lines[f.index].RestOnly {
 		notes = false
+		f.wait = min(f.wait, gap.From+time.Second-pos)
 	}
 	var line lyrics.Line
 	if f.text != "" && !notes {
