@@ -400,6 +400,7 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	a.acknowledgeLocalStreamingTail()
 	if a.pl.Playing() || a.pl.OutputPlaying() {
 		if a.localFiles.active {
 			a.leaveLocalPresentation()

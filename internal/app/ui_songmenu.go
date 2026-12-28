@@ -259,7 +259,12 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		return
 	}
 
-	if tr.Playable() {
+	if tr.Playable() && a.localPresentationActive() {
+		if b.item(l10n.T("Add to queue"), iconQueue) {
+			a.addStreamingToLocalQueue(*tr)
+		}
+		b.separator()
+	} else if tr.Playable() {
 		// With nothing playing, either plays it: no toast needed. Nor
 		// when Spotify Connect could not take it and said why, such as
 		// while it reconnects: saying it was queued hid that it was not.

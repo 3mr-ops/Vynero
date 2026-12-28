@@ -368,6 +368,7 @@ func (a *app) startLocalSelection(ids, original []int, id int, shuffle bool, tit
 		}
 	}
 	q.clearPlan()
+	a.clearLocalStreamingTail()
 	q.songs = ordered
 	q.catalog.scoped = true
 	q.catalog.playCount = count

@@ -51,7 +51,8 @@ type localQueue struct {
 	initialized, playing, mixing, picking, mixEnabled, planning bool
 	active, mixProbeRequested                                   bool
 	presentation                                                *player.LocalPresentation
-	presentationTracks                                          []spotify.Track
+	presentationTracks, streamingTail                           []spotify.Track
+	streamingHandoffID                                          string
 	presentationRev, revision                                   uint64
 	metadataSem                                                 chan struct{}
 	metadataStop                                                chan struct{}
@@ -335,6 +336,7 @@ func (a *app) loadLocal(i int) {
 	}
 	a.localModel.stopAudition()
 	a.pl.StopAutoMixPreview()
+	q.streamingHandoffID = ""
 	q.clearKaraoke()
 	q.cancelMix()
 	q.clearClip()
@@ -372,6 +374,7 @@ func (a *app) resumeLocal() {
 	}
 	a.localModel.stopAudition()
 	a.pl.StopAutoMixPreview()
+	q.streamingHandoffID = ""
 	if q.duration > 0 && q.position >= q.duration-.15 {
 		a.loadLocal(q.current)
 		return
@@ -390,6 +393,8 @@ func (a *app) localSkip(delta int) {
 	i := q.current + delta
 	if i >= 0 && i < q.limit() {
 		a.loadLocal(i)
+	} else if delta > 0 && i >= q.limit() {
+		a.playLocalStreamingTail(i - q.limit())
 	}
 }
 func (a *app) localSeek(t float64) {
@@ -472,6 +477,7 @@ func (a *app) clearLocalQueue() {
 	q.catalog.original = nil
 	q.catalog.playCount = 0
 	q.catalog.playTitle = ""
+	a.clearLocalStreamingTail()
 	q.shuffle = false
 	q.current = -1
 	q.revision++
@@ -599,6 +605,8 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 			a.loadLocal(q.current)
 		} else if q.current+1 < q.limit() {
 			a.loadLocal(q.current + 1)
+		} else if len(q.streamingTail) > 0 {
+			a.playLocalStreamingTail(0)
 		} else if q.repeat == player.RepeatAll {
 			a.loadLocal(0)
 		}

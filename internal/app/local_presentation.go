@@ -35,12 +35,13 @@ func (a *app) playbackPlayer() *player.Player {
 	if q.presentation == nil {
 		q.presentation = player.NewLocalPresentation(a.localTransportControl)
 	}
-	if q.presentationRev != q.revision || len(q.presentationTracks) != q.limit() {
-		q.presentationTracks = make([]spotify.Track, q.limit())
+	if q.presentationRev != q.revision || len(q.presentationTracks) != q.limit()+len(q.streamingTail) {
+		q.presentationTracks = make([]spotify.Track, q.limit(), q.limit()+len(q.streamingTail))
 		q.presentationRev = q.revision
 		for i, s := range q.songs[:q.limit()] {
 			q.presentationTracks[i] = a.localTrack(s)
 		}
+		q.presentationTracks = append(q.presentationTracks, q.streamingTail...)
 	}
 	q.presentation.Update(q.presentationTracks, q.revision, q.current, time.Duration(q.position*float64(time.Second)), time.Duration(q.duration*float64(time.Second)), q.observed, q.playing, q.shuffle, q.repeat, q.volume)
 	return q.presentation.Player()
@@ -111,7 +112,11 @@ func (a *app) localTransportControl(action string, value any) bool {
 		}
 	case "jump":
 		if i, ok := value.(int); ok {
-			a.loadLocal(i)
+			if i < q.limit() {
+				a.loadLocal(i)
+			} else {
+				a.playLocalStreamingTail(i - q.limit())
+			}
 		}
 	case "shuffle":
 		if v, ok := value.(bool); ok && !q.mixing {

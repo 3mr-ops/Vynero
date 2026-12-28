@@ -89,6 +89,8 @@ func (a *app) localAdaptiveStatus() (adaptiveStatus, bool) {
 		return makeStatus("Karaoke", "Adaptive Transition paused while Karaoke is active.", false)
 	case q.repeat == player.RepeatOne:
 		return makeStatus("Original playback", "Keeping the original transition for this track.", false)
+	case q.current+1 >= q.limit() && len(q.streamingTail) > 0:
+		return makeStatus("Streaming next", "The next song uses streaming playback.", false)
 	case q.current+1 >= q.limit():
 		return makeStatus("No next track", "Waiting for the next local track.", false)
 	case a.localKeepsAlbumTransition():
