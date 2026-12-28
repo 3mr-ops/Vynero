@@ -98,9 +98,10 @@ func TestLocalAdaptiveStatusEveryVisualizer(t *testing.T) {
 				v.SetDirection(ui.RightToLeft)
 			}
 			v.Frame()
-			if n := count(v); n != 1 {
-				t.Fatalf("dock indicator count %d", n)
+			if !v.HasText(l10n.T("Adaptive") + " · " + l10n.T("No next track")) {
+				t.Fatalf("dock indicator absent: %q", v.Texts())
 			}
+			saveTestFrame(t, v, "Adaptive-dock-"+lang+".png")
 			a.nowPlaying = true
 			for _, mode := range append(append([]string{}, visualizerModes[:]...), prismMode) {
 				a.settings.LyricsVisualizer = mode

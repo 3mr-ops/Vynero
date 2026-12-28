@@ -701,6 +701,9 @@ func (a *app) playerBar(c *ui.Context) {
 				return
 			}
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing")).Bind(&a.npDockTrack)
+			if status, ok := a.localAdaptiveStatus(); ok && !a.nowPlaying {
+				info.Tooltip(l10n.T("Adaptive Transition") + " · " + l10n.T(status.detail))
+			}
 			if materialDock || carbonDock {
 				info.Radius(12).FocusRing(true)
 			} else if pixelDock {
@@ -736,8 +739,8 @@ func (a *app) playerBar(c *ui.Context) {
 						ui.Text(c, pl.Err()).FontSize(12).TextColor(p.accent).SingleLine()
 					default:
 						a.artistLinks(c.Key("by"), tr.Artists, 12, p.muted, p.text)
-						a.localAdaptiveStatusView(c.Key("adaptive-status"), p.muted, p.accent, true)
 					}
+					a.localAdaptiveStatusView(c.Key("adaptive-status"), p.muted, p.accent, true)
 				})
 			})
 			if info.Hovered() && !a.nowPlaying && a.lyricsVisualizerMode() == jewelCaseMode && !tr.Episode {
