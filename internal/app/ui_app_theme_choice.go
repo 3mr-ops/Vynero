@@ -51,7 +51,7 @@ func (a *app) applyAppAppearanceTheme(next string) {
 	}
 	// The draft for one palette must not apply to a different theme or
 	// Material tone. The saved primary/secondary values are not touched.
-	a.themeColorPicker.open = false
+	a.cancelThemeColorPreview()
 	if !materialAppVariant(s.AppTheme) || !materialAppVariant(next) {
 		a.settingsColorOpen = false
 	}

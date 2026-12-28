@@ -6,9 +6,14 @@ import (
 )
 
 type themeColorPickerState struct {
-	theme, role  string
-	open, custom bool
-	draft        ui.Color
+	theme, role               string
+	open, custom, pendingDone bool
+	draft, original, hexColor ui.Color
+	base                      themeColorSet
+	hex                       string
+	memo                      paletteMemo
+	memoValid                 bool
+	snap                      bool
 }
 
 var themeColorSwatches = [...]struct {
@@ -21,7 +26,7 @@ var themeColorSwatches = [...]struct {
 	{"Pearl", ui.Hex("#F1F1F0")}, {"Graphite", ui.Hex("#303238")},
 }
 
-func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current ui.Color, apply func(ui.Color)) {
+func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current ui.Color, base themeColorSet) {
 	s, p := &a.themeColorPicker, a.pal
 	open := s.theme == theme && s.role == role && s.open
 	b := ui.ButtonBase(c.Key("color-well")).Label(label).Role(ui.RoleColorWell).Value(paletteHex(current)).Tooltip(label).
@@ -35,14 +40,32 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 	if b.Clicked() {
 		open = !open
 		if open {
-			*s = themeColorPickerState{theme: theme, role: role, open: true}
+			*s = themeColorPickerState{theme: theme, role: role, open: true, draft: current, original: current, base: base}
 		} else {
-			s.open = false
+			a.cancelThemeColorPreview()
+			c.AnimationFrame()
 		}
 	}
 	closeAndFocus := func() {
 		open = false
+		a.cancelThemeColorPreview()
+		c.AnimationFrame()
 		b.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+	currentDraft := func() ui.Color { return ui.RGB(s.draft.R, s.draft.G, s.draft.B) }
+	footer := func() {
+		ui.Row(c.Key("color-picker-actions")).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			if motionButton(c.Key("cancel-color"), l10n.T("Cancel")).Clicked() {
+				closeAndFocus()
+				return
+			}
+			ui.Spacer(c)
+			changed := !sameThemeRGB(s.draft, s.original)
+			if motionButton(c.Key("apply-custom-color"), l10n.T("Apply")).Disabled(!changed).Clicked() {
+				a.commitThemeColorPreview()
+				closeAndFocus()
+			}
+		})
 	}
 	ui.PopoverBase(c.Key("compact-colors"), b, &open, func(panel ui.Element) {
 		w, h := c.Size()
@@ -73,18 +96,15 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 			// Draft changes never write settings on pointer movement.
 			t := *c.Theme()
 			t.Spacing = min(3, max(2, (h-100)/77))
-			ui.Scroll(c.Key("custom-color-scroll")).FillWidth().Height(min(218, max(106, h-90))).Children(func() {
+			ui.Scroll(c.Key("custom-color-scroll")).FillWidth().Height(min(218, max(106, h-125))).Children(func() {
 				ui.Themed(c, &t).Background(ui.Transparent).FillWidth().Children(func() {
-					ui.ColorPicker(c.Key("visual-color-picker"), &s.draft).Width(width - 21)
+					picker := ui.ColorPicker(c.Key("visual-color-picker"), &s.draft).Width(width - 21)
+					if picker.Changed() {
+						c.AnimationFrame()
+					}
 				})
 			})
-			change := paletteHex(s.draft) != paletteHex(current)
-			if motionButton(c.Key("apply-custom-color"), l10n.T("Apply")).AlignSelf(ui.End).Disabled(!change).Clicked() {
-				// Theme tints are RGB. Retain the saved six-digit contract
-				// even if an exact color was entered with alpha.
-				apply(ui.Hex(paletteHex(s.draft)))
-				closeAndFocus()
-			}
+			footer()
 			return
 		}
 		ui.Text(c, label).FontSize(13).FontWeight(700).TextColor(p.text).AccessHidden(true)
@@ -102,12 +122,12 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 		height := float32(rows*46 + (rows-1)*6)
 		initial := 0
 		for i, swatch := range swatches {
-			if current == swatch.color {
+			if sameThemeRGB(currentDraft(), swatch.color) {
 				initial = i
 				break
 			}
 		}
-		ui.Scroll(c.Key("preset-colors")).FillWidth().Height(min(height, max(48, h-105))).
+		ui.Scroll(c.Key("preset-colors")).FillWidth().Height(min(height, max(48, h-150))).
 			Role(ui.RoleListBox).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				for row := range rows {
@@ -115,7 +135,7 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 						for col := range cols {
 							i := row*cols + col
 							swatch := swatches[i]
-							name, selected := l10n.T(swatch.name), current == swatch.color
+							name, selected := l10n.T(swatch.name), sameThemeRGB(currentDraft(), swatch.color)
 							tile := ui.ButtonBase(c.Key(swatch.name)).Column().Grow(1).Basis(0).MinWidth(0).Height(46).
 								Padding(3).Gap(2).AlignItems(ui.Center).Radius(8).Label(name).
 								Role(ui.RoleOption).PositionInSet(i+1, len(swatches)).AccessSelected(selected).FocusRing(true)
@@ -138,7 +158,8 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 									MinWidth(0).SingleLine().AccessHidden(true)
 							})
 							if !selected && tile.Clicked() {
-								apply(swatch.color)
+								s.draft = swatch.color
+								c.AnimationFrame()
 							}
 						}
 					})
@@ -146,10 +167,19 @@ func (a *app) themeColorWell(c *ui.Context, theme, role, label string, current u
 			})
 		})
 		if motionButton(c.Key("custom-color"), l10n.T("Custom color")).AlignSelf(ui.Start).Clicked() {
-			s.custom, s.draft = true, current
+			s.custom = true
 		}
+		footer()
 	})
 	if s.theme == theme && s.role == role && !open {
-		s.open, s.custom = false, false
+		if s.pendingDone {
+			// PopoverBase dismisses on pointer-down outside. The outer
+			// Done button receives Clicked on pointer-up; preserve just
+			// its pending transaction until that gesture completes.
+			s.open = false
+			return
+		}
+		a.cancelThemeColorPreview()
+		c.AnimationFrame()
 	}
 }

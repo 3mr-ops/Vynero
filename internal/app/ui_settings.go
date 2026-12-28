@@ -95,6 +95,9 @@ func (a *app) settingsPage(c *ui.Context) {
 	s := &a.settings
 	groupBg := p.text.Alpha(0.065)
 	groupRadius := float32(12)
+	if p.customSecondary && p.identity == nil {
+		groupBg = p.sidebar.Mix(p.text, .04)
+	}
 	if m := p.identity; m != nil {
 		groupBg, groupRadius = m.raised, m.panelRadius
 	}
@@ -510,10 +513,20 @@ func (a *app) settingsPage(c *ui.Context) {
 						if a.settingsColorOpen {
 							label = l10n.T("Done")
 						}
-						if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
+						done := motionButton(c.Key("edit-theme-colors"), label)
+						clicked := done.Clicked()
+						if a.settingsColorOpen && a.themeColorPicker.open && done.Pressed() {
+							a.themeColorPicker.pendingDone = true
+						}
+						if a.themeColorPicker.pendingDone && !clicked && !done.Pressed() {
+							a.cancelThemeColorPreview()
+							c.AnimationFrame()
+						}
+						if clicked {
 							a.settingsColorOpen = !a.settingsColorOpen
 							if !a.settingsColorOpen {
-								a.themeColorPicker.open = false
+								a.commitThemeColorPreview()
+								a.cancelThemeColorPreview()
 							}
 						}
 					})

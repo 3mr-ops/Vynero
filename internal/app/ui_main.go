@@ -45,6 +45,11 @@ func appFontForPlatform(platform, language string) string {
 }
 
 func (a *app) view(c *ui.Context) {
+	// A popup no longer in the tree cannot receive its dismissal event. Do
+	// not let a discarded draft leak onto a different settings tab or route.
+	if a.themeColorPicker.active() && (!a.settingsColorOpen || a.route.page != pageSettings || a.nowPlaying || a.themeColorPicker.theme != a.settings.AppTheme || !a.themeColorEditorVisible()) {
+		a.cancelThemeColorPreview()
+	}
 	a.npViewBuilding = true
 	defer a.finishNowPlayingViewActions()
 	a.syncInterfaceZoom(c)
@@ -95,6 +100,7 @@ func (a *app) view(c *ui.Context) {
 		sidebarAnimating = a.animateSidebar(c)
 	}
 	t := *c.Theme()
+	beforePalette := a.pal
 	a.pal = paletteFor(&t)
 	customTheme := selectedAppTheme(a.settings.AppTheme)
 	if customTheme != nil || a.themeColorsActive() {
@@ -102,6 +108,7 @@ func (a *app) view(c *ui.Context) {
 		applyThemePalette(&t, a.pal)
 	}
 	a.applyAlbumColors(c, &t)
+	a.settleThemeColorMotion(c, beforePalette, a.pal)
 	p := a.pal
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)

@@ -38,7 +38,7 @@ type signalSkin struct{ canvas, panel, ink, dust, line, gold, top, bottom ui.Col
 var defaultSignalSkin = signalSkin{signalCanvas, signalPanel, signalInk, signalDust, signalLine, signalGold, ui.Hex("#272033"), ui.Hex("#110e17")}
 
 func (a *app) signalColors() signalSkin {
-	edit := a.settings.ThemeColors["signal"]
+	edit, _ := a.effectiveThemeColors("signal")
 	if edit == (themeColorSet{}) {
 		return defaultSignalSkin
 	}
@@ -47,10 +47,10 @@ func (a *app) signalColors() signalSkin {
 	}
 	s := defaultSignalSkin
 	if secondary, ok := customThemeColor(edit.Secondary); ok {
-		s.canvas = paletteSurface(s.canvas, secondary, s.ink, .56)
-		s.panel = paletteSurface(s.panel, secondary, s.ink, .62)
-		s.top = paletteSurface(s.top, secondary, s.ink, .49)
-		s.bottom = paletteSurface(s.bottom, secondary, s.ink, .49)
+		s.canvas = paletteTonalSurface(s.canvas, secondary, s.ink, .70)
+		s.panel = paletteTonalSurface(s.panel, secondary, s.ink, .80)
+		s.top = paletteTonalSurface(s.top, secondary, s.ink, .68)
+		s.bottom = paletteTonalSurface(s.bottom, secondary, s.ink, .68)
 		s.line = s.panel.Mix(s.ink, .28)
 		s.dust = paletteInk(s.dust, s.ink, 4.5, s.canvas, s.panel, s.top)
 	}
