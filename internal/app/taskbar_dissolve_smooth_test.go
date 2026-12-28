@@ -11,8 +11,11 @@ import (
 )
 
 // Settled words used to leave a black outline under the fading foreground
-// or a bright second silhouette. Compare every taskbar pixel to an identical
-// opaque, un-stroked glyph mask and to a control plate with no ink.
+// or a bright second silhouette. Compare every premultiplied RGBA channel to
+// an independent single-pass native reference at the correct authored opacity.
+// The real Windows overlay has a transparent root (grayscale antialiasing);
+// an opaque control instead selects ClearType and allows different native
+// joined masks when every word is painted the same color. Neither is a halo.
 func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 	for lang, text := range map[string]string{"en": "Amber cedar stone", "ar": "نور زَهْرة هادئ", "mixed": "نور Amber هادئ"} {
 		for _, bg := range []string{"clear", ""} {
@@ -21,7 +24,7 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 				at := l.At + 1700*time.Millisecond
 				var cache taskbarPhraseCache
 				v := ui.NewTesterWith(func(c *ui.Context) {
-					c.Root().Background(ui.Hex("#454952"))
+					c.Root().Background(ui.Transparent).Clip()
 					drawTaskbarReadout(c, &cache, l, nil, at, 1, 360, 36, bg, "", "", "", taskbarLyricArtwork{}, true)
 				}, 360, 36, ui.TesterOptions{Dark: true, Now: time.Unix(700, 0)})
 				actual := bytes.Clone(v.Image().Pix)
@@ -35,7 +38,7 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 				mask := ui.ShapeRichTextWith(shapes, ui.Font{Family: cache.font.fontForText(l.Text), Size: cache.size, Weight: cache.font.weight}, ui.TextShape{Width: 334, Align: ui.Center, Direction: lyricDirection(l.Text), NoBreakWords: true})
 				withInk := false
 				ref := ui.NewTesterWith(func(c *ui.Context) {
-					c.Root().Background(ui.Hex("#454952"))
+					c.Root().Background(ui.Transparent).Clip()
 					ui.Column(c).Size(360, 36).Justify(ui.Center).AlignItems(ui.Center).Clip().Padding(1, 7).Children(func() {
 						box := ui.Box(c).Size(346, min(float32(33), d.height))
 						if bg == "" {
@@ -43,7 +46,13 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 						}
 						box.Draw(func(p *ui.Painter, r ui.Rect) {
 							if withInk {
-								p.TextLayoutRepaint(mask, r.X+6, r.Y+(r.H-d.height)/2, white, func(int) (ui.Color, ui.TextShadow, ui.Point) { return white, ui.TextShadow{}, ui.Point{} })
+								p.TextLayoutRepaint(mask, r.X+6, r.Y+(r.H-d.height)/2, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
+									ink := float32(.44)
+									if cache.pieces[d.piece[i]].state == 2 {
+										ink = 1
+									}
+									return white.Alpha(ink), ui.TextShadow{}, ui.Point{}
+								})
 							}
 						})
 					})
@@ -51,19 +60,18 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 				plate := bytes.Clone(ref.Image().Pix)
 				withInk = true
 				ref.Frame()
-				coverage := ref.Image().Pix
+				expected := ref.Image().Pix
 				lit, dim := 0, 0
 				for i := 0; i < len(actual); i += 4 {
-					for ch := 0; ch < 3; ch++ {
-						a, z, m := int(actual[i+ch]), int(plate[i+ch]), int(coverage[i+ch])
-						if a < z-1 || a > m+1 {
-							t.Fatalf("halo outside single glyph coverage at (%d,%d), channel %d: ink %d outside [%d,%d]", (i/4)%360, (i/4)/360, ch, a, z, m)
+					for ch := 0; ch < 4; ch++ {
+						if actual[i+ch] != expected[i+ch] {
+							t.Fatalf("not single glyph ink at (%d,%d), channel %d: got %d want %d", (i/4)%360, (i/4)/360, ch, actual[i+ch], expected[i+ch])
 						}
 					}
-					if coverage[i] > 240 && actual[i] > 220 {
+					if actual[i] > 220 && actual[i] > plate[i]+5 {
 						lit++
 					}
-					if coverage[i] > 240 && actual[i] < 200 && actual[i] > plate[i]+5 {
+					if actual[i] > 85 && actual[i] < 135 && actual[i] > plate[i]+5 {
 						dim++
 					}
 				}
