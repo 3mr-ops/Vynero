@@ -277,7 +277,7 @@ func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, s
 						Fit(ui.Contain).Radius(8).Opacity(in).PassThrough().AccessHidden(true)
 				}
 			} else {
-				a.styledCover(c, style, bitmap(art), size, in, true)
+				a.styledCover(c, style, tr, art, size, in, true)
 			}
 			if flat && shine > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
@@ -302,7 +302,8 @@ func (a *app) coverSpinAngle(p *ui.Painter, period time.Duration, active, hidden
 }
 
 // styledCover keeps the album art and playback interactions in each presentation.
-func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in float32, track bool) {
+func (a *app) styledCover(c *ui.Context, style string, tr *spotify.Track, picture *artwork, size, in float32, track bool) {
+	art := bitmap(picture)
 	switch style {
 	case "turntable":
 		a.turntableCover(c, art, size, in, track)
@@ -312,7 +313,7 @@ func (a *app) styledCover(c *ui.Context, style string, art *ui.Bitmap, size, in 
 			a.spectrumView(c, white, "mosaic", false)
 		})
 	case "cassette":
-		a.vintageCassette(c, art, size, in, track)
+		a.vintageCassette(c, tr, picture, size, in, track)
 	case "disc":
 		a.compactDiscCover(c, art, in, track)
 	case "vinyl":

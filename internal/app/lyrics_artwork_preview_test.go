@@ -22,10 +22,11 @@ func TestLyricsArtworkPreview(t *testing.T) {
 		}
 	}
 	art := ui.NewBitmap(cover)
+	picture := &artwork{bmp: art, tint: paletteOf(cover).c1}
 	view := ui.NewTester(func(c *ui.Context) {
 		ui.Row(c).Fill().Padding(34).Gap(35).AlignItems(ui.Center).Background(ui.Hex("#16151D")).Children(func() {
 			ui.Box(c).Size(320, 320).Shrink(0).Children(func() {
-				a.styledCover(c, "cassette", art, 320, 1, false)
+				a.styledCover(c, "cassette", nil, picture, 320, 1, false)
 			})
 			ui.Column(c).Grow(1).Gap(17).Children(func() {
 				ui.Text(c, "THE LETTERS WE KEEP").FontSize(13).FontWeight(700).TextColor(ui.Hex("#B5A7CC"))

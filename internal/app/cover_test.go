@@ -134,7 +134,7 @@ func TestCompactDiscKeepsSpindleCutout(t *testing.T) {
 	a := newTestApp()
 	frame := ui.Render(func(c *ui.Context) {
 		ui.Box(c).Fill().Background(ui.Hex("#123456")).Children(func() {
-			a.styledCover(c, "disc", nil, size, 1, false)
+			a.styledCover(c, "disc", nil, nil, size, 1, false)
 		})
 	}, size, size, 1)
 	center := frame.RGBAAt(size/2, size/2)
