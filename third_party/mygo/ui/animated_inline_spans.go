@@ -14,6 +14,15 @@ type InlineSpanFrame struct {
 	Scale  float32
 }
 
+// JoinedRTLInk keeps translucent cursive joins from being blended twice.
+// It only changes foreground paint of RTL glyphs, not shaping or geometry.
+func (e Element) JoinedRTLInk(enabled bool) Element {
+	if n := e.node(); n != nil {
+		n.joinedRTLInk = enabled
+	}
+	return e
+}
+
 // AnimatedInlineSpans installs a paint-only frame for a paragraph of direct
 // plain Text children (one span per child). The callback fills paint styles
 // in logical order and may request the next paint with AnimationFrameRate or

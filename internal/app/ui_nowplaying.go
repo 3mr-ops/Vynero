@@ -1137,7 +1137,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							// Only its ink, glow and scale change with the song clock.
 							reduced := c.Preferences().ReduceMotion
 							paintOnly := !reduced && !tr.Episode
-							paragraph := ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4)
+							paragraph := ui.RichText(c.Key("words")).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).JoinedRTLInk(arabicLyric(l.Text))
 							paragraph.Children(func() {
 								for wi, wd := range l.Words {
 									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
@@ -1175,7 +1175,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 								}
 							}
 						} else {
-							lineText := ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white)
+							lineText := ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).TextColor(white).JoinedRTLInk(arabicLyric(l.Text))
 							if jewel && on && !l.Unsynced && !c.Preferences().ReduceMotion {
 								lineText.TextShadow(0, 0, 9, white.Alpha(.36))
 							}

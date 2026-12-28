@@ -533,6 +533,7 @@ type node struct {
 	// unavailable marks a drawn menu's item that cannot be chosen, dimmed as
 	// if Disabled but still under the pointer (menuParts.item).
 	unavailable   bool
+	joinedRTLInk  bool // merge touching RTL glyph masks before applying lyric opacity
 	animatedSpans bool // Draw callback paints retained inline text instead of default glyphs
 	cursor        Cursor
 	paintFn       func(p *Painter, r Rect)

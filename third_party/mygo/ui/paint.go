@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"weak"
 
 	"github.com/egoist/mygo/internal/imagesrc"
@@ -1120,11 +1121,16 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 	s := gs.scale
 	start := int32(len(p.s.Glyphs))
 	var run *glyphRun
-	if sys.JoinsGlyphs() && !moves {
+	nativeRuns := sys.JoinsGlyphs() && !moves
+	joinedRTL := p.inline != nil && p.inline.joinedRTLInk
+	if nativeRuns || joinedRTL {
 		// The engine's, whose buffers each text reuses.
 		run = &p.rt.glyphRun
 		run.ids, run.pens, run.glyphs = run.ids[:0], run.pens[:0], run.glyphs[:0]
 		run.scale = s
+		// Transformed inline glyphs are rasterized in grayscale even on
+		// an opaque window. Their combined mask must use the same atlas.
+		run.grayOnly = moves
 	}
 	for li := range l.Lines {
 		line := &l.Lines[li]
@@ -1140,6 +1146,9 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				offset = sp.offset(k)
 			}
 			pen := (x+g.X+offset.X)*s + gs.dx
+			if joinedRTL && run != nil && len(run.dy) != 0 && (g.Object || !g.RTL || (g.Cluster >= 0 && g.Cluster < len(l.Runes) && unicode.IsSpace(l.Runes[g.Cluster]))) {
+				run.flush(p)
+			}
 			if g.Object || clips && (pen > (p.clip.X+p.clip.W)*s || pen+(g.Advance+g.Size)*s < p.clip.X*s) {
 				continue
 			}
@@ -1176,8 +1185,15 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				Color:     glyphColor.scene(), Wide: p.glyphWide(glyphColor), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 			}
 			if run != nil {
-				run.add(p, g, gi, pen, sg, glyphShade, gb)
-				continue
+				if joinedRTL && g.RTL && !gi.Colored {
+					run.addJoined(p, g, gi, pen, sg, glyphShade, gb)
+					continue
+				}
+				if nativeRuns {
+					run.add(p, g, gi, pen, sg, glyphShade, gb)
+					continue
+				}
+				run.flush(p)
 			}
 			p.s.Glyphs = append(p.s.Glyphs, sg)
 		}
@@ -1190,6 +1206,9 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 		if deco.underline || deco.strike {
 			p.decorations(l, li, 0, len(line.Glyphs), x, y, deco, color)
 		}
+	}
+	if run != nil {
+		run.grayOnly = false
 	}
 	if end := int32(len(p.s.Glyphs)); end > start {
 		gs.add(p, scene.Op{Kind: scene.OpGlyphs, Start: start, End: end})
@@ -1384,7 +1403,9 @@ func glyphBaseline(sys *text.System, g *text.Glyph, line *text.Line, y, baseline
 // antialiased edges share pixels, which the text system joins where the
 // system's text stack draws them joined (System.JoinsGlyphs).
 type glyphRun struct {
-	font *text.Font
+	grayOnly bool
+	dy       []int // positioned cursive run: snapped offsets from its first baseline
+	font     *text.Font
 	// scale is the pixels a DIP its glyphs rasterize at (glyphSpace).
 	scale  float32
 	shade  text.Shade
@@ -1403,7 +1424,7 @@ type glyphRun struct {
 func (r *glyphRun) add(p *Painter, g text.Glyph, gi text.GlyphImage, pen float32, sg scene.Glyph, shade text.Shade, baseline float32) {
 	if n := len(r.glyphs); n > 0 {
 		prev := &r.glyphs[n-1]
-		if g.Font == r.font && baseline == r.baseline && sg.Color == prev.Color && sg.Wide == prev.Wide && !gi.Colored && p.rt.text.Shares(r.last, prev.X, prev.Y, gi, sg.X, sg.Y) {
+		if g.Font == r.font && baseline == r.baseline && sg.Color == prev.Color && sg.Wide == prev.Wide && len(r.dy) == 0 && !gi.Colored && p.rt.text.Shares(r.last, prev.X, prev.Y, gi, sg.X, sg.Y) {
 			r.ids, r.pens, r.glyphs, r.last = append(r.ids, g.ID), append(r.pens, pen), append(r.glyphs, sg), gi
 			return
 		}
@@ -1413,13 +1434,31 @@ func (r *glyphRun) add(p *Painter, g text.Glyph, gi text.GlyphImage, pen float32
 	r.ids, r.pens, r.glyphs = append(r.ids, g.ID), append(r.pens, pen), append(r.glyphs, sg)
 }
 
+// addJoined gathers a word into one ink mask. A mark may sit above/below
+// the baseline or between two otherwise touching base glyphs in visual order.
+// Preserve its shaped position and never merge different inline paints/transforms.
+func (r *glyphRun) addJoined(p *Painter, g text.Glyph, gi text.GlyphImage, pen float32, sg scene.Glyph, shade text.Shade, baseline float32) {
+	if n := len(r.glyphs); n > 0 {
+		prev := r.glyphs[n-1]
+		if len(r.dy) == 0 || n >= 128 || g.Font != r.font || sg.Color != prev.Color || sg.Wide != prev.Wide || sg.Transform != prev.Transform || gi.Subpixel != r.last.Subpixel {
+			r.flush(p)
+		}
+	}
+	if len(r.glyphs) == 0 {
+		r.font, r.shade, r.baseline = g.Font, shade, baseline
+	}
+	r.last = gi
+	r.ids, r.pens, r.glyphs = append(r.ids, g.ID), append(r.pens, pen), append(r.glyphs, sg)
+	r.dy = append(r.dy, int(baseline-r.baseline))
+}
+
 // flush paints the run: one glyph as it is, more joined.
 func (r *glyphRun) flush(p *Painter) {
 	switch n := len(r.glyphs); {
 	case n == 1:
 		p.s.Glyphs = append(p.s.Glyphs, r.glyphs[0])
 	case n > 1:
-		gi := p.rt.text.GlyphRun(r.font, r.ids, r.pens, r.scale, r.shade, p.opaque)
+		gi := p.rt.text.GlyphRunAt(r.font, r.ids, r.pens, r.dy, r.scale, r.shade, p.opaque && !r.grayOnly)
 		if !gi.OK {
 			p.s.Glyphs = append(p.s.Glyphs, r.glyphs...)
 			break
@@ -1430,7 +1469,7 @@ func (r *glyphRun) flush(p *Painter) {
 		sg.Subpixel, sg.Thin = gi.Subpixel, gi.Thin
 		p.s.Glyphs = append(p.s.Glyphs, sg)
 	}
-	r.ids, r.pens, r.glyphs = r.ids[:0], r.pens[:0], r.glyphs[:0]
+	r.ids, r.pens, r.glyphs, r.dy = r.ids[:0], r.pens[:0], r.glyphs[:0], r.dy[:0]
 }
 
 // decoration is how lines go through or under text.
