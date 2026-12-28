@@ -94,7 +94,15 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if len(q.songs) != 2 {
 		t.Fatal("local songs not registered")
 	}
-	click(t, v, "AI AutoMix for local queue")
+	sw, ok := v.AccessByRole(ui.RoleSwitch, "AI AutoMix for local queue")
+	if !ok {
+		t.Fatal("no local model toggle")
+	}
+	v.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	v.Frame()
+	if !q.mixEnabled {
+		t.Fatal("local model toggle did not enable")
+	}
 	click(t, v, "Play local song")
 	if !q.playing || a.pl.Playing() || len(a.pl.Queue()) != 0 || f.count("load") != 1 {
 		t.Fatal("local playback changed provider or failed")
@@ -104,7 +112,7 @@ func TestLocalFilesQueueUI(t *testing.T) {
 		done()
 		v.Frame()
 	case <-time.After(5 * time.Second):
-		t.Fatal("model plan missing")
+		t.Fatalf("model plan missing: enabled=%v playing=%v planning=%v status=%q", q.mixEnabled, q.playing, q.planning, q.mixStatus)
 	}
 	if f.count("prepare") != 1 || len(f.clips) != 1 {
 		t.Fatalf("plan not installed; %s", q.mixStatus)
