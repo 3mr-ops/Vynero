@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
   "release": {
-    "tag": "v1.3.12",
+    "tag": "v1.3.13",
     "channel": "stable",
-    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.12",
-    "source_commit": "ba1fa8bbf819dd6cf7eb0aee79ae57af8b1a7e71",
-    "source_tree": "4ef2d32932901a2283279772667441affda7aabb",
+    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.13",
+    "source_commit": "e16626707ad3394d6db931ef22139f97b8f48d79",
+    "source_tree": "983496160de8c3e04c3a36ddf9afe87779e57544",
     "source_archive": {
-      "file": "Vynero-1.3.12.zip",
-      "url": "https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.12.zip",
-      "sha256": "2429cce49ceed125b275b35a0bf0a81e58d592df106cfc0abcb06f5caa2263e3",
-      "size_bytes": 34360012
+      "file": "Vynero-1.3.13.zip",
+      "url": "https://github.com/3mr-ops/Vynero/archive/refs/tags/v1.3.13.zip",
+      "sha256": "0833552600824b702f613e61b3943e1e8ae7e926924cd14f4e43715c7b28185c",
+      "size_bytes": 35282848
     },
-    "published_on": "2026-12-27"
+    "published_on": "2026-12-28"
   },
   "downloads": [
     {
       "platform": "windows",
       "architecture": "x64",
       "kind": "portable-zip",
-      "file": "Vynero-1.3.12-windows-x64.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.12/Vynero-1.3.12-windows-x64.zip",
-      "sha256": "54abef5c3f724997733dbb4fc154379dfbfd0a93850df60c7534f6a97d3c0650",
-      "size_bytes": 20865827,
-      "ed25519_signature": "kM9KikJY05RbLjGJttXXMnUz9/GoNsme29ZcJoJ3P4ERyRaJB7jKOOuro66LMXA6sOEh+i4Nf5AlzzvtQW/0DQ==",
+      "file": "Vynero-1.3.13-windows-x64.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.13/Vynero-1.3.13-windows-x64.zip",
+      "sha256": "9fa2359720a9dfa69bb978a91df3f8e942afe365437ed732c2e1835dc3973fc7",
+      "size_bytes": 21941097,
+      "ed25519_signature": "def93LqIGrDopGS4yvZfXacmRSyh95uv97sQEcC6LQGmS3OHA7n6kQCBonjWEgmrpFNA8hlegWVsSVtXasWoAA==",
       "ed25519_public_key": "A36GwbQ2E6fKoz2JxnhFWK0XdtJAura4zmDfG9noLNk="
     }
   ],
@@ -317,7 +317,7 @@
       "altAr": "Nothing — Widget Deck — لقطة فعلية من نسخة ويندوز التجريبية السابقة"
     }
   },
-  "note": "Official Windows 1.3.12 signed-update release. Artwork Recovery Hotfix: visible-only sidebar cover loading, paced retry and repair of invalid remote artwork cache entries. Historical performance measurements are from 1.3.5, not a new benchmark. Previous Windows captures preserved; CD Case and Cover Carousel are actual 1.3.5 UI demo-library renders. Performance numbers measured in 1.3.5 synthetic on-device tests, not physical-display FPS or whole-process-tree usage. Official Spotify RAM figure is a separately attributed estimate, not a comparable measurement. No approved macOS download.",
+  "note": "Official Windows 1.3.13 signed-update release. Local library and queue handoff, optional offline Adaptive Transition and Karaoke, redesigned taskbar lyrics, and visual improvements. Historical performance measurements are from 1.3.5, not a new benchmark. Previous Windows captures preserved; CD Case and Cover Carousel are actual 1.3.5 UI demo-library renders. Performance numbers measured in 1.3.5 synthetic on-device tests, not physical-display FPS or whole-process-tree usage. Official Spotify RAM figure is a separately attributed estimate, not a comparable measurement. No approved macOS download.",
   "taskbar_renderer_previews": {
     "theme-blue-hour-horizontal": {
       "file": "vynero/rendered-players/v1.3.1/theme-blue-hour-horizontal.png",
