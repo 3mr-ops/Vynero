@@ -102,10 +102,22 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if !ok {
 		t.Fatal("no local model toggle")
 	}
+	if !q.mixEnabled {
+		t.Fatal("local model must be enabled by default")
+	}
+	v.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	v.Frame()
+	if q.mixEnabled {
+		t.Fatal("local model toggle did not disable")
+	}
+	sw, ok = v.AccessByRole(ui.RoleSwitch, "Adaptive Transition")
+	if !ok {
+		t.Fatal("no local model toggle after disable")
+	}
 	v.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
 	v.Frame()
 	if !q.mixEnabled {
-		t.Fatal("local model toggle did not enable")
+		t.Fatal("local model toggle did not re-enable")
 	}
 	click(t, v, "Done")
 	click(t, v, "generated-1")
