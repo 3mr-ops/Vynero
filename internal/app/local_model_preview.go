@@ -35,6 +35,7 @@ type localPreviewResult struct {
 		Mode            string  `json:"mode"`
 		ModeID          string  `json:"modeId"`
 		Confidence      float64 `json:"confidence"`
+		OutputStem      string  `json:"outputStem"`
 		PlanVersion     int     `json:"planVersion"`
 		Stems           int     `json:"stems"`
 	} `json:"results"`
@@ -44,6 +45,7 @@ type localPreviewResult struct {
 
 type localModelPreview struct {
 	outgoing, incoming, karaoke string
+	vocalsOnly                  bool
 	picking, processing, saving bool
 	cancelling                  bool
 	cancel                      context.CancelFunc
@@ -214,6 +216,10 @@ func runLocalModel(ctx context.Context, run func(context.Context, ...string) ([]
 	args = append(args, dst)
 	raw, err := run(ctx, args...)
 	if err != nil {
+		var r struct{ Message string }
+		if json.Unmarshal(raw, &r) == nil && r.Message != "" {
+			return none, nil, 0, errors.New(r.Message)
+		}
 		return none, nil, 0, err
 	}
 	f, err := os.Open(dst)
@@ -263,7 +269,7 @@ func (a *app) chooseModelFile(slot *string, title string) {
 }
 func (a *app) generateModelPreview(action string) {
 	p := &a.localModel
-	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || a.modelPacks.operation != "" {
+	if p.busy() || a.localFiles.planning || a.modelPacks.operation != "" {
 		return
 	}
 	var paths []string
@@ -286,6 +292,9 @@ func (a *app) generateModelPreview(action string) {
 			return
 		}
 	}
+	if action == "karaoke-preview" && p.vocalsOnly {
+		paths = append(paths, "vocals")
+	}
 	p.clear()
 	p.processing = true
 	p.cancelling = false
@@ -307,6 +316,7 @@ func (a *app) generateModelPreview(action string) {
 		post(func() {
 			cancelled = cancelled || p.cancelling
 			p.processing, p.cancelling, p.cancel = false, false, nil
+			defer a.planLocalMix()
 			if cancelled {
 				p.notice = "Local preview cancelled."
 				return
@@ -316,7 +326,7 @@ func (a *app) generateModelPreview(action string) {
 				return
 			}
 			if err != nil {
-				p.notice = "Could not create the preview. Check the model pack and audio format."
+				p.notice = modelPreviewError(err)
 				return
 			}
 			p.result, p.data, p.duration = r, b, dur
@@ -326,7 +336,7 @@ func (a *app) generateModelPreview(action string) {
 }
 func (a *app) auditionModelPreview() {
 	p := &a.localModel
-	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || len(p.data) == 0 {
+	if p.busy() || a.providerPlaying() || a.localFiles.playing || len(p.data) == 0 {
 		return
 	}
 	p.stopAudition()
@@ -376,8 +386,8 @@ func (a *app) saveModelPreview() {
 
 func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	p := &a.localModel
-	blocked := p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || a.modelPacks.operation != ""
-	row(l10n.T("Local audio previews"), l10n.T("Select audio you have permission to edit. Local WAV, MP3 or FLAC (mono or stereo, 8–192 kHz). Pause ordinary playback to process or audition. Your sources, streaming queue and account remain unchanged; nothing is uploaded."), func() {})
+	blocked := p.busy() || a.localFiles.planning || a.modelPacks.operation != ""
+	row(l10n.T("Local audio previews"), l10n.T("Choose local WAV, MP3 or FLAC files. Generate a preview while listening, then pause playback to hear it. Nothing is uploaded."), func() {})
 	row(l10n.T("Adaptive Transition preview"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
 	for _, item := range []struct {
 		id, label, button string
@@ -410,6 +420,7 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 			a.chooseModelFile(&p.karaoke, l10n.T("Choose karaoke audio"))
 		}
 	})
+	row(l10n.T("Preview output"), "", func() { a.karaokeOutputButtons(c) })
 	row(l10n.T("Build accompaniment"), l10n.T("Requires the verified Karaoke model pack."), func() {
 		if motionButton(c.Key("local-gen-karaoke"), l10n.T("Generate karaoke preview")).Disabled(blocked || !a.modelPacks.karaokeReady || p.karaoke == "").Clicked() {
 			a.generateModelPreview("karaoke-preview")
@@ -428,6 +439,9 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	}
 	if len(p.data) > 0 {
 		hint := fmt.Sprintf(l10n.T("Instrumental preview · %.1f seconds · 4 stems"), p.duration.Seconds())
+		if p.result.Results.OutputStem == "vocals" {
+			hint = fmt.Sprintf(l10n.T("Vocals preview · %.1f seconds"), p.duration.Seconds())
+		}
 		if p.result.Action == "mix-preview" {
 			mode := l10n.T("Beat-aligned DJ blend (bass exchange)")
 			switch p.result.Results.ModeID {
@@ -443,7 +457,7 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 				if motionButton(c.Key("local-stop"), l10n.T("Stop preview")).Clicked() {
 					p.stopAudition()
 				}
-			} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked).Clicked() {
+			} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked || a.providerPlaying() || a.localFiles.playing).Clicked() {
 				a.auditionModelPreview()
 			}
 			if motionButton(c.Key("local-save"), l10n.T("Save preview WAV")).Disabled(p.busy()).Clicked() {

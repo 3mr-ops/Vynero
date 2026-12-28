@@ -977,6 +977,8 @@ func (a *app) content(c *ui.Context) {
 		a.playlistFoldersPage(c)
 	case pageLocalFiles:
 		a.localFilesPage(c)
+	case pageModelPreview:
+		a.modelPreviewPage(c)
 	}
 }
 

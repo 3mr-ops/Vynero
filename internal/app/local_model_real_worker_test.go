@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -30,45 +31,54 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	run := func(ctx context.Context, args ...string) ([]byte, error) {
 		return exec.CommandContext(ctx, worker, args...).Output()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	status, err := run(ctx, "status")
-	cancel()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err := parseModelReport(status, "status", "")
-	if err != nil || !r.AutoMixReady || !r.KaraokeReady {
-		t.Fatal("verified models not ready")
-	}
-	a.modelPacks.known, a.modelPacks.mixReady, a.modelPacks.karaokeReady = true, r.AutoMixReady, r.KaraokeReady
 	first, second := filepath.Join(dir, "generated-1.wav"), filepath.Join(dir, "generated-2.wav")
-	picks := []string{first, second, first}
-	p.choose = func(_ *app, _ string, got func(string, error)) {
-		if len(picks) == 0 {
-			t.Fatal("unexpected picker")
-		}
-		path := picks[0]
-		picks = picks[1:]
-		got(path, nil)
-	}
+	q := &a.localFiles
+	defer q.close()
+	// Native file picker is substituted with two original fixtures only.
+	q.choose = func(_ *app, got func([]string, error)) { got([]string{first, second}, nil) }
 	updates := make(chan func(), 4)
 	p.post = func(f func()) { updates <- f }
+	a.modelPacks.post = p.post
+	a.modelPacks.run = func(ctx context.Context, action, pack string) (modelReport, error) {
+		if action != "status" {
+			t.Errorf("unrequested model operation %s", action)
+		}
+		raw, err := run(ctx, action)
+		if err != nil {
+			return modelReport{}, err
+		}
+		return parseModelReport(raw, action, pack)
+	}
 	p.run = run
-	a.open(route{page: pageSettings})
-	a.settingsSection = settingsAudio
-	v := ui.NewTester(a.view, 1500, 2500)
+	var captured []byte
+	p.sound = func(b []byte, _ float64) (func(), error) { captured = b; return func() {}, nil }
+	saved := filepath.Join(t.TempDir(), "rendered.wav")
+	p.save = func(_ *app, b []byte, complete func(bool, error)) {
+		err := writeLocalPreviewWAV(saved, b)
+		complete(err == nil, err)
+	}
+	a.open(route{page: pageLocalFiles})
+	v := ui.NewTester(a.view, 1200, 820)
 	v.Frame()
+	click(t, v, "Add local songs")
+	click(t, v, "Try Adaptive Transition")
+	if a.route.page != pageModelPreview || p.outgoing != first || p.incoming != second {
+		t.Fatal("queue pair was not prepared in workbench")
+	}
 	finish := func() {
 		select {
 		case f := <-updates:
 			f()
+			v.Advance(time.Second)
 			v.Frame()
 		case <-time.After(100 * time.Second):
 			t.Fatal("model preview did not complete")
 		}
 	}
-	click(t, v, "Choose outgoing audio")
-	click(t, v, "Choose incoming audio")
+	finish() // offline cached status, not a download
+	if !a.modelPacks.mixReady || !a.modelPacks.karaokeReady {
+		t.Fatal("cached models were not detected")
+	}
 	click(t, v, "Generate transition preview")
 	finish()
 	if p.result.Results.ModeID != "beat-blend" || p.result.Results.OutgoingBPM < 115 || p.result.Results.OutgoingBPM > 125 || p.duration < 2*time.Second || len(p.data) == 0 {
@@ -76,7 +86,23 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	}
 	t.Logf("Real model preview: %s, tempo %.1f to %.1f BPM, %v clip, %.1fs overlap", p.result.Results.Mode, p.result.Results.OutgoingBPM, p.result.Results.IncomingBPM, p.duration, p.result.Results.OverlapSeconds)
 	saveTestFrame(t, v, "Local-AutoMix-actual-model-result.png")
-	click(t, v, "Choose karaoke audio")
+	click(t, v, "Listen to preview")
+	if len(captured) == 0 || !p.auditioning {
+		t.Fatal("listen did not receive model-generated audio")
+	}
+	click(t, v, "Stop preview")
+	click(t, v, "Save preview WAV")
+	if info, e := os.Stat(saved); e != nil || info.Size() != int64(len(captured)) {
+		t.Fatal("export did not save model output")
+	}
+	a.back()
+	v.Advance(time.Second)
+	v.Frame()
+	click(t, v, "Try Karaoke")
+	if p.karaoke != first {
+		t.Fatal("selected karaoke track was not prefilled")
+	}
+
 	click(t, v, "Generate karaoke preview")
 	finish()
 	if p.result.Action != "karaoke-preview" || p.result.Results.Stems != 4 || len(p.data) == 0 {
@@ -84,4 +110,16 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	}
 	t.Logf("Real karaoke preview: %d stems, %v clip", p.result.Results.Stems, p.duration)
 	saveTestFrame(t, v, "Local-Karaoke-actual-model-result.png")
+	instrumental := append([]byte(nil), p.data...)
+	click(t, v, "Vocals only")
+	if !p.vocalsOnly || len(p.data) != 0 {
+		t.Fatal("stem selector did not clear previous render")
+	}
+	click(t, v, "Generate karaoke preview")
+	finish()
+	if p.result.Results.OutputStem != "vocals" || len(p.data) == 0 || bytes.Equal(instrumental, p.data) {
+		t.Fatalf("vocals output was not distinct from accompaniment: %s", p.notice)
+	}
+	t.Logf("Vocals and accompaniment rendered distinct PCM: %d bytes each", len(p.data))
+
 }

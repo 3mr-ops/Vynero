@@ -730,6 +730,11 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 			})
 
+			if crossfadeHere {
+				sectionGroup(settingsAudio, l10n.T("Try a model with your music"), func() {
+					row(l10n.T("Local audio previews"), l10n.T("Choose local songs or use tracks already in your local queue."), func() { ui.Row(c).Gap(5).Wrap().Children(func() { a.modelWorkbenchLinks(c, -1) }) })
+				})
+			}
 			sectionGroup(settingsControls, l10n.T("Window"), func() {
 				row(l10n.T("Quit when closing the window"), l10n.T("Stop playback when the window closes. When off, hide the window and keep playing."), func() {
 					if ui.Switch(c.Key("quit-on-close"), &s.QuitOnClose).Label(l10n.T("Quit when closing the window")).Changed() {

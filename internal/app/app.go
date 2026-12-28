@@ -44,6 +44,7 @@ const (
 	pagePlaylistAudit
 	pagePlaylistFolders
 	pageLocalFiles
+	pageModelPreview
 )
 
 type route struct {
@@ -399,9 +400,8 @@ func (a *app) playbackChanged() {
 			a.leaveLocalPresentation()
 		}
 	}
-	if a.pl.Playing() || a.pl.IsRemote() {
+	if a.providerPlaying() {
 		a.localModel.stopAudition()
-		a.localModel.abort()
 	}
 	a.keepSleepTimer()
 	a.notePlayed()

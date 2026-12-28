@@ -272,10 +272,6 @@ func (a *app) loadLocal(i int) {
 		q.notice = "Pause streaming playback before starting local music."
 		return
 	}
-	if a.localModel.processing {
-		q.notice = "Wait for the local audio preview to finish or cancel it."
-		return
-	}
 	if !a.ensureLocalRenderer() {
 		return
 	}
@@ -310,9 +306,6 @@ func (a *app) toggleLocal() {
 		return
 	}
 	if _, ok := q.selected(); !ok {
-		return
-	}
-	if a.localModel.processing {
 		return
 	}
 	a.localModel.stopAudition()
@@ -646,6 +639,7 @@ func (a *app) localFilesPage(c *ui.Context) {
 			if motionPrimaryButton(c.Key("local-add"), l10n.T("Add local songs")).Disabled(q.picking).Clicked() {
 				a.addLocalSongs()
 			}
+			a.modelWorkbenchLinks(c, -1)
 			if motionButton(c.Key("local-clear"), l10n.T("Clear local queue")).Disabled(len(q.songs) == 0).Clicked() {
 				a.clearLocalQueue()
 			}

@@ -61,6 +61,7 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 	}
 	var a pcm
 	var out string
+	stem := "accompaniment"
 	switch r.Action {
 	case "test":
 		if len(args) != 2 {
@@ -87,12 +88,14 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 		r.Pack = "automix"
 		a, _, e = audioWindow(args[1], 20*rate, false)
 	case "karaoke-preview":
-		if len(args) != 3 {
+		if len(args) == 4 && args[2] == "vocals" {
+			stem = "vocals"
+		} else if len(args) != 3 {
 			return r, errors.New("select a local WAV, MP3 or FLAC and a new preview WAV destination")
 		}
 		r.Pack = "karaoke"
 		a, _, e = audioWindow(args[1], stemSamples, false)
-		out = args[2]
+		out = args[len(args)-1]
 	default:
 		return r, errors.New("unknown command")
 	}
@@ -152,10 +155,15 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 		r.Results["vocalRMS"] = vr
 		r.Results["instrumentalRMS"] = ir
 		if out != "" {
-			if e = writeNewWAV(out, i); e != nil {
+			r.Results["outputStem"] = stem
+			mix := i
+			if stem == "vocals" {
+				mix = v
+			}
+			if e = writeNewWAV(out, mix); e != nil {
 				return r, e
 			}
-			r.Message = fmt.Sprintf("Created a %.1f-second instrumental preview; source unchanged.", seconds)
+			r.Message = fmt.Sprintf("Created a %.1f-second %s preview; source unchanged.", seconds, stem)
 		} else {
 			r.Message = fmt.Sprintf("Four-stem model ran on %.1f s of synthetic percussion; reconstructed vocals and instrumental.", seconds)
 		}
