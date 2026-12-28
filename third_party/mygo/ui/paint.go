@@ -1404,7 +1404,9 @@ func glyphBaseline(sys *text.System, g *text.Glyph, line *text.Line, y, baseline
 // system's text stack draws them joined (System.JoinsGlyphs).
 type glyphRun struct {
 	grayOnly bool
-	dy       []int // positioned cursive run: snapped offsets from its first baseline
+	dy       []int             // positioned cursive run: snapped offsets from its first baseline
+	images   []text.GlyphImage // matching masks, already resolved for these device coordinates
+	key      []byte            // scratch for atlas lookups of opt-in positioned words
 	font     *text.Font
 	// scale is the pixels a DIP its glyphs rasterize at (glyphSpace).
 	scale  float32
@@ -1450,6 +1452,7 @@ func (r *glyphRun) addJoined(p *Painter, g text.Glyph, gi text.GlyphImage, pen f
 	r.last = gi
 	r.ids, r.pens, r.glyphs = append(r.ids, g.ID), append(r.pens, pen), append(r.glyphs, sg)
 	r.dy = append(r.dy, int(baseline-r.baseline))
+	r.images = append(r.images, gi)
 }
 
 // flush paints the run: one glyph as it is, more joined.
@@ -1458,7 +1461,11 @@ func (r *glyphRun) flush(p *Painter) {
 	case n == 1:
 		p.s.Glyphs = append(p.s.Glyphs, r.glyphs[0])
 	case n > 1:
-		gi := p.rt.text.GlyphRunAt(r.font, r.ids, r.pens, r.dy, r.scale, r.shade, p.opaque && !r.grayOnly)
+		var scratch *[]byte
+		if len(r.dy) > 0 {
+			scratch = &r.key
+		}
+		gi := p.rt.text.GlyphRunAt(r.font, r.ids, r.pens, r.dy, r.scale, r.shade, p.opaque && !r.grayOnly, r.images, scratch)
 		if !gi.OK {
 			p.s.Glyphs = append(p.s.Glyphs, r.glyphs...)
 			break
@@ -1470,6 +1477,7 @@ func (r *glyphRun) flush(p *Painter) {
 		p.s.Glyphs = append(p.s.Glyphs, sg)
 	}
 	r.ids, r.pens, r.glyphs, r.dy = r.ids[:0], r.pens[:0], r.glyphs[:0], r.dy[:0]
+	r.images = r.images[:0]
 }
 
 // decoration is how lines go through or under text.

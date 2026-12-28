@@ -4,7 +4,6 @@ import (
 	"image"
 	"math"
 	"strconv"
-	"strings"
 )
 
 // JoinsGlyphs reports whether glyphs of a run whose edges share pixels
@@ -57,49 +56,60 @@ func (s *System) Shares(a GlyphImage, ax, ay float32, b GlyphImage, bx, by float
 // from the left, joined as the system's text stack draws a run whose
 // antialiased edges share pixels (JoinsGlyphs): their coverage added and
 // clamped. The glyphs are for text of a shade, on an opaque background or
-// not, as for Glyph. Left is relative to the pixel the first pen is in. Optional dy gives each glyph's pixel offset from the
-// first baseline, retaining the shaper's placement of combining marks.
-func (s *System) GlyphRunAt(f *Font, ids []uint32, xs []float32, dy []int, scale float32, shade Shade, opaque bool) GlyphImage {
+// not, as for Glyph. Left is relative to the pixel the first pen is in.
+// Optional dy gives offsets from the first baseline, retaining marks.
+// A caller that just resolved these glyphs may reuse their bitmaps and
+// its own key scratch; the atlas owns every stored key.
+func (s *System) GlyphRunAt(f *Font, ids []uint32, xs []float32, dy []int, scale float32, shade Shade, opaque bool, prepared []GlyphImage, scratch *[]byte) GlyphImage {
 	if len(ids) == 0 || len(ids) != len(xs) || len(dy) != 0 && len(dy) != len(xs) {
 		return GlyphImage{}
 	}
 	// The glyphs, as placed alone, which the key names.
-	gs := make([]GlyphImage, len(ids))
-	for i, id := range ids {
-		gs[i] = s.Glyph(f, id, scale, xs[i], shade, opaque)
+	gs := prepared
+	if len(gs) != len(ids) {
+		gs = make([]GlyphImage, len(ids))
+		for i, id := range ids {
+			gs[i] = s.Glyph(f, id, scale, xs[i], shade, opaque)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	shade = f.shadeFor(shade)
 	subpixel := opaque && s.subpixel
 	origin := math.Floor(float64(xs[0]))
-	var key strings.Builder
-	key.WriteString(strconv.FormatUint(uint64(uint32(scale*256+0.5)), 10))
-	key.WriteByte(byte('0' + shade))
+	var key []byte
+	if scratch != nil {
+		key = (*scratch)[:0]
+	}
+	key = strconv.AppendUint(key, uint64(uint32(scale*256+0.5)), 10)
+	key = append(key, byte('0'+shade))
 	if subpixel {
-		key.WriteByte('s')
+		key = append(key, 's')
 	}
 	for i, id := range ids {
 		q, _, carry := s.place(f, scale, subpixel, xs[i])
-		key.WriteByte(' ')
-		key.WriteString(strconv.FormatUint(uint64(id), 10))
-		key.WriteByte('@')
-		key.WriteString(strconv.Itoa(int(math.Floor(float64(xs[i])) - origin + float64(carry))))
-		key.WriteByte('+')
-		key.WriteString(strconv.Itoa(q))
+		key = append(key, ' ')
+		key = strconv.AppendUint(key, uint64(id), 10)
+		key = append(key, '@')
+		key = strconv.AppendInt(key, int64(math.Floor(float64(xs[i]))-origin+float64(carry)), 10)
+		key = append(key, '+')
+		key = strconv.AppendInt(key, int64(q), 10)
 		if len(dy) != 0 && dy[i] != 0 {
-			key.WriteByte('/')
-			key.WriteString(strconv.Itoa(dy[i]))
+			key = append(key, '/')
+			key = strconv.AppendInt(key, int64(dy[i]), 10)
 		}
 	}
-	rk := runKey{f, key.String()}
-	if e, ok := s.runs[rk]; ok {
+	if scratch != nil {
+		*scratch = key
+	}
+	if e := s.runs[runKey{f, string(key)}]; e != nil {
 		e.used = s.frame
 		return e.GlyphImage
 	}
-	if _, out := s.outRuns[rk]; out {
+	if _, out := s.outRuns[runKey{f, string(key)}]; out {
 		return GlyphImage{}
 	}
+	rk := runKey{f, string(key)}
 	b := s.addGlyphs(gs, xs, dy, origin)
 	if b.w <= 0 || b.h <= 0 || b.w > 4096 || b.h > 2048 {
 		return GlyphImage{}
