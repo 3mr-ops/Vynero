@@ -345,6 +345,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				// Toggles and short fields stay inline rather than wasting space.
 				if query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
+					label == l10n.T("Optional audio models") || label == l10n.T("AutoMix model pack") || label == l10n.T("Karaoke model pack") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
 					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
 					ui.Column(c).Padding(11, 14).Gap(7).Children(func() {
@@ -902,6 +903,18 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 					if player.AutoMixMode(s.AutoMix).Valid() != player.MixOff {
+						row(l10n.T("Effect starts"), l10n.T("Seconds before the track ends. Short tracks use a shorter effect; crossfade has its own timing."), func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, fmt.Sprintf(l10n.T("%d s"), int(player.NormalizeAutoMixLead(s.AutoMixLead)))).FontSize(12).TextColor(settingsSecondary).Width(36).TextAlign(ui.End)
+								lead := player.NormalizeAutoMixLead(s.AutoMixLead)
+								if ui.Slider(c.Key("mix-lead"), &lead, 1, 12).Width(120).Step(1).Label(l10n.T("Effect starts")).Changed() {
+									s.AutoMixLead = lead
+									a.pl.SetAutoMixLead(lead)
+									a.changed()
+								}
+							})
+						})
+
 						hint := "Pause playback to audition a short test sound. Echo, reverb and filtering need an available effects path. Connect devices keep their own sound."
 						switch a.pl.AutoMixRoute() {
 						case "remote":
@@ -936,6 +949,10 @@ func (a *app) settingsPage(c *ui.Context) {
 						})
 					})
 				})
+			}
+
+			if crossfadeHere {
+				sectionGroup(settingsAudio, l10n.T("Optional audio models"), func() { a.modelPackRows(c, row) })
 			}
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {

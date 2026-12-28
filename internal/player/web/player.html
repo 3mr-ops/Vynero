@@ -297,7 +297,7 @@ function tickMix(t) {
     (t!==cur && t!==leaving)){ endMix(t);return }
   reportMixRoute(t);
   if(!t.mixMode || !t.heard || !Number.isFinite(t.a.duration) || t.a.duration<4) return;
-  const span = 1.8 * (t.mixRun?.rate ?? (t.a.playbackRate || 1));
+  const span = Math.min(t.a.duration/2, (t.mixLead || 3) * (t.mixRun?.rate ?? (t.a.playbackRate || 1)));
   const left=t.a.duration-t.a.currentTime;
   if(left>span || left<0){endMix(t);return}
   if(!t.mixRun) {
@@ -326,7 +326,8 @@ function tickMix(t) {
   t.mixGain=shape.gain;setVolume(t);
 }
 // A quiet synthetic percussion test (no song, account or network source).
-function auditionMix(mode,vol) {
+function mixLead(seconds) {return Number.isFinite(seconds) ? Math.min(12,Math.max(1,seconds)) : 3}
+function auditionMix(mode,vol,seconds=3) {
   stopAudition();
   if(!AutoMix.has(mode) || (cur && cur.want))return;
   try {
@@ -336,10 +337,10 @@ function auditionMix(mode,vol) {
     src.connect(amp);amp.connect(env);env.connect(out);out.connect(ctx.destination);
     mode=AutoMix.choose(mode,170,true);
     const graph=AutoMix.wet(mode)?AutoMix.graph(ctx,env,out,mode):null;
-    const at=ctx.currentTime+.035, dur=2.85;
-    for(let i=0;i<13;i++){const t=at+i*.215;amp.gain.setValueAtTime(.001,t);amp.gain.exponentialRampToValueAtTime(.84,t+.005);amp.gain.exponentialRampToValueAtTime(.02,t+.18)}
+    const at=ctx.currentTime+.035, lead=mixLead(seconds), dur=lead+1.05;
+    for(let i=0;i<Math.floor(dur/.215);i++){const t=at+i*.215;amp.gain.setValueAtTime(.001,t);amp.gain.exponentialRampToValueAtTime(.84,t+.005);amp.gain.exponentialRampToValueAtTime(.02,t+.18)}
     src.start(at);src.stop(at+dur);
-    const run=()=>{const p=Math.max(0,Math.min(1,1-(at+dur-ctx.currentTime)/1.8)), sh=AutoMix.shape(mode,p);
+    const run=()=>{const p=Math.max(0,Math.min(1,1-(at+dur-ctx.currentTime)/lead)), sh=AutoMix.shape(mode,p);
       env.gain.setTargetAtTime(sh.gain,ctx.currentTime,.008);src.frequency.setTargetAtTime(180*sh.rate,ctx.currentTime,.012);
       if(graph)graph.update(p)};
     const t=setInterval(run,25);
@@ -348,11 +349,11 @@ function auditionMix(mode,vol) {
   }catch{stopAudition()}
 }
 window.vinyl = {
-  mix(gen, mode) {
+  mix(gen, mode, seconds=3) {
     if(!cur || cur.gen!==gen)return;
-    endMix(cur);cur.mixMode=AutoMix.has(mode)?mode:'';reportMixRoute(cur);tickMix(cur);
+    endMix(cur);cur.mixMode=AutoMix.has(mode)?mode:'';cur.mixLead=mixLead(seconds);reportMixRoute(cur);tickMix(cur);
   },
-  mixPreview(mode,volume){auditionMix(mode,volume)},
+  mixPreview(mode,volume,seconds){auditionMix(mode,volume,seconds)},
   // eq sets the gain of each band in dB, or null for none.
   eq(gains) {
     if (!eq && !gains) return;

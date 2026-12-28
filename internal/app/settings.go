@@ -133,8 +133,9 @@ type settings struct {
 	EQ      bool       `json:"eq"`
 	EQGains [6]float64 `json:"eqGains,omitempty"`
 	// Crossfade is how many seconds a song overlaps the next, 0 for none.
-	Crossfade float64 `json:"crossfade,omitempty"`
-	AutoMix   string  `json:"autoMix,omitempty"`
+	Crossfade   float64 `json:"crossfade,omitempty"`
+	AutoMix     string  `json:"autoMix,omitempty"`
+	AutoMixLead float64 `json:"autoMixLead,omitempty"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
 	// PodcastRate is how fast episodes play, 0 at their own pace.
@@ -195,7 +196,7 @@ func (s settings) lyricsOptions() player.LyricsOptions {
 
 func defaultSettings() settings {
 	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
-		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true}
+		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true, AutoMixLead: 3}
 }
 
 func settingsPath() (string, error) {

@@ -16,12 +16,16 @@ func TestAutoMixPlansAndBypass(t *testing.T) {
 	p.out = &webOut{gen: 21, w: w}
 	p.syncAutoMix()
 	p.syncAutoMix()
-	if got := strings.Join(sent(w), " "); got != "vinyl.mix(21,\"echo\")" {
+	if got := strings.Join(sent(w), " "); got != "vinyl.mix(21,\"echo\",3)" {
 		t.Fatalf("active ending %q", got)
+	}
+	p.SetAutoMixLead(10)
+	if got := strings.Join(sent(w), " "); got != "vinyl.mix(21,\"echo\",10)" {
+		t.Fatalf("new lead %q", got)
 	}
 	p.queue[1].Album = a.Album
 	p.syncAutoMix()
-	if got := strings.Join(sent(w), " "); got != "vinyl.mix(21,\"\")" {
+	if got := strings.Join(sent(w), " "); got != "vinyl.mix(21,\"\",10)" {
 		t.Fatalf("album not bypassed: %q", got)
 	}
 	p.repeat = RepeatOne

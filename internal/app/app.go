@@ -60,6 +60,7 @@ type route struct {
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
 	autoMixNotice    string
+	modelPacks       modelPackState
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -564,6 +565,7 @@ func Run(translationAssets fs.FS) error {
 	// Cast discovery starts when the device picker first opens (it asks
 	// macOS for the local network, which shouldn't be asked at launch).
 	defer a.closeCastResources()
+	defer a.modelPacks.abort()
 	defer func() {
 		a.fogSpectrum.reset()
 		a.syncSpectrum(false)
@@ -647,6 +649,8 @@ func Run(translationAssets fs.FS) error {
 		a.applyEqualizer()
 		if crossfadeHere {
 			a.pl.SetCrossfade(a.settings.Crossfade)
+			a.settings.AutoMixLead = player.NormalizeAutoMixLead(a.settings.AutoMixLead)
+			a.pl.SetAutoMixLead(a.settings.AutoMixLead)
 			a.pl.SetAutoMix(player.AutoMixMode(a.settings.AutoMix))
 		}
 		a.win = mygo.NewWindow(mygo.WindowOptions{

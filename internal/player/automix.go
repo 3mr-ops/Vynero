@@ -2,6 +2,7 @@ package player
 
 import (
 	"fmt"
+	"math"
 )
 
 // AutoMixMode is an opt-in ending. The empty value preserves existing playback.
@@ -26,6 +27,19 @@ func (m AutoMixMode) Valid() AutoMixMode {
 }
 func (p *Player) SetAutoMix(m AutoMixMode) {
 	p.autoMix = m.Valid()
+	p.syncAutoMix()
+}
+
+// SetAutoMixLead independently sets when an ending starts in seconds before
+// the song's end. An older profile (zero/missing) gets the three-second default.
+func NormalizeAutoMixLead(seconds float64) float64 {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds <= 0 {
+		return 3
+	}
+	return min(12, max(1, seconds))
+}
+func (p *Player) SetAutoMixLead(seconds float64) {
+	p.mixLead = NormalizeAutoMixLead(seconds)
 	p.syncAutoMix()
 }
 
@@ -56,13 +70,14 @@ func (p *Player) syncAutoMix() {
 		return
 	}
 	mode := p.mixPlan()
-	if out == p.mixOutput && mode == p.mixSent {
+	lead := NormalizeAutoMixLead(p.mixLead)
+	if out == p.mixOutput && mode == p.mixSent && lead == p.mixSentLead {
 		return
 	}
 	prior := p.mixSent
-	p.mixOutput, p.mixSent = out, mode
+	p.mixOutput, p.mixSent, p.mixSentLead = out, mode, lead
 	if mode != MixOff || prior != MixOff {
-		out.w.send(fmt.Sprintf("vinyl.mix(%d,%q)", out.gen, mode))
+		out.w.send(fmt.Sprintf("vinyl.mix(%d,%q,%g)", out.gen, mode, lead))
 	}
 }
 func (p *Player) PreviewAutoMix() bool {
@@ -80,7 +95,7 @@ func (p *Player) PreviewAutoMix() bool {
 		return false
 	}
 	p.updateIdle() // release an otherwise unused preview renderer after the normal idle timeout
-	p.Web.send(fmt.Sprintf("vinyl.mixPreview(%q,%g)", p.autoMix, min(1, max(0, p.volume))))
+	p.Web.send(fmt.Sprintf("vinyl.mixPreview(%q,%g,%g)", p.autoMix, min(1, max(0, p.volume)), NormalizeAutoMixLead(p.mixLead)))
 	return true
 }
 

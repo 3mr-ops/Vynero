@@ -6,10 +6,13 @@ import io, json, math, struct, sys, wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 base=Path(__file__).parent
-sample=io.BytesIO()
-with wave.open(sample,"wb") as w:
-    w.setparams((1,2,16000,0,"NONE","not compressed"))
-    w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*220*i/16000))) for i in range(16000*6)))
+def tone(seconds):
+    sample=io.BytesIO()
+    with wave.open(sample,"wb") as w:
+        w.setparams((1,2,16000,0,"NONE","not compressed"))
+        w.writeframes(b"".join(struct.pack("<h",int(2400*math.sin(2*math.pi*220*i/16000))) for i in range(16000*seconds)))
+    return sample.getvalue()
+short,long=tone(6),tone(30)
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=sys.argv[1],args=['--mute-audio','--autoplay-policy=no-user-gesture-required'])
     context=browser.new_context()
@@ -22,7 +25,8 @@ with sync_playwright() as pw:
         if u.path=="/automix.js":return r.fulfill(content_type="text/javascript",body=(base/"automix.js").read_bytes())
         if u.path=="/hls.js":return r.fulfill(content_type="text/javascript",body='class Hls { static Events={ERROR:"error"}; static ErrorTypes={} }')
         if u.path=="/event":return r.fulfill(body="ok")
-        if u.path=="/m/9/0":return r.fulfill(content_type="audio/wav",body=sample.getvalue())
+        if u.path=="/m/9/0":return r.fulfill(content_type="audio/wav",body=short)
+        if u.path=="/m/10/0":return r.fulfill(content_type="audio/wav",body=long)
         raise RuntimeError(u)
     context.route("**/*",route)
     page.goto("http://127.0.0.1/")
@@ -59,7 +63,28 @@ with sync_playwright() as pw:
         if mode=="automatic":assert info[0]=="hit",info
         page.evaluate("vinyl.pause(9,2)")
         assert page.evaluate("cur.mixRun===null && cur.mixGain===1 && cur.a.playbackRate===1 && cur.a.paused")
-    page.evaluate("vinyl.unload(9);vinyl.mixPreview('echo',.5)")
+    # Short tracks cap the effect to their final half. Long tracks honor
+    # low/high lead values before the ending, using actual media time.
+    for gen,duration,leads in [(9,6,[12]),(10,30,[1,12])]:
+        if gen==10:
+            page.evaluate("vinyl.unload(9);vinyl.load(10,'file');vinyl.play(10,1)")
+            page.wait_for_function("cur.heard && cur.a.currentTime>.05 && cur.a.duration===30")
+        for lead in leads:
+            start=duration-min(lead,duration/2)
+            page.evaluate("([g,t])=>{vinyl.mix(g,'');vinyl.seek(g,t);vinyl.play(g,2)}",[gen,start-.85])
+            page.wait_for_function("(start)=>cur.heard && !cur.a.seeking && cur.a.currentTime>start-.95 && cur.a.currentTime<start-.2",arg=start)
+            page.evaluate("([g,l])=>vinyl.mix(g,'filter',l)",[gen,lead])
+            assert page.evaluate("!cur.mixRun"),(gen,lead,"started too early")
+            try: page.wait_for_function("!!cur.mixRun",timeout=5500)
+            except Exception:
+                print(page.evaluate("()=>({t:cur.a.currentTime,d:cur.a.duration,heard:cur.heard,paused:cur.a.paused,want:cur.want,src:!!cur.src,mode:cur.mixMode,lead:cur.mixLead})"),flush=True)
+                raise
+            at=page.evaluate("cur.a.currentTime")
+            assert start-.04<=at<=start+.55,(lead,at,start)
+            print(f"PASS: requested {lead}s lead, duration {duration}s, first effect at {at:.3f}s (target {start:.3f}s)",flush=True)
+            page.evaluate("(g)=>vinyl.pause(g,3)",gen)
+            assert page.evaluate("cur.mixRun===null && cur.mixGain===1 && cur.a.playbackRate===1")
+    page.evaluate("vinyl.unload(10);vinyl.mixPreview('echo',.5,1)")
     page.wait_for_function("audition!==null")
     page.wait_for_function("audition===null",timeout=6000)
     print(json.dumps(report),flush=True)

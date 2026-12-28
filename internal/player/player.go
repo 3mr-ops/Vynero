@@ -93,13 +93,15 @@ type Player struct {
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
-	crossfade float64
-	autoMix   AutoMixMode
-	mixOutput *webOut
-	mixSent   AutoMixMode
-	crossing  time.Duration
-	overlap   float64
-	rate      float64 // how fast episodes play, 0 as 1; songs play at their own pace
+	crossfade   float64
+	autoMix     AutoMixMode
+	mixOutput   *webOut
+	mixSent     AutoMixMode
+	mixLead     float64
+	mixSentLead float64
+	crossing    time.Duration
+	overlap     float64
+	rate        float64 // how fast episodes play, 0 as 1; songs play at their own pace
 
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
