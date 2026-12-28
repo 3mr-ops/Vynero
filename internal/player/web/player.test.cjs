@@ -461,4 +461,23 @@ function checkBoundaryCancellation() {
   }
   events.splice(count);
 }
-checkEndings().then(checkBoundaryCancellation).then(checkEqualizer).catch(error => { console.error(error); process.exitCode = 1; });
+// The exact controller lead, not the previous hard-coded ending duration,
+ // governs natural effect entry. A short track retains its original first half.
+function checkMixLead(){
+  for(const [gen,dur,lead,start] of [[501,30,1,29],[502,30,12,18],[503,6,12,3]]){
+    player.load(gen);player.play(gen);
+    const a=elements.at(-1);a.duration=dur;a.playbackRate=1;a.handlers.playing();
+    player.mix(gen,'tape',lead);
+    a.currentTime=start-.01;a.handlers.timeupdate();
+    assert.equal(vm.runInContext('!!cur.mixRun',context),false,'effect started early '+lead);
+    a.currentTime=start;a.handlers.timeupdate();
+    assert.equal(vm.runInContext('!!cur.mixRun',context),true,'effect did not start at lead '+lead);
+    a.currentTime=start+(dur-start)*.7;a.handlers.timeupdate();
+    assert.ok(a.playbackRate<1,'tape did not slow within chosen window');
+    player.pause(gen);assert.equal(a.playbackRate,1,'pause did not restore original speed');
+    player.seek(gen,start-.5);assert.equal(vm.runInContext('!!cur.mixRun',context),false);
+    player.unload(gen);
+  }
+  console.log('AutoMix exact 1s, 12s and short-track timing tests passed');
+}
+checkEndings().then(checkBoundaryCancellation).then(checkEqualizer).then(checkMixLead).catch(error => { console.error(error); process.exitCode = 1; });
