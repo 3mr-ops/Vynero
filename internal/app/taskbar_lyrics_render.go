@@ -502,6 +502,13 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 }
 
 func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, next *lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation, fontID, motion string, cover taskbarLyricArtwork, animate bool) time.Duration {
+	return drawTaskbarReadoutClock(c, cache, line, next, pos, alpha, long, short, background, presentation, fontID, motion, cover, animate, 1, nil)
+}
+
+// The native strip reads its actual playback clock at paint time; the settings
+// specimen uses the frame clock anchored to its synthetic line. Only a
+// semantic boundary (new word, crop, page or line) needs a view rebuild.
+func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, next *lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation, fontID, motion string, cover taskbarLyricArtwork, animate bool, rate float64, live func() time.Duration) time.Duration {
 	cue, pageWait := cache.prepare(c, line, pos, long, short, presentation, fontID)
 	// On a line-timed song, show the current line in full ink and the next
 	// real line more quietly, like the main panel. Never guess word positions.
@@ -512,7 +519,7 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 		cue = line.At
 	}
 	rtl := lyricDirection(line.Text) == ui.RightToLeft
-	doDissolve := motion == "" && animate && !reduced && !hc
+	doDissolve := motion == "" && !reduced && !hc
 	var fade deskFade
 	if doDissolve {
 		fade = taskbarDeskFade(cache, line, next, pos, cue)
@@ -616,19 +623,39 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 	}).Children(func() {
 		if doDissolve {
 			// A retained, single shaped line, as the desktop and carousel use:
-			// only its ink, very small rise/drift and glow are repainted.
-			d := cache.dissolve.prepare(cache, line, long, background == "clear")
+			// only its ink and very small rise/drift are repainted.
+			d := cache.dissolve.prepare(cache, line, long)
 			fade.n = len(d.shapes)
 			yNudge := pose.y
 			box := ui.Box(c.Key("dissolve-phrase")).Role(ui.RoleText).Label(d.text).Size(long-14, min(short-3, d.height)).PassThrough()
 			if background == "" {
 				box.Background(ui.Hex("#101014").Alpha(.8)).Radius(5)
 			}
+			at := c.Now()
 			box.Draw(func(p *ui.Painter, r ui.Rect) {
-				d.paint(p, r, fade, cache.pieces, line, alpha, cache.timed, yNudge)
+				frame := fade
+				if animate {
+					if live != nil {
+						frame.pos = live()
+					} else {
+						frame.pos = pos + time.Duration(float64(p.Now().Sub(at))*rate)
+					}
+				}
+				d.paint(p, r, frame, cache.pieces, line, alpha, cache.timed, yNudge)
+				if animate {
+					moving, wake := taskbarDissolveMotion(frame, cache.pieces, line, cache.timed)
+					if moving {
+						p.AnimationFrame()
+					} else if real := taskbarLyricRepaintWait(true, rate, wake); real > 0 {
+						p.After(real)
+					}
+				}
 			})
 		} else {
-			text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9)).Opacity(alpha)
+			text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).Opacity(alpha)
+			if motion != "" || hc {
+				text.TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9))
+			}
 			// The native RichText layout needs this as its paragraph fallback;
 			// a Font on the spans alone cannot set DirectWrite fallback.
 			if cache.font.arabicPrimary != "" {
@@ -640,7 +667,7 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 			if pose.scale != 1 {
 				text.Scale(pose.scale, pose.scale)
 			}
-			if background == "clear" {
+			if background == "clear" && (motion != "" || hc) {
 				text.TextStroke(.7, ui.Hex("#000000"))
 			}
 			if background == "" {
@@ -652,13 +679,16 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 			nextFont := taskbarLyricsTypeface(c, fontID, next.Text, short)
 			nextFont.selectArabic(cache.arabicID, next.Text)
 			label := ui.Text(c.Key("up-next"), next.Text).Font(nextFont.fontForText(next.Text)).FontSize(sz).FontWeight(500).TextColor(ui.Hex("#A3AFBD")).TextAlign(ui.Center).MaxWidth(max(1, long-18)).SingleLine().Direction(lyricDirection(next.Text))
-			if background == "" || background == "clear" {
+			if (motion != "" || hc) && (background == "" || background == "clear") {
 				label.TextShadow(0, 1, 1, ui.Hex("#000000"))
 			}
 		}
 	})
-	if doDissolve {
-		if w := taskbarDissolveWait(fade, cache.pieces, line, cache.timed); w > 0 && (pageWait == 0 || w < pageWait) {
+	if doDissolve && animate {
+		// The retained painter handles intermediate poses. Rebuild only for
+		// the real next cue, so Focus/Signal, shaping and accessibility are
+		// updated even while the preceding words sit perfectly still.
+		if w := taskbarWordBoundary(line, pos); w > 0 && (pageWait == 0 || w < pageWait) {
 			pageWait = w
 		}
 	}

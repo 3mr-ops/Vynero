@@ -270,12 +270,13 @@ func (a *app) syncTaskbarLyricsStrip() {
 
 func (a *app) taskbarLyricsView(c *ui.Context) {
 	c.Root().Background(ui.Transparent).Clip()
-	if a.playbackPlayer().Current() == nil || (a.taskbarLyricsWindow != nil && a.taskbarLyricsStatus != "" && a.taskbarLyricsStatus != "Ready for synchronized lyrics.") {
+	player := a.playbackPlayer()
+	if player.Current() == nil || (a.taskbarLyricsWindow != nil && a.taskbarLyricsStatus != "" && a.taskbarLyricsStatus != "Ready for synchronized lyrics.") {
 		return
 	}
-	lines, loaded := a.playbackPlayer().Lyrics()
+	lines, loaded := player.Lyrics()
 	gap, notes := a.instrumentalGap(c, lines, loaded)
-	pos := a.playbackPlayer().SongPosition()
+	pos := player.SongPosition()
 	f := taskbarLyricAt(lines, pos)
 	var line lyrics.Line
 	if f.text != "" && !notes {
@@ -284,7 +285,7 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 			f.wait = min(f.wait, next)
 		}
 	}
-	playing, rate := a.playbackPlayer().Playing(), a.playbackPlayer().Rate()
+	playing, rate := player.Playing() && player.Ready() && !player.Loading() && !c.WindowHidden(), player.Rate()
 	schedule := func(wait time.Duration) {
 		if real := taskbarLyricRepaintWait(playing, rate, wait); real > 0 {
 			c.After(real)
@@ -328,7 +329,7 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		if f.index+1 < len(lines) {
 			next = &lines[f.index+1]
 		}
-		wait := drawTaskbarReadout(c, &a.taskbarLyricsPaint, line, next, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing)
+		wait := drawTaskbarReadoutClock(c, &a.taskbarLyricsPaint, line, next, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing, rate, player.SongPosition)
 		if wait > 0 && (f.wait == 0 || wait < f.wait) {
 			f.wait = wait
 		}

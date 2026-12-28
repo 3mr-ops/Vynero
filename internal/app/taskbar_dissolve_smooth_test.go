@@ -1,0 +1,142 @@
+package app
+
+import (
+	"bytes"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Settled words used to leave a black outline under the fading foreground
+// or a bright second silhouette. Compare every taskbar pixel to an identical
+// opaque, un-stroked glyph mask and to a control plate with no ink.
+func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
+	for lang, text := range map[string]string{"en": "Amber cedar stone", "ar": "نور زَهْرة هادئ", "mixed": "نور Amber هادئ"} {
+		for _, bg := range []string{"clear", ""} {
+			t.Run(lang+"/"+bg, func(t *testing.T) {
+				l := dissolveSmoothFixture(text)
+				at := l.At + 1700*time.Millisecond
+				var cache taskbarPhraseCache
+				v := ui.NewTesterWith(func(c *ui.Context) {
+					c.Root().Background(ui.Hex("#454952"))
+					drawTaskbarReadout(c, &cache, l, nil, at, 1, 360, 36, bg, "", "", "", taskbarLyricArtwork{}, true)
+				}, 360, 36, ui.TesterOptions{Dark: true, Now: time.Unix(700, 0)})
+				actual := bytes.Clone(v.Image().Pix)
+				d := &cache.dissolve
+				shapes := slices.Clone(d.shapes)
+				for i := range shapes {
+					shapes[i].Stroke = ui.TextStroke{}
+					shapes[i].Shadow = ui.TextShadow{}
+					shapes[i].Color = white
+				}
+				mask := ui.ShapeRichTextWith(shapes, ui.Font{Family: cache.font.fontForText(l.Text), Size: cache.size, Weight: cache.font.weight}, ui.TextShape{Width: 334, Align: ui.Center, Direction: lyricDirection(l.Text), NoBreakWords: true})
+				withInk := false
+				ref := ui.NewTesterWith(func(c *ui.Context) {
+					c.Root().Background(ui.Hex("#454952"))
+					ui.Column(c).Size(360, 36).Justify(ui.Center).AlignItems(ui.Center).Clip().Padding(1, 7).Children(func() {
+						box := ui.Box(c).Size(346, min(float32(33), d.height))
+						if bg == "" {
+							box.Background(ui.Hex("#101014").Alpha(.8)).Radius(5)
+						}
+						box.Draw(func(p *ui.Painter, r ui.Rect) {
+							if withInk {
+								p.TextLayoutRepaint(mask, r.X+6, r.Y+(r.H-d.height)/2, white, func(int) (ui.Color, ui.TextShadow, ui.Point) { return white, ui.TextShadow{}, ui.Point{} })
+							}
+						})
+					})
+				}, 360, 36, ui.TesterOptions{Dark: true, Now: time.Unix(700, 0)})
+				plate := bytes.Clone(ref.Image().Pix)
+				withInk = true
+				ref.Frame()
+				coverage := ref.Image().Pix
+				lit, dim := 0, 0
+				for i := 0; i < len(actual); i += 4 {
+					for ch := 0; ch < 3; ch++ {
+						a, z, m := int(actual[i+ch]), int(plate[i+ch]), int(coverage[i+ch])
+						if a < z-1 || a > m+1 {
+							t.Fatalf("halo outside single glyph coverage at (%d,%d), channel %d: ink %d outside [%d,%d]", (i/4)%360, (i/4)/360, ch, a, z, m)
+						}
+					}
+					if coverage[i] > 240 && actual[i] > 220 {
+						lit++
+					}
+					if coverage[i] > 240 && actual[i] < 200 && actual[i] > plate[i]+5 {
+						dim++
+					}
+				}
+				if lit < 3 || dim < 3 {
+					t.Fatalf("missing bright current or dim neighbor: %d / %d pixels", lit, dim)
+				}
+				saveTestFrame(t, v, fmt.Sprintf("single-ink-%s-%s.png", lang, bg))
+			})
+		}
+	}
+}
+
+// During the desktop-style entrance the actual native-painter entry point
+// used to rebuild on a 30 Hz timer. Count the playback samples from retained
+// repaints on 60/120/180 Hz; a settled, paused or reduced strip must go idle.
+func TestTaskbarDissolveRetainedRefresh(t *testing.T) {
+	for _, hz := range []int{60, 120, 180} {
+		t.Run(fmt.Sprintf("%dHz", hz), func(t *testing.T) {
+			l := dissolveSmoothFixture("مصباح Amber هادئ")
+			pos := l.At + 10*time.Millisecond
+			var cache taskbarPhraseCache
+			builds, paints := 0, 0
+			playing := true
+			v := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				c.Root().Background(ui.Hex("#434957"))
+				drawTaskbarReadoutClock(c, &cache, l, nil, pos, 1, 360, 36, "clear", "", "", "", taskbarLyricArtwork{}, playing, 1, func() time.Duration { paints++; return pos })
+			}, 360, 36, ui.TesterOptions{Dark: true, RefreshHz: float32(hz), Now: time.Unix(700, 0)})
+			b0, p0 := builds, paints
+			distinct := 0
+			prev := bytes.Clone(v.Image().Pix)
+			layout := cache.dissolve.layout
+			step := time.Second/time.Duration(hz) + time.Nanosecond
+			for i := 0; i < hz/3; i++ {
+				pos += step
+				v.Advance(step)
+				current := v.Image().Pix
+				if !bytes.Equal(prev, current) {
+					distinct++
+					copy(prev, current)
+				}
+			}
+			if builds != b0 || paints-p0 < hz/3-2 || paints-p0 > hz/3+2 || distinct < 8 || cache.dissolve.layout != layout {
+				t.Fatalf("active: %d rebuilds, %d sampled paints, %d distinct images", builds-b0, paints-p0, distinct)
+			}
+			pos = l.At + 1750*time.Millisecond
+			v.Advance(2 * step)
+			p0 = paints
+			v.Advance(200 * time.Millisecond)
+			if paints != p0 || v.FramePending() {
+				t.Fatal("steady ink kept redrawing")
+			}
+			playing = false
+			pos = l.At + 70*time.Millisecond
+			v.Frame()
+			v.Advance(step)
+			p0 = paints
+			b0 = builds
+			paused := bytes.Clone(v.Image().Pix)
+			v.Advance(500 * time.Millisecond)
+			if paints != p0 || builds != b0 || v.FramePending() || !bytes.Equal(paused, v.Image().Pix) {
+				t.Fatal("paused strip kept animating")
+			}
+			playing = true
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			v.Frame()
+			v.Advance(step)
+			p0 = paints
+			b0 = builds
+			v.Advance(500 * time.Millisecond)
+			if paints != p0 || builds != b0 || v.FramePending() {
+				t.Fatal("reduced motion strip kept animating")
+			}
+		})
+	}
+}

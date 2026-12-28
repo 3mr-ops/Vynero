@@ -10,7 +10,7 @@ import (
 )
 
 // Reuse the desktop's actual stagger/envelopes and its carousel's retained
-// glyph technique. Only the rise, drift and soft focus are reduced to fit
+// glyph technique. Only the rise and drift are reduced to fit
 // the small taskbar lane. No fullscreen blur layer or per-frame reshaping.
 type taskbarDissolveLayout struct {
 	source, shapes []ui.Span
@@ -18,16 +18,15 @@ type taskbarDissolveLayout struct {
 	layout         *ui.TextLayout
 	text           string
 	width, height  float32
-	clear          bool
 }
 
-func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line, width float32, clear bool) *taskbarDissolveLayout {
-	if d.layout != nil && d.width == width && d.clear == clear && slices.EqualFunc(d.source, c.spans, func(a, b ui.Span) bool {
+func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line, width float32) *taskbarDissolveLayout {
+	if d.layout != nil && d.width == width && slices.EqualFunc(d.source, c.spans, func(a, b ui.Span) bool {
 		return a.Text == b.Text && a.Size == b.Size && a.Font == b.Font && a.Weight == b.Weight && a.LetterSpacing == b.LetterSpacing
 	}) {
 		return d
 	}
-	d.width, d.clear = width, clear
+	d.width = width
 	d.source = append(d.source[:0], c.spans...)
 	d.shapes, d.piece = d.shapes[:0], d.piece[:0]
 	var text strings.Builder
@@ -47,9 +46,10 @@ func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line,
 			span.Text = part
 			span.Color = white
 			span.Background = ui.Transparent
-			if clear {
-				span.Stroke = ui.NewTextStroke(.6, ui.Hex("#000000"))
-			}
+			// A dimming foreground over an opaque black stroke leaves a hollow
+			// outline on the transparent Windows strip. Use the same single
+			// coverage mask for every frame, including fully settled words.
+			span.Stroke, span.Shadow = ui.TextStroke{}, ui.TextShadow{}
 			// Decorations on a Signal cue must not persist to later words.
 			// Signal's separate rail remains visible during the dissolve.
 			span.Underline, span.DottedUnderline = false, false
@@ -77,7 +77,7 @@ func taskbarDeskFade(cache *taskbarPhraseCache, l lyrics.Line, next *lyrics.Line
 	return f
 }
 
-// Ink is neutral white, with a fast-rise/slow-decay glow. The attack and
+// Ink is neutral white, with a fast attack and a soft release. The attack and
 // release use the desktop curves and are keyed to the authored interval,
 // including separate syllables of one joined word.
 func taskbarWordFade(w lyrics.Word, pos time.Duration) (light, glow float32) {
@@ -123,7 +123,7 @@ func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, piec
 	amp := min(float32(1), r.H/38)
 	p.TextLayoutRepaintScaled(d.layout, r.X+6, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
 		word := pieces[d.piece[i]]
-		ink, glow, sung := taskbarPieceInk(word, l, f.pos, timed)
+		ink, _, sung := taskbarPieceInk(word, l, f.pos, timed)
 		in, out := f.easedWord(i, sung)
 		// Keep a readable floor for a word that is already being sung;
 		// decorative entrance never suppresses actual synchronization.
@@ -137,19 +137,13 @@ func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, piec
 		in = max(floor, in)
 		k := alpha * in * (1 - out)
 		spread := (float32(i)+.5)/float32(max(1, f.n)) - .5
-		// Use a small glyph shadow instead of allocating a blurred layer.
-		// A neutral rim fades into focus and out like the desktop smoke.
-		blur := .8 + 2.6*(1-in) + 2.5*out + 1.8*glow
-		shadow := ui.NewTextShadow(0, 0, blur, white.Alpha(k*(.24*glow+.17*max(1-in, out))))
-		if glow == 0 && in == 1 && out == 0 {
-			shadow = ui.NewTextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.85*alpha))
-		}
-		return white.Alpha(ink * k), shadow, ui.Point{X: rt * spread * 7 * out * amp, Y: (3.5*(1-in) - 4.5*out) * amp}, 1
+		// The stagger, rise, and outward drift are the dissolve. Move and fade
+		// the original shaped glyph, never a blurred/offset second copy.
+		return white.Alpha(ink * k), ui.TextShadow{}, ui.Point{X: rt * spread * 7 * out * amp, Y: (3.5*(1-in) - 4.5*out) * amp}, 1
 	})
 }
 
-func taskbarDissolveWait(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, timed bool) time.Duration {
-	var wait time.Duration
+func taskbarDissolveMotion(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, timed bool) (active bool, wait time.Duration) {
 	// Schedule only where a visible, time-varying envelope is active. The
 	// remaining line/word boundaries are handled by the existing clock.
 	window := func(start, end time.Duration) {
@@ -158,7 +152,8 @@ func taskbarDissolveWait(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, t
 		}
 		w := start - f.pos
 		if w <= 0 {
-			w = min(taskbarCueTick, end-f.pos)
+			active = true
+			return
 		}
 		if wait == 0 || w < wait {
 			wait = w
@@ -177,7 +172,7 @@ func taskbarDissolveWait(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, t
 			for i := piece.first; i <= piece.last; i++ {
 				w := l.Words[i]
 				// Keep the cadence bounded to attack/release, not the long steady word.
-				// During the brief authored attack/release, the glow and ink vary.
+				// During the brief authored attack/release, the ink varies.
 				dur := w.End - w.Start
 				attack := min(100*time.Millisecond, max(20*time.Millisecond, dur/4))
 				release := min(220*time.Millisecond, max(60*time.Millisecond, dur/2))
@@ -186,5 +181,5 @@ func taskbarDissolveWait(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, t
 			}
 		}
 	}
-	return wait
+	return active, wait
 }
