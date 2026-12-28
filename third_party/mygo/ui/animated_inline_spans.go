@@ -9,9 +9,11 @@ import (
 // RichText. Scale is around the child's original inline box center, exactly
 // as Element.Scale. A zero Scale means one. No layout or bidi geometry moves.
 type InlineSpanFrame struct {
-	Color  Color
-	Shadow TextShadow
-	Scale  float32
+	// MarkCurrent underlines the exact shaped word without changing its layout.
+	MarkCurrent bool
+	Color       Color
+	Shadow      TextShadow
+	Scale       float32
 	// KeepInParagraph scales each piece on its own visual line, rather
 	// than expanding a wrapped span about its overall inline box. Keep
 	// its advance box in the paragraph, reserving any external padding
@@ -86,6 +88,11 @@ func (e Element) AnimatedInlineSpans(frame func(*Painter, []InlineSpanFrame)) El
 				wrappedOffsets[i] = len(wrapped)
 			}
 			spans[i].Color, spans[i].Shadow = f.Color, f.Shadow
+			if f.MarkCurrent {
+				spans[i].Underline = true
+				spans[i].DecorationThickness = 1.5
+				spans[i].UnderlineOffset = 2
+			}
 			spans[i].colorSet, spans[i].shadowSet = true, true
 			if f.Scale > 0 && f.Scale != 1 {
 				if f.KeepInParagraph {

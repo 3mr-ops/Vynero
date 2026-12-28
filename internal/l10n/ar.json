@@ -20,6 +20,8 @@
   "Vocals preview · %.1f seconds": "معاينة الغناء · %.1f ثانية",
   "Pause streaming playback to listen to this preview.": "أوقف تشغيل البث مؤقتًا للاستماع إلى المعاينة.",
   "Pause local song and listen": "أوقف الأغنية المحلية مؤقتًا واستمع",
+  "Lyric text size": "حجم نص الكلمات",
+  "Adjust Now Playing and taskbar lyrics without resizing the rest of the app.": "غيّر حجم الكلمات في شاشة التشغيل وشريط المهام دون تغيير حجم بقية الواجهة.",
   "Enable Adaptive Transition": "تفعيل الانتقال التكيّفي",
   "Disable Adaptive Transition": "إيقاف الانتقال التكيّفي",
 "Unknown artist": "فنّان غير معروف",

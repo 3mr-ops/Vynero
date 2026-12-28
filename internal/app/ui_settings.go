@@ -624,6 +624,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Simple. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
 					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
+				row(l10n.T("Lyric text size"), l10n.T("Adjust Now Playing and taskbar lyrics without resizing the rest of the app."), func() { a.lyricSizeSelect(c.Key("lyric-text-size")) })
 				if s.usesM2M() {
 					codes, labels := m2mLanguageOptions("off", l10n.T("Off [2]"))
 					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage, codes, labels)

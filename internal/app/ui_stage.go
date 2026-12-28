@@ -90,14 +90,14 @@ func stageShapes(c *ui.Context, l *lyrics.Line, f float32, font string, dir ui.D
 
 // stage shows the lyrics of tr on the whole stage.
 func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	lines, loaded := pl.Lyrics()
 	w, h := c.Size()
 	if len(lines) > 0 && lines[0].Unsynced {
 		a.lyricsPane(c, tr, h)
 		return
 	}
-	f := min(64, max(36, w*0.045))
+	f := min(64, max(36, w*0.045)) * lyricTextScale(a.settings.LyricsTextSize)
 	box := ui.Box(c.Key("stage")).Grow(1)
 	if len(lines) == 0 {
 		box.Children(func() {
@@ -160,13 +160,21 @@ const stageLineFade = 400 * time.Millisecond
 // times a second while words only drift, and else when the next word is
 // due. Most of a song is the slow kind.
 func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, rate float64) {
-	if c.Preferences().ReduceMotion {
+	if c.Preferences().ReduceMotion || (cur >= 0 && lyricMixedStrongDirections(lines[cur].Text)) {
 		// Static lyrics don't need the word, glow or breathing clocks.
 		// Wake only when a new line or a long-break indicator becomes visible.
-		if cur+1 >= len(lines) {
+		next := time.Duration(0)
+		if cur+1 < len(lines) {
+			next = lines[cur+1].At
+		}
+		if cur >= 0 {
+			if delay := taskbarWordBoundary(lines[cur], pos); delay > 0 && (next == 0 || pos+delay < next) {
+				next = pos + delay
+			}
+		}
+		if next == 0 {
 			return
 		}
-		next := lines[cur+1].At
 		if cur >= 0 && next-lines[cur].End > 4*time.Second {
 			breakAt := lines[cur].End + time.Second + time.Millisecond
 			if pos < breakAt {
@@ -231,6 +239,14 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	if c.Preferences().ReduceMotion || len(l.Words) == 0 || mixed {
 		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(min(100, h*0.25)).
 			Center().PaddingX(w * 0.11).Opacity(fade).PassThrough().Children(func() {
+			if l.Timed && len(l.Words) > 0 {
+				pieces, active := taskbarWordPieces(*l, pos)
+				if len(pieces) > 1 || active >= 0 {
+					spans := taskbarLyricColors(pieces, active, "", 1)
+					ui.RichText(c, spans...).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).LineHeight(1.38).TextAlign(ui.Center).JoinedRTLInk(arabicLyric(l.Text))
+					return
+				}
+			}
 			a.lyricText(c, l.Text).Direction(dir).Font(font).FillWidth().FontSize(f).FontWeight(800).
 				LineHeight(1.38).TextAlign(ui.Center).TextColor(white)
 		})
@@ -246,7 +262,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 		Wrap().Justify(justify).AlignContent(ui.Center).AlignItems(ui.Center).Translate(0, lift).
 		Opacity(fade).PassThrough().Children(func() {
 		for i, word := range l.Words {
-			a.stageWord(c.Key(i), word, shapes[i], pos, f, font, accent)
+			a.stageWord(c.Key(i), word, shapes[i], pos, f, font, accent, l.Timed)
 		}
 	})
 }
@@ -257,7 +273,7 @@ func arabicLyric(text string) bool {
 
 // stageWord shows a word as it is at pos: waiting to be sung, being sung,
 // or sung.
-func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, font string, accent ui.Color) {
+func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, font string, accent ui.Color, authored bool) {
 	const lookahead = 80 * time.Millisecond
 	start := word.Start - lookahead
 	end := max(word.End, word.Start+150*time.Millisecond)
@@ -293,7 +309,16 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 
 	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity)
 	box.Children(func() {
+		current := authored && pos >= word.Start && pos < word.End
+		if current {
+			color = white
+		} else if authored && pos >= word.End {
+			color = white.Alpha(.53)
+		}
 		text := ui.Text(c.Key("body"), word.Text).Font(font).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
+		if current {
+			text.Underline().DecorationThickness(1.5).UnderlineOffset(2)
+		}
 		if blur > 0.3 {
 			text.Blur(blur)
 		}

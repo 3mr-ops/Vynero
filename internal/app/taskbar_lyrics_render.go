@@ -107,10 +107,10 @@ func unsafeCueSplit(s string, at int) bool {
 func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation string, alpha float32) []ui.Span {
 	spans := make([]ui.Span, 0, len(pieces))
 	for _, piece := range pieces {
-		color := ui.Hex("#A3AAB9")
+		color := ui.Hex("#ACB3BF")
 		switch piece.state {
 		case 1:
-			color = ui.Hex("#ABB1BF")
+			color = ui.Hex("#929AA9")
 		case 2:
 			color = ui.Hex("#FFFFFF")
 		}
@@ -119,11 +119,15 @@ func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation stri
 		}
 		span := ui.Span{Text: piece.text, Color: color.Alpha(alpha)}
 		if piece.state == 2 && active >= 0 {
-			span.Background = ui.Hex("#35485E")
+			span.Background = ui.Hex("#135769")
+			span.Underline = true
+			span.DecorationThickness = 1.5
+			span.UnderlineOffset = 2
 			span.PaddingX = 2
 			span.Radius = 3
 		}
 		if presentation == "signal" && piece.state == 2 && active >= 0 {
+			span.Underline = false
 			span.DottedUnderline = true
 			span.DecorationColor = ui.Hex("#FFFFFF").Alpha(alpha)
 			span.DecorationThickness = 1
@@ -139,6 +143,11 @@ func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation stri
 // fit in the available rows, preserving logical order for RTL and CJK.
 func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mode string, alpha, width, size float32, rows int, font taskbarLyricTypeface) []ui.Span {
 	spans := taskbarLyricColors(pieces, active, mode, alpha)
+	if c.Preferences().HighContrast && active >= 0 {
+		spans[active].Color = ui.Hex("#111318").Alpha(alpha)
+		spans[active].Background = ui.Hex("#FFFFFF").Alpha(alpha)
+		spans[active].DecorationColor = spans[active].Color
+	}
 	for i := range spans {
 		s := &spans[i]
 		s.Font = font.family
@@ -304,6 +313,7 @@ type taskbarPhraseKey struct {
 }
 type taskbarPhraseCache struct {
 	arabicID string
+	sizeMode string
 	timed    bool
 	pulseInk []ui.Span
 	key      taskbarPhraseKey
@@ -321,6 +331,12 @@ func (m *taskbarPhraseCache) setArabicFont(id string) {
 	}
 }
 
+func (m *taskbarPhraseCache) setSizeMode(mode string) {
+	if mode != m.sizeMode {
+		m.sizeMode = mode
+		m.valid = false
+	}
+}
 func (m *taskbarPhraseCache) linePages(c *ui.Context, text string, w float32) []string {
 	// Unicode line-break opportunities preserve joined Arabic words, while
 	// Japanese and Chinese without ASCII spaces can still page naturally.
@@ -361,10 +377,10 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 	}
 	w := max(1, long-26)
 	if !m.valid || m.key != key {
-		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999}
+		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999, sizeMode: m.sizeMode}
 		m.font = taskbarLyricsTypeface(c, font, l.Text, short)
 		m.font.family = arabicLyricStack(m.arabicID, l.Text, m.font.family)
-		m.size = min(22, max(12, short*.53)) * m.font.scale
+		m.size = max(11, min(22, max(12, short*.53))*lyricTextScale(m.sizeMode)) * m.font.scale
 		// Different scripts have different ascenders/descenders. Fit actual glyph
 		// extent, not an arbitrary number of lines estimated from Latin metrics.
 		probe := ui.Span{Font: m.font.family, Text: "Åg", Size: m.size, Weight: m.font.weight}
@@ -445,7 +461,7 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 	}
 
 	spans := cache.spans
-	if pose.scale > 1 && cache.timed {
+	if pose.scale > 1 && cache.timed && !c.Preferences().HighContrast {
 		if cap(cache.pulseInk) < len(spans) {
 			cache.pulseInk = make([]ui.Span, len(spans))
 		}

@@ -940,19 +940,17 @@ func lyricWordMotion(words []lyrics.Word, pos, nextLine time.Duration, rich bool
 // paint attributes change, not the paragraph's wrapped text or timing.
 func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration, richSong, folio, jewel, reduced bool) ui.InlineSpanFrame {
 	wd := words[i]
-	lit := clamp01(float32((pos - wd.Start).Seconds() / max(.05, (wd.End-wd.Start).Seconds())))
-	opacity := float32(.38 + .62*lit)
-	if richSong {
-		opacity = .46 + .54*smoothWordRamp(lit)
+	// Give the current cue priority immediately; never leave an already
+	// finished word whiter than the one the singer just started.
+	opacity := float32(.46)
+	current := pos >= wd.Start && pos < wd.End
+	if current {
+		lit := clamp01(float32(pos-wd.Start) / float32(max(time.Millisecond, wd.End-wd.Start)))
+		opacity = .90 + .10*smoothWordRamp(lit)
+	} else if pos >= wd.End {
+		opacity = .53
 	}
-	if jewel {
-		if pos >= wd.Start && pos < wd.End {
-			opacity = 1
-		} else if pos >= wd.End {
-			opacity = .86
-		}
-	}
-	f := ui.InlineSpanFrame{Color: white.Alpha(opacity)}
+	f := ui.InlineSpanFrame{Color: white.Alpha(opacity), MarkCurrent: current}
 	if richSong && (!folio || jewel) && !reduced {
 		releaseBefore := time.Duration(0)
 		if i == len(words)-1 {
@@ -960,7 +958,10 @@ func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration,
 		}
 		emphasis := sungWordEmphasis(pos, wd, releaseBefore)
 		if emphasis > 0 {
-			f.Scale = 1 + .11*emphasis
+			if !current {
+				emphasis *= .16
+			}
+			f.Scale = 1 + .075*emphasis
 			blur := float32(12)
 			if jewel {
 				f.Scale = 1 + .045*emphasis
@@ -1029,6 +1030,11 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		lyricSize = min(36, max(23, jewelWidth*.056))
 		translationSize = lyricSize * .52
 		activeAnchor = .34
+	}
+	if !tr.Episode {
+		factor := lyricTextScale(a.settings.LyricsTextSize)
+		lyricSize *= factor
+		translationSize = max(12, translationSize*factor)
 	}
 	gap, rest := a.instrumentalGap(c, lines, loaded)
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
@@ -1134,12 +1140,20 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				}
 				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}, PacedFPS: activePaintFPS})
 				line.Children(func() {
-					if folio && on {
-						ink := a.pal.accent
+					if on && !rest && !tr.Episode {
+						ink := white.Alpha(.85)
+						if folio {
+							ink = a.pal.accent
+						}
 						if c.Preferences().HighContrast {
 							ink = a.pal.text
 						}
-						ui.Box(c.Key("folio-active-rail")).Absolute().Start(0).Top(7).Bottom(7).Width(2).Radius(1).Background(ink).PassThrough()
+						rail := ui.Box(c.Key("folio-active-rail")).Absolute().Top(7).Bottom(7).Width(2).Radius(1).Background(ink).PassThrough()
+						if lyricDirection(l.Text) == ui.RightToLeft {
+							rail.Right(4)
+						} else {
+							rail.Left(4)
+						}
 					}
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
@@ -1170,7 +1184,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							duration := max(120*time.Millisecond, last.End-last.Start)
 							showWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
 						}
-						if showWords && len(l.Words) > 0 {
+						if showWords && l.Timed && len(l.Words) > 0 {
 							// Keep the shaped paragraph and its inline word geometry.
 							// Only its ink, glow and scale change with the song clock.
 							reduced := c.Preferences().ReduceMotion
@@ -1179,7 +1193,10 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							paragraph.Children(func() {
 								for wi, wd := range l.Words {
 									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
-									ui.Text(c.Key(wi), wd.Text).TextColor(ink.Color)
+									word := ui.Text(c.Key(wi), wd.Text).TextColor(ink.Color)
+									if !paintOnly && ink.MarkCurrent {
+										word.Underline().DecorationThickness(1.5).UnderlineOffset(2)
+									}
 								}
 							})
 							if paintOnly {

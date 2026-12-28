@@ -61,6 +61,8 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 		})
 	}
 	choose("Lyrics background", taskbarLyricBackgrounds, &s.TaskbarLyricsBackground)
+	ui.Text(c, l10n.T("Lyric text size")).FontSize(13).FontWeight(700).TextColor(p.text)
+	a.lyricSizeSelect(c.Key("lyric-text-size"))
 	choose("Lyrics presentation", taskbarLyricPresentations, &s.TaskbarLyricsPresentation)
 	choose("Lyric animation", taskbarLyricMotions, &s.TaskbarLyricsMotion)
 	choose("Lyrics font", taskbarLyricFonts[:taskbarLegacyFontsAt], &s.TaskbarLyricsFont)
@@ -83,6 +85,7 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 		}
 		var cache taskbarPhraseCache
 		cache.setArabicFont(s.LyricsArabicFont)
+		cache.setSizeMode(s.LyricsTextSize)
 		wait := drawTaskbarCue(c, &cache, line, pos, 1, min(360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
 		if demo {
 			if bound := taskbarWordBoundary(line, pos); bound > 0 && (wait == 0 || bound < wait) {

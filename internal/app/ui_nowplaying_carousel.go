@@ -1299,7 +1299,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			return
 		}
 		l := lines[cur]
-		size := min(64, max(27, min(w*.044, h*.085)))
+		size := min(64, max(27, min(w*.044, h*.085))) * lyricTextScale(a.settings.LyricsTextSize)
 		reduced := c.Preferences().ReduceMotion
 		// Shape each line a single time. Paint the actual sung-word
 		// envelope/dissolve on the retained glyph geometry at 90Hz.
@@ -1422,16 +1422,22 @@ func carouselWordOpacity(pos time.Duration, word lyrics.Word, focused, reduced b
 			return 1
 		}
 		if pos >= word.End {
-			return .68
+			return .50
 		}
-		return .30
+		return .37
 	}
 	fade := clamp01(float32((pos - word.Start).Seconds() / max(.05, (word.End-word.Start).Seconds())))
 	if focused {
 		fade = smoothWordRamp(fade)
 	}
-	base := float32(.30 + .38*fade)
-	return base + (1-base)*carouselWordGlow(pos, word)
+	base := float32(.37 + .13*fade)
+	// Keep the decorative glow continuous; the information-bearing cue reaches
+	// full brightness early, then gives the next word priority on release.
+	attack := min(50*time.Millisecond, max(12*time.Millisecond, (word.End-word.Start)/4))
+	release := min(65*time.Millisecond, max(16*time.Millisecond, (word.End-word.Start)/3))
+	in := smoothWordRamp(float32(pos-word.Start) / float32(attack))
+	out := smoothWordRamp(float32(pos-word.End) / float32(release))
+	return base + (1-base)*in*(1-out)
 }
 
 // The same C2-continuous ramp at both ends, with a gentle release tail;

@@ -26,7 +26,7 @@ func TestVisibleSungLyricsFollowRefresh(t *testing.T) {
 				a.settings.LyricsStyle = "focused"
 			}
 			a.pl.Cue([]spotify.Track{{ID: "cadence-fixture", Duration: 90000}})
-			a.pl.SetLyrics([]lyrics.Line{{Text: "sing", At: 0, Words: []lyrics.Word{{Text: "sing", Start: 2 * time.Second, End: 5 * time.Second}, {Text: "again", Start: 20 * time.Second, End: 22 * time.Second}}}, {Text: "end", At: 30 * time.Second}})
+			a.pl.SetLyrics([]lyrics.Line{{Text: "sing again", At: 0, Timed: true, Words: []lyrics.Word{{Text: "sing", Start: 2 * time.Second, End: 5 * time.Second}, {Text: "again", Start: 20 * time.Second, End: 22 * time.Second}}}, {Text: "end", At: 30 * time.Second}})
 			out := &findTestOutput{position: 3 * time.Second}
 			a.pl.AttachFixtureOutput(out)
 			frames := 0
