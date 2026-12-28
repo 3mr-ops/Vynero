@@ -2,6 +2,16 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.13
+
+- A complete local library: import files or folders, browse and search songs, artists, albums and playlists, customize covers and artist artwork, edit track details and featured artists, and place playlists in Home folders.
+- Native local queue actions include Play Next, Add to queue and playlist editing. Starting local playback pauses the active streaming source; queued streaming tracks hand off to the existing playback system when local listening finishes.
+- Adaptive Transition for authorized local audio: offline beat-aligned mixing where possible, phrase-aware or smooth original-tempo blending otherwise. Consecutive album transitions remain intact. Optional models download separately.
+- Local Karaoke prepares synchronized accompaniment for tracks up to 20 minutes, with independent vocal and accompaniment controls. Playback stays on the original during preparation and the source file never changes.
+- Taskbar lyrics feature a visual settings inspector, continuously moving lyric effects, clearer sung-word highlights, Arabic script shaping, distinct fonts and exact size control.
+- Preserve custom artwork in visualizers, smoothly blend artwork changes, center lyricless artwork, animate the portrait queue, and improve theme customization, local layout consistency and playlist art.
+- Continue to use the signed managed Windows ZIP update path; the optional model worker is part of the application executable and the models remain separate.
+
 ## 1.3.12
 
 - Fix blank artwork in large libraries by loading only visible sidebar covers and reserving download capacity for playlist, track and playback artwork.
