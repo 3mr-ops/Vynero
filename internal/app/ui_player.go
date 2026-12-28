@@ -43,7 +43,7 @@ func (a *app) drawScrubber(c *ui.Context, st *scrubState, track, fill ui.Color, 
 
 // All visual treatments retain the same keyboard, drag, seek and idle timing.
 func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color, wave, pixel bool) ui.Element {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	dur := pl.Duration().Seconds()
 	if !st.active && !st.held {
 		st.v = pl.Position().Seconds()
@@ -219,9 +219,9 @@ func drawSmoke(p *ui.Painter, wisps *[smokeWisps]smokeWisp, x, y float32, now ti
 // tickTimes redraws the view as the next second of the track begins, for
 // the times shown.
 func (a *app) tickTimes(c *ui.Context) {
-	if a.pl.Playing() && a.pl.Ready() {
-		pos := a.pl.Position()
-		c.After(time.Duration(float64(time.Second-pos%time.Second)/a.pl.Rate()) + 10*time.Millisecond)
+	if a.playbackPlayer().Playing() && a.playbackPlayer().Ready() {
+		pos := a.playbackPlayer().Position()
+		c.After(time.Duration(float64(time.Second-pos%time.Second)/a.playbackPlayer().Rate()) + 10*time.Millisecond)
 	}
 }
 
@@ -436,7 +436,7 @@ func (a *app) transportRow(c *ui.Context, color, dim, on ui.Color, size float32,
 }
 
 func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Color, size float32, materialDock, pixelDock bool, outerGap, coreGap float32, chrome ...bool) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	spacing := size * .5
 	if materialDock {
 		spacing = outerGap
@@ -444,7 +444,7 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 		spacing = 4
 	}
 	ui.Row(c).Direction(ui.LeftToRight).Gap(spacing).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		if tr := pl.Current(); tr != nil && tr.Episode && !a.isRemote() {
+		if tr := pl.Current(); tr != nil && tr.Episode && !a.playbackIsRemote() {
 			if materialDock {
 				// Reserve the same width as Repeat even when speed is a label.
 				ui.Box(c).Width(materialDockToggleWidth).Shrink(0).Center().Children(func() {
@@ -459,7 +459,7 @@ func (a *app) transportRowWithMaterialGaps(c *ui.Context, color, dim, on ui.Colo
 				shuffle = on
 			}
 			icon, label := iconShuffle, l10n.T("Shuffle")
-			if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
+			if a.playbackPlayer().SmartShuffleActive() && a.smartShuffleAvailable() {
 				icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 			}
 			var button ui.Element
@@ -538,7 +538,7 @@ func speedLabel(r float64) string { return strconv.FormatFloat(r, 'f', -1, 64) +
 // rateButton shows how fast the episode plays, in the color on unless at
 // its own pace, and opens a menu of speeds that sets it.
 func (a *app) rateButton(c *ui.Context, dim, on ui.Color, size float32) {
-	rate := a.pl.Rate()
+	rate := a.playbackPlayer().Rate()
 	color := dim
 	if rate != 1 {
 		color = on
@@ -565,7 +565,7 @@ func (a *app) rateButton(c *ui.Context, dim, on ui.Color, size float32) {
 
 // setRate has episodes play at r from now on.
 func (a *app) setRate(r float64) {
-	a.pl.SetRate(r)
+	a.playbackPlayer().SetRate(r)
 	a.settings.PodcastRate = r
 	a.settings.save()
 }
@@ -573,8 +573,9 @@ func (a *app) setRate(r float64) {
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
 func (a *app) playerBar(c *ui.Context) {
+
 	p := a.pal
-	pl := a.pl
+	pl := a.playbackPlayer()
 	tr := pl.Current()
 	a.tickTimes(c)
 	// Over the foot of the page: while content is under it, its edge frosts
@@ -616,10 +617,13 @@ func (a *app) playerBar(c *ui.Context) {
 	if runtime.GOOS == "windows" {
 		controls += 36
 	}
-	if deskHere {
+	if deskHere && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
-	if a.connect != nil {
+	if a.localPresentationActive() {
+		controls += 2 * 36
+	}
+	if a.connect != nil && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
 	w, _ := c.Size()
@@ -697,6 +701,9 @@ func (a *app) playerBar(c *ui.Context) {
 				return
 			}
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing")).Bind(&a.npDockTrack)
+			if status, ok := a.localAdaptiveStatus(); ok && !a.nowPlaying {
+				info.Tooltip(l10n.T("Adaptive Transition") + " · " + l10n.T(status.detail))
+			}
 			if materialDock || carbonDock {
 				info.Radius(12).FocusRing(true)
 			} else if pixelDock {
@@ -733,6 +740,7 @@ func (a *app) playerBar(c *ui.Context) {
 					default:
 						a.artistLinks(c.Key("by"), tr.Artists, 12, p.muted, p.text)
 					}
+					a.localAdaptiveStatusView(c.Key("adaptive-status"), p.muted, p.accent, true)
 				})
 			})
 			if info.Hovered() && !a.nowPlaying && a.lyricsVisualizerMode() == jewelCaseMode && !tr.Episode {
@@ -859,7 +867,14 @@ func (a *app) playerBar(c *ui.Context) {
 			if toggleIconButton(c.Key("queue"), iconQueue, 16, queueColor, l10n.T("Queue"), queueOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneQueue
 			}
-			a.connectButton(c)
+			if a.localPresentationActive() {
+				a.localKaraokeControl(c.Key("karaoke"), "bar", p.muted)
+				if iconButton(c.Key("return-streaming"), iconHome, 16, p.muted, l10n.T("Back to streaming")).Clicked() {
+					a.leaveLocalPresentation()
+				}
+			} else {
+				a.connectButton(c)
+			}
 			a.volumeButton(c, p.text.Alpha(0.75))
 		})
 	})

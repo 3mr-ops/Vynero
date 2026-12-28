@@ -13,8 +13,8 @@ import (
 var lyricQuoteIcon = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 13h3v-3H8v3l-1 2m7-2h3v-3h-3v3l-1 2"/>`)
 
 func (a *app) lyricQuoteButton(c *ui.Context) {
-	tr := a.pl.Current()
-	lines, loaded := a.pl.Lyrics()
+	tr := a.playbackPlayer().Current()
+	lines, loaded := a.playbackPlayer().Lyrics()
 	if !a.nowPlaying || a.npPane != paneLyrics || tr == nil || tr.Episode || !loaded || len(lines) < 2 {
 		return
 	}
@@ -34,15 +34,15 @@ func (a *app) lyricQuoteButton(c *ui.Context) {
 	}
 	start := 0
 	if !lines[0].Unsynced {
-		start = max(0, lyrics.Index(lines, a.pl.SongPosition())) / quotePageSize
+		start = max(0, lyrics.Index(lines, a.playbackPlayer().SongPosition())) / quotePageSize
 	}
 	a.lyricsFind.open = false
 	a.lyricQuote = lyricQuoteState{open: true, first: &lines[0], songID: tr.ID, total: total, page: start, dirty: true}
 }
 
 func (a *app) lyricQuoteCurrent() bool {
-	tr := a.pl.Current()
-	lines, loaded := a.pl.Lyrics()
+	tr := a.playbackPlayer().Current()
+	lines, loaded := a.playbackPlayer().Lyrics()
 	return a.nowPlaying && a.npPane == paneLyrics && tr != nil && !tr.Episode &&
 		loaded && len(lines) > 0 && tr.ID == a.lyricQuote.songID && &lines[0] == a.lyricQuote.first
 }
@@ -55,8 +55,8 @@ func (a *app) lyricQuoteStudio(c *ui.Context) {
 		}
 		return
 	}
-	tr := a.pl.Current()
-	lines, _ := a.pl.Lyrics()
+	tr := a.playbackPlayer().Current()
+	lines, _ := a.playbackPlayer().Lyrics()
 	ui.DialogBase(c.Key("lyric-quote-dialog"), &s.open, func(backdrop, panel ui.Element) {
 		p := a.pal
 		w, h := c.Size()

@@ -11,7 +11,7 @@ import (
 // or queue panel, album poster at the trailing edge, and one transport dock.
 func (a *app) signalNowPlaying(w, h float32) bool {
 	if a.settings.AppTheme != "signal" || w < 890 || h < 610 ||
-		a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+		a.npPane == paneStage || a.playbackPlayer().ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
 	if a.npPane == paneLyrics {
@@ -38,7 +38,7 @@ type signalSkin struct{ canvas, panel, ink, dust, line, gold, top, bottom ui.Col
 var defaultSignalSkin = signalSkin{signalCanvas, signalPanel, signalInk, signalDust, signalLine, signalGold, ui.Hex("#272033"), ui.Hex("#110e17")}
 
 func (a *app) signalColors() signalSkin {
-	edit := a.settings.ThemeColors["signal"]
+	edit, _ := a.effectiveThemeColors("signal")
 	if edit == (themeColorSet{}) {
 		return defaultSignalSkin
 	}
@@ -47,10 +47,10 @@ func (a *app) signalColors() signalSkin {
 	}
 	s := defaultSignalSkin
 	if secondary, ok := customThemeColor(edit.Secondary); ok {
-		s.canvas = paletteSurface(s.canvas, secondary, s.ink, .56)
-		s.panel = paletteSurface(s.panel, secondary, s.ink, .62)
-		s.top = paletteSurface(s.top, secondary, s.ink, .49)
-		s.bottom = paletteSurface(s.bottom, secondary, s.ink, .49)
+		s.canvas = paletteTonalSurface(s.canvas, secondary, s.ink, .70)
+		s.panel = paletteTonalSurface(s.panel, secondary, s.ink, .80)
+		s.top = paletteTonalSurface(s.top, secondary, s.ink, .68)
+		s.bottom = paletteTonalSurface(s.bottom, secondary, s.ink, .68)
 		s.line = s.panel.Mix(s.ink, .28)
 		s.dust = paletteInk(s.dust, s.ink, 4.5, s.canvas, s.panel, s.top)
 	}
@@ -77,10 +77,18 @@ func (a *app) signalPlayerContent(c *ui.Context, tr *spotify.Track, art *artwork
 	inset := min(60, w*.039)
 	posterWidth := min(360, w*.31)
 	albumSize := min(posterWidth-48, h-345)
-	ui.Row(c.Key("signal-player-grid")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).Gap(14).
-		AlignItems(ui.Stretch).Children(func() {
-		a.signalPlayerReadout(c, tr, h, s)
-		a.signalPlayerPoster(c, tr, art, tint, posterWidth, albumSize, s)
+	split := ui.Row(c.Key("signal-player-grid")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, split, 14)
+	split.Children(func() {
+		reader := func() { a.sideReader(c, f, w-2*inset-posterWidth-14, func() { a.signalPlayerReadout(c, tr, h, s) }) }
+		poster := func() { a.signalPlayerPoster(c, tr, art, tint, posterWidth, albumSize, s) }
+		if a.sideReaderArtLeads(split, f) {
+			poster()
+			reader()
+		} else {
+			reader()
+			poster()
+		}
 	})
 	a.signalPlayerDock(c, tint, inset, s)
 }
@@ -140,12 +148,12 @@ func (a *app) signalPlayerPoster(c *ui.Context, tr *spotify.Track, art *artwork,
 					a.nowPlaying = false
 					a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
 				}
-				if r := a.pl.Radio(); r != "" {
+				if r := a.playbackPlayer().Radio(); r != "" {
 					a.radioChip(c, r)
 				}
 				a.artistLinks(c.Key("by"), tr.Artists, 14, s.dust, s.ink)
 			})
-			if a.pl.HasVideo() {
+			if a.playbackPlayer().HasVideo() {
 				a.mvButton(c)
 			}
 			a.likeButton(c.Key("like"), tr, 19, s.dust)
@@ -155,7 +163,7 @@ func (a *app) signalPlayerPoster(c *ui.Context, tr *spotify.Track, art *artwork,
 }
 
 func (a *app) signalPlayerDock(c *ui.Context, tint ui.Color, inset float32, s signalSkin) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Column(c.Key("signal-dock")).Shrink(0).Margin(0, inset, 20, inset).Padding(6, 14, 8, 14).Gap(3).
 		Radius(12).Background(s.panel).Border(1, s.line).Children(func() {
 		ui.Row(c).Direction(ui.LeftToRight).Children(func() {
@@ -174,7 +182,7 @@ func (a *app) signalPlayerDock(c *ui.Context, tint ui.Color, inset float32, s si
 			a.transport(c, s.ink, s.dust, s.gold, 26)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Gap(5).AlignItems(ui.Center).Children(func() {
 				a.volumeSlider(c.Key("signal-volume"), s.dust, s.line, 92)
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c, tint)
 				}
 			})

@@ -10,13 +10,13 @@ import (
 func (a *app) carbonPlayerActive(w, h float32) bool {
 	mode := a.lyricsVisualizerMode()
 	return a.carbonActive() && w >= 760 && h >= 580 && (mode == "" || mode == "album") &&
-		a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		a.npPane != paneStage && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // The folio gives the reading pane the larger share of the window and
 // keeps interactive, square artwork in a separate sleeve at inline-end.
 func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
-	p, pl := a.pal, a.pl
+	p, pl := a.pal, a.playbackPlayer()
 	inset := min(float32(36), w*.025)
 	mediaW := min(float32(472), w*.32)
 	reserve := float32(255)
@@ -35,75 +35,88 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	}
 	chassis := ui.Row(c.Key("carbon-stage")).Grow(1).MinHeight(0).Margin(9, inset, 9, inset).
 		Padding(10).Gap(12).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, chassis, 12)
 	a.carbonSheet(c, chassis, p.identity.nowPlaying, 6).Children(func() {
 		a.carbonFolioColor(c.Key("folio-color"), art, mediaW, coverSize)
-		readout := ui.Column(c.Key("carbon-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).
-			Padding(5, 11, 0, 9).Gap(5).Clip()
-		readout.Children(func() {
-			title := l10n.T("Up next")
-			if a.npPane == paneLyrics {
-				title = lyricsName(tr)
-			}
-			ui.Row(c.Key("folio-tools")).MinHeight(40).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				carbonTitle(c, title, 17, p.text).Grow(1).Role(ui.RoleHeading).Level(2)
-				if a.npPane == paneLyrics && a.carbonChoice(c.Key("focus"), l10n.T("Full-screen lyrics"), false, ui.Color{}) {
-					a.toggleLyricsFullScreen()
-				}
-			})
-			ui.Divider(c).Background(p.hairline)
-			ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Children(func() {
-				if a.npPane == paneQueue {
-					a.queuePane(c)
-				} else {
-					a.lyricsPaneStyled(c, tr, h, !tr.Episode)
-				}
-			})
-		})
-		media := ui.Column(c.Key("carbon-art-well")).Width(mediaW).Shrink(0).MinHeight(0).AlignSelf(ui.Start).
-			Padding(min(45, max(16, h*.044)), 8, 3, 8).Gap(9)
-		media.Children(func() {
-			ui.Box(c).AlignSelf(ui.Center).ZIndex(2).Children(func() { a.npCoverTreatment(c, tr, art, coverSize, true) })
-			if radio := pl.Radio(); radio != "" {
-				a.radioChip(c, radio)
-			}
-			ui.Row(c).ZIndex(2).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					name := tr.Album.Name
-					if a.npPane != paneLyrics {
-						name = tr.Name
-					} else if name == "" && tr.Album.ID != "" {
-						name = l10n.T("Album")
+		drawReadout := func() {
+			a.sideReader(c, f, w-2*inset-20-mediaW-12, func() {
+				readout := ui.Column(c.Key("carbon-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).
+					Padding(5, 11, 0, 9).Gap(5).Clip()
+				readout.Children(func() {
+					title := l10n.T("Up next")
+					if a.npPane == paneLyrics {
+						title = lyricsName(tr)
 					}
-					if name == "" {
-						return // The song title is already above the lyrics.
-					}
-					title := func() { carbonTitle(c, name, 18, p.text) }
-					if tr.Album.ID == "" {
-						title()
-					} else {
-						b := ui.ButtonBase(c.Key("carbon-album")).Label(name).AlignSelf(ui.Start).
-							MaxWidthPercent(100).Radius(7).FocusRing(true)
-						if b.Hovered() || b.FocusVisible() {
-							b.Background(p.hover)
+					ui.Row(c.Key("folio-tools")).MinHeight(40).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						carbonTitle(c, title, 17, p.text).Grow(1).Role(ui.RoleHeading).Level(2)
+						if a.npPane == paneLyrics && a.carbonChoice(c.Key("focus"), l10n.T("Full-screen lyrics"), false, ui.Color{}) {
+							a.toggleLyricsFullScreen()
 						}
-						b.Children(title)
-						if b.Clicked() {
-							a.nowPlaying = false
-							a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+					})
+					ui.Divider(c).Background(p.hairline)
+					ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Children(func() {
+						if a.npPane == paneQueue {
+							a.queuePane(c)
+						} else {
+							a.lyricsPaneStyled(c, tr, h, !tr.Episode)
 						}
-					}
-					if a.npPane != paneLyrics {
-						a.artistLinks(c.Key("by"), tr.Artists, 12, p.muted, p.text)
-					}
+					})
 				})
-				if pl.HasVideo() {
-					a.mvButton(c)
-				}
-				a.likeButton(c.Key("like"), tr, 17, p.muted)
-				a.nowPlayingSongMenu(c.Key("more"), tr, 17, p.muted, tint)
 			})
-		})
-
+		}
+		drawMedia := func() {
+			media := ui.Column(c.Key("carbon-art-well")).Width(mediaW).Shrink(0).MinHeight(0).AlignSelf(ui.Start).
+				Padding(min(45, max(16, h*.044)), 8, 3, 8).Gap(9)
+			media.Children(func() {
+				ui.Box(c).AlignSelf(ui.Center).ZIndex(2).Children(func() { a.npCoverTreatment(c, tr, art, coverSize, true) })
+				if radio := pl.Radio(); radio != "" {
+					a.radioChip(c, radio)
+				}
+				ui.Row(c).ZIndex(2).Width(coverSize).MaxWidthPercent(100).AlignSelf(ui.Center).MinHeight(42).Gap(3).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						name := tr.Album.Name
+						if a.npPane != paneLyrics {
+							name = tr.Name
+						} else if name == "" && tr.Album.ID != "" {
+							name = l10n.T("Album")
+						}
+						if name == "" {
+							return // The song title is already above the lyrics.
+						}
+						title := func() { carbonTitle(c, name, 18, p.text) }
+						if tr.Album.ID == "" {
+							title()
+						} else {
+							b := ui.ButtonBase(c.Key("carbon-album")).Label(name).AlignSelf(ui.Start).
+								MaxWidthPercent(100).Radius(7).FocusRing(true)
+							if b.Hovered() || b.FocusVisible() {
+								b.Background(p.hover)
+							}
+							b.Children(title)
+							if b.Clicked() {
+								a.nowPlaying = false
+								a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
+							}
+						}
+						if a.npPane != paneLyrics {
+							a.artistLinks(c.Key("by"), tr.Artists, 12, p.muted, p.text)
+						}
+					})
+					if pl.HasVideo() {
+						a.mvButton(c)
+					}
+					a.likeButton(c.Key("like"), tr, 17, p.muted)
+					a.nowPlayingSongMenu(c.Key("more"), tr, 17, p.muted, tint)
+				})
+			})
+		}
+		if a.sideReaderArtLeads(chassis, f) {
+			drawMedia()
+			drawReadout()
+		} else {
+			drawReadout()
+			drawMedia()
+		}
 	})
 	pod := ui.Column(c.Key("carbon-controls")).Margin(0, inset, 12, inset).Padding(5, 12, 8, 12).Gap(1)
 	a.carbonSheet(c, pod, p.identity.raised, 6).Children(func() {
@@ -119,7 +132,7 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			a.transport(c, p.text, p.muted, p.accent, 24)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Justify(ui.End).Gap(5).Children(func() {
 				a.volumeSlider(c.Key("carbon-volume"), p.muted, p.text.Alpha(.22), min(94, w*.10))
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c, tint)
 				}
 			})
@@ -134,7 +147,7 @@ func (a *app) carbonClock(c *ui.Context, value string, align ui.Align) ui.Elemen
 
 // The accent light only appears when the loaded player reports audible playback.
 func (a *app) carbonPlaybackLamp(c *ui.Context) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	on := pl.Playing() && pl.Ready() && !pl.Loading()
 	p := a.pal
 	led := ui.Box(c.Key("carbon-playback-light")).Size(7, 7).Radius(4).Shrink(0).PassThrough()

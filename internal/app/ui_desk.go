@@ -138,7 +138,7 @@ func (d *desk) setTopDock(top bool) {
 func (a *app) setDesk(on bool) {
 	a.settings.DeskLyrics = on
 	if d := a.desk; d != nil {
-		d.preview = on && !a.pl.Playing()
+		d.preview = on && !a.playbackPlayer().Playing()
 		if d.preview && !a.settings.DeskLocked {
 			d.options = true
 		}
@@ -158,13 +158,13 @@ func (a *app) toggleDesk() {
 // deskShown says the desk lyrics show: on, and, hiding them when paused,
 // playing.
 func (a *app) deskShown() bool {
-	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.pl.Playing() || (a.desk != nil && a.desk.preview))
+	return a.settings.DeskLyrics && (!a.settings.DeskHidePaused || a.playbackPlayer().Playing() || (a.desk != nil && a.desk.preview))
 }
 
 // syncDesk shows or hides the desk window as deskShown asks.
 func (a *app) syncDesk() {
 	if a.desk != nil {
-		if a.pl.Playing() {
+		if a.playbackPlayer().Playing() {
 			a.desk.preview = false
 		}
 		a.desk.setEnabled(a.deskShown())
@@ -331,7 +331,7 @@ func (d *desk) view(c *ui.Context) {
 // and a way to close the lyrics.
 func (d *desk) tools(c *ui.Context, shown float32) {
 	a := d.a
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Row(c).Direction(ui.LeftToRight).Gap(2).AlignItems(ui.Center).Opacity(shown).Children(func() {
 		if iconButton(c.Key("prev"), iconPrev, 16, white, l10n.T("Previous")).Clicked() {
 			pl.Prev()
@@ -368,9 +368,19 @@ func (d *desk) tools(c *ui.Context, shown float32) {
 // name and artists, or nothing playing, the app's name.
 func (d *desk) lyrics(c *ui.Context) {
 	a := d.a
-	pl := a.pl
+	pl := a.playbackPlayer()
 	tr := pl.Current()
-	lines, _ := pl.Lyrics()
+	lines, loaded := pl.Lyrics()
+	if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
+		col := ui.Column(c.Key("desk-rest")).Absolute().Top(14).Left(32).Right(32).Bottom(23).AlignItems(ui.Center)
+		if d.topDock {
+			col.Justify(ui.Start)
+		} else {
+			col.Justify(ui.Center)
+		}
+		col.Children(func() { a.instrumentalNotes(c, gap, 26*a.settings.deskScale(), white) })
+		return
+	}
 	pos := pl.SongPosition()
 	playing := pl.Playing()
 	cur, resting := -1, false
@@ -408,6 +418,11 @@ func (d *desk) lyrics(c *ui.Context) {
 	fade.n = len(main.words)
 	fade.primary, fade.joined = main.words, lyricContainsStrongRTL(main.text)
 	rows := layout(lines, cur, main, under)
+	if cur >= 0 {
+		for i := range rows {
+			rows[i].font = arabicLyricStack(a.settings.LyricsArabicFont, rows[i].text, "")
+		}
+	}
 	w, h := c.Size()
 	showTitle := tr != nil && cur >= 0 && a.settings.DeskTrackTitle
 	title := ""
@@ -458,17 +473,17 @@ func deskPaintSizes(c *ui.Context, rows []deskRow, title string, desired, width,
 		row := &rows[i]
 		row.size *= desired
 		if row.words == nil && row.text != "" {
-			_, h := c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			_, h := c.MeasureText(width, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 			// Very long translated lines get a second readable line.
-			_, one := c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+			_, one := c.MeasureText(0, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 			if h > one*2.1 {
 				for range 6 {
 					if h <= one*2.1 {
 						break
 					}
 					row.size *= .9
-					_, h = c.MeasureText(width, ui.Span{Text: row.text, Size: row.size, Weight: 600})
-					_, one = c.MeasureText(0, ui.Span{Text: row.text, Size: row.size, Weight: 600})
+					_, h = c.MeasureText(width, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
+					_, one = c.MeasureText(0, ui.Span{Font: row.font, Text: row.text, Size: row.size, Weight: 600})
 				}
 			}
 			fixed += h + 2
@@ -506,7 +521,7 @@ func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
 	if !row.joined && len(row.words) > 0 {
 		for i, word := range row.words {
 			text := strings.TrimRight(word.Text, " ")
-			w, h := c.MeasureText(0, ui.Span{Text: text, Size: row.size, Weight: 800})
+			w, h := c.MeasureText(0, ui.Span{Font: row.font, Text: text, Size: row.size, Weight: 800})
 			if w > width-4 {
 				// One unspaced token (e.g. CJK) can wrap as a shaped paragraph.
 				row.joined = true
@@ -530,7 +545,7 @@ func deskPrimaryLayout(c *ui.Context, row *deskRow, width float32) float32 {
 	if text == "" {
 		text = "M"
 	}
-	_, h := c.MeasureText(width, ui.Span{Text: text, Size: row.size, Weight: 800})
+	_, h := c.MeasureText(width, ui.Span{Font: row.font, Text: text, Size: row.size, Weight: 800})
 	return h + 2
 }
 
@@ -541,6 +556,9 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 	case row.joined && row.words != nil:
 		e := deskShadow(ui.RichText(c.Key(deskBit{row.line, row.text, -2})).Direction(lyricDirection(row.text)).
 			Width(width).TextAlign(deskParagraphAlignment(row.justify, c.Direction(), lyricDirection(row.text))).FontSize(row.size).FontWeight(800).PassThrough())
+		if row.font != "" {
+			e.Font(row.font)
+		}
 		e.Children(func() {
 			for i, word := range row.words {
 				ui.Text(c.Key(i), word.Text).TextColor(row.color(i))
@@ -568,6 +586,9 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 	case row.text != "":
 		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).Direction(lyricDirection(row.text)).
 			Width(width).TextAlign(ui.Center).FontSize(row.size).FontWeight(600).TextColor(white.Alpha(.78)).PassThrough())
+		if row.font != "" {
+			e.Font(row.font)
+		}
 		if motion.under != nil {
 			motion.under(fade, e)
 		} else {
@@ -638,6 +659,7 @@ var deskCrossfade = deskMotion{
 // deskRow is a row of the desktop lyrics: the words of line, or with no
 // words, text under a line, or with no text either, room for a line.
 type deskRow struct {
+	font    string
 	line    int // keys its words (deskBit)
 	text    string
 	words   []lyrics.Word
@@ -838,7 +860,7 @@ func (d *desk) wordColors(c *ui.Context, l *lyrics.Line, pos time.Duration, play
 	// Build the actual word colors only while playback changes them; a
 	// silent gap waits in wall time for the next word. Keep the existing
 	// reduced-motion cadence rather than forcing rapid semantic builds.
-	pl := d.a.pl
+	pl := d.a.playbackPlayer()
 	if playing {
 		if c.Preferences().ReduceMotion {
 			if wait, ok := wordsWait(l, pos, pl.Rate()); ok {
@@ -868,7 +890,7 @@ func (d *desk) tint() ui.Color {
 			return k.color
 		}
 	}
-	if tr := a.pl.Current(); tr != nil {
+	if tr := a.playbackPlayer().Current(); tr != nil {
 		if art := a.art.get(spotify.Sized(a.trackArtworkSource(tr), 96), false); art != nil && !art.failed {
 			return art.tint.Mix(white, 0.3)
 		}
@@ -930,7 +952,7 @@ func (a *app) deskSettings(c *ui.Context, group func(string, func()), row func(s
 					}
 				}
 				swatch("", l10n.T("Follow the cover"), func() {
-					if tr := a.pl.Current(); tr != nil {
+					if tr := a.playbackPlayer().Current(); tr != nil {
 						a.cover(c, a.trackArtworkSource(tr), 96, 20, 10)
 						return
 					}

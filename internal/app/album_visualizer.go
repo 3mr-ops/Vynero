@@ -102,10 +102,10 @@ func readAlbumVisualizers(path string) (map[string]string, error) {
 }
 
 func (a *app) currentVisualizerAlbum() (albumVisualizerTarget, bool) {
-	if !a.nowPlaying || a.profile == nil || a.pl == nil {
+	if !a.nowPlaying || a.profile == nil || a.playbackPlayer() == nil {
 		return albumVisualizerTarget{}, false
 	}
-	tr := a.pl.Current()
+	tr := a.playbackPlayer().Current()
 	if tr == nil || tr.Episode || !validVisualizerAlbum(tr.Album.ID) || strings.TrimSpace(a.profile.UserID) == "" {
 		return albumVisualizerTarget{}, false
 	}
@@ -151,10 +151,24 @@ func (a *app) lyricsVisualizerMode() string {
 		global = ""
 	}
 	s := &a.albumVisualizer
-	if global != artworkGlowMode && len(s.modes) != 0 && a.pl != nil && a.profile != nil && a.profile.UserID == s.account {
-		if tr := a.pl.Current(); tr != nil && !tr.Episode {
-			if mode := s.modes[tr.Album.ID]; mode != "" && albumVisualizerModeAllowed(mode) {
+	if global != artworkGlowMode && len(s.modes) != 0 && a.playbackPlayer() != nil && a.profile != nil && a.profile.UserID == s.account {
+		if tr := a.playbackPlayer().Current(); tr != nil && !tr.Episode {
+			album := tr.Album.ID
+			if album == "" && a.connect != nil {
+				if known, ok := a.connect.known[tr.URI()]; ok &&
+					(a.artworkWash.active || s.modes[known.Album.ID] == "artwork-wash") {
+					album = known.Album.ID
+				}
+			}
+			if mode := s.modes[album]; mode != "" && albumVisualizerModeAllowed(mode) {
 				return mode
+			}
+			// A partial acknowledgement cannot select a different layout
+			// for a currently active album-scoped Wash. A new explicit
+			// global selection or resolved album wins immediately.
+			if album == "" && !tr.Local && a.artworkWash.active &&
+				a.artworkWash.global == a.settings.LyricsVisualizer && a.artworkWash.accountGen == a.accountGen {
+				return "artwork-wash"
 			}
 		}
 	}

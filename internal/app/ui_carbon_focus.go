@@ -12,7 +12,7 @@ import (
 func (a *app) carbonFocusActive(tr *spotify.Track) bool {
 	mode := a.lyricsVisualizerMode()
 	return a.carbonActive() && a.lyricsFull && a.npPane == paneLyrics && !tr.Episode &&
-		(mode == "" || mode == "album") && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		(mode == "" || mode == "album") && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
@@ -20,9 +20,9 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 }
 
 func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, h float32) {
-	pl, p := a.pl, a.pal
+	pl, p := a.playbackPlayer(), a.pal
 	padding := min(100, w*.09)
-	lines, _ := pl.Lyrics()
+	lines, loaded := pl.Lyrics()
 	mode := carbonScreenLayout(a.settings.CarbonFullscreen)
 	if len(lines) > 0 && !lines[0].Unsynced && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast {
 		prepareCarbonDiagonal()
@@ -35,6 +35,8 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 			} else {
 				ui.Box(c).Grow(1)
 			}
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), p.text.Alpha(.76), a.pal.accent, false)
+			a.localKaraokeControl(c.Key("karaoke"), "np", p.text)
 			label := l10n.T("Exit full screen")
 			exit := ui.ButtonBase(c.Key("exit")).MinHeight(34).MinWidth(118).Padding(3, 10).
 				Center().Radius(6).FocusRing(true).Label(label)
@@ -56,6 +58,10 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 		a.carbonScreenPicker(c.Key("looks"))
 		wideArt := backdrop(art) != nil && w >= 900 && h >= 550 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency
 		reader := func(c *ui.Context, w float32) {
+			if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
+				ui.Column(c.Key("focus-rest")).Grow(1).FillWidth().Center().Children(func() { a.instrumentalNotes(c, gap, min(42, max(23, w*.052)), p.text) })
+				return
+			}
 			contextInk, unsungInk := carbonFocusSecondaryInk(p.text, p.muted, p.identity.nowPlaying, c.Preferences().HighContrast)
 			if len(lines) == 0 || lines[0].Unsynced {
 				a.lyricsPane(c.Key("focus-unsynced"), tr, h)
@@ -111,7 +117,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 								b.Background(p.hover)
 							}
 							b.Children(func() {
-								carbonLyricTypeface(c, ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FontSize(min(26, max(15, w*.023))).TextAlign(ui.Center).MaxLines(2).TextColor(ink), l.Text)
+								carbonLyricTypeface(c, a.lyricText(c, l.Text).Direction(lyricDirection(l.Text)).FontSize(min(26, max(15, w*.023))).TextAlign(ui.Center).MaxLines(2).TextColor(ink), l.Text)
 							})
 							if b.Clicked() {
 								pl.Seek(l.At)
@@ -154,7 +160,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 								if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
 									e := ui.RichText(c.Key("focus-words")).MaxWidthPercent(100).Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
 										MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
-									carbonLyricTypeface(c, e, l.Text)
+									carbonLyricTypeface(c, a.lyricFont(e, l.Text), l.Text)
 									e.Children(func() {
 										for i, word := range l.Words {
 											frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
@@ -170,11 +176,11 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 										}
 									}
 								} else {
-									carbonLyricTypeface(c, ui.Text(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).MaxWidthPercent(100).TextAlign(ui.Center).MaxLines(3), l.Text)
+									carbonLyricTypeface(c, a.lyricText(c, l.Text).FontWeight(700).FontSize(size).TextColor(p.text).Direction(lyricDirection(l.Text)).MaxWidthPercent(100).TextAlign(ui.Center).MaxLines(3), l.Text)
 								}
 							})
 							if l.Translation != "" {
-								ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
+								a.lyricText(c, l.Translation).Direction(lyricDirection(l.Translation)).TextAlign(ui.Center).FillWidth().MaxLines(2).FontSize(min(20, size*.49)).TextColor(p.muted)
 							}
 						})
 					}

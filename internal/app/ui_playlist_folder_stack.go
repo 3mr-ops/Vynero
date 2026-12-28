@@ -37,6 +37,7 @@ func (a *app) playlistFolderCard(c *ui.Context, f playlistFolder, known map[stri
 }
 
 func (a *app) folderCard(c *ui.Context, f playlistFolder, known map[string]*spotify.Playlist, open func()) {
+	f = a.folderWithDevice(f)
 	card := ui.ButtonBase(c).FillWidth().Column().FocusRing(true).Label(f.Name).Direction(c.Direction()).
 		Description(fmt.Sprintf(l10n.T("Playlists: %d"), len(f.Playlists))).Justify(ui.Start).AlignItems(ui.Stretch).
 		MinWidth(0).Gap(8).Radius(14).Tooltip(f.Name)
@@ -185,11 +186,12 @@ type folderStackFront struct {
 
 func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Playlist) (covers [3]*ui.Bitmap, n int, front folderStackFront) {
 	add := func(uri string) {
-		pl := known[uri]
-		if pl == nil {
-			return
+		var art *artwork
+		if deviceFolderID(uri) != "" {
+			art = a.deviceFolderArt(uri, 128, false)
+		} else if pl := known[uri]; pl != nil {
+			art = a.cachedFolderArtwork(pl.CoverURL)
 		}
-		art := a.cachedFolderArtwork(pl.CoverURL)
 		if bmp := bitmap(art); bmp != nil && !slices.Contains(covers[:n], bmp) {
 			if n == 0 {
 				front = folderStackFront{uri: uri, art: art}
@@ -198,7 +200,7 @@ func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Pla
 			n++
 		}
 	}
-	preferred := a.folders.covers[f.ID]
+	preferred := a.folderPreferred(f.ID)
 	if folderHasMember(&f, preferred) {
 		add(preferred)
 	}

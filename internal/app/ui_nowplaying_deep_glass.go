@@ -15,7 +15,7 @@ var iconDeepGlassMode = strokeIcon(`<rect x="2.5" y="6" width="17" height="14" r
 
 func (a *app) deepGlassActive(w, h float32) bool {
 	return a.lyricsVisualizerMode() == deepGlassMode && w >= 865 && h >= 580 &&
-		a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		a.npPane != paneStage && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // Use the active artwork's existing blurred companion. Nothing is sampled
@@ -169,6 +169,7 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	artSize := min(390, max(112, min(leadW-84, h-344)))
 	stage := ui.Row(c.Key("deep-glass-main")).Grow(1).MinHeight(0).Width(stageW).AlignSelf(ui.Center).
 		Margin(9, 0, 0, 0).AlignItems(ui.Stretch).Clip()
+	f := a.sideReaderMotion(c, stage, 0)
 	d.surface(stage, c.Direction(), 29, false).Children(func() {
 		left := ui.Column(c.Key("deep-glass-art-stack")).Width(leadW).Shrink(0).MinHeight(0).
 			Padding(12, 26).Gap(15).AlignItems(ui.Center).Justify(ui.Center)
@@ -187,29 +188,31 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 			})
 			a.deepGlassTrack(c.Key("track-info"), tr, d, min(leadW-52, artSize+2*lensPad))
 		})
-		ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 22, 0, 21).
-			Children(func() {
-				label := l10n.T("Up next")
-				if a.npPane == paneLyrics {
-					label = lyricsName(tr)
-				}
-				ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
-						PassThrough().AccessHidden(true)
-					ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
-						SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
-				})
-				ui.Divider(c.Key("readout-rule")).Background(d.rim)
-				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+		a.sideReader(c, f, stageW-leadW, func() {
+			ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 22, 0, 21).
+				Children(func() {
+					label := l10n.T("Up next")
 					if a.npPane == paneLyrics {
-						// The static folio reader keeps line hierarchy and keyboard focus
-						// without scaling letters up over their neighbors.
-						a.lyricsPaneStyled(c, tr, h, true)
-					} else {
-						a.queuePane(c)
+						label = lyricsName(tr)
 					}
+					ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
+							PassThrough().AccessHidden(true)
+						ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
+							SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
+					})
+					ui.Divider(c.Key("readout-rule")).Background(d.rim)
+					ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+						if a.npPane == paneLyrics {
+							// The static folio reader keeps line hierarchy and keyboard focus
+							// without scaling letters up over their neighbors.
+							a.lyricsPaneStyled(c, tr, h, true)
+						} else {
+							a.queuePane(c)
+						}
+					})
 				})
-			})
+		})
 	})
 	a.deepGlassDock(c.Key("deep-glass-dock"), tr, tint, d, stageW)
 }
@@ -241,7 +244,7 @@ func (a *app) deepGlassTrack(c *ui.Context, tr *spotify.Track, d deepGlassInk, w
 }
 
 func (a *app) deepGlassDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d deepGlassInk, width float32) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	dock := ui.Column(c).Width(width).AlignSelf(ui.Center).Shrink(0).Margin(12, 0, 16, 0).Padding(7, 17, 7, 17).Gap(4)
 	d.surface(dock, c.Direction(), 21, true).Children(func() {
 		ui.Row(c.Key("level-rail")).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
@@ -261,7 +264,7 @@ func (a *app) deepGlassDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d d
 			a.transport(c.Key("transport"), d.ink, d.secondary, d.action, 23)
 			ui.Row(c.Key("sound-actions")).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
 				a.volumeSlider(c.Key("volume"), d.ink, d.secondary.Alpha(.32), min(126, width*.14))
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c.Key("connect"), tint)
 				}
 			})

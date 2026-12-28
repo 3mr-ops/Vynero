@@ -73,6 +73,7 @@ func TestActivePaintCoverCadence(t *testing.T) {
 				out := &momentFixtureOutput{playing: true, at: 12 * time.Second}
 				a.pl.AttachFixtureOutput(out)
 				art := folderStackSyntheticBitmap(1)
+				picture := &artwork{bmp: art}
 				side := 160
 				if style == "pixel-deck" {
 					side = 272
@@ -86,7 +87,7 @@ func TestActivePaintCoverCadence(t *testing.T) {
 						a.pixelDeckPlatter(c, float32(side), art, white, ui.Hex("#999999"))
 					} else {
 						ui.Box(c).Size(float32(side), float32(side)).Children(func() {
-							a.styledCover(c, style, art, float32(side), 1, true)
+							a.styledCover(c, style, a.pl.Current(), picture, float32(side), 1, true)
 						})
 					}
 				}, side, side, ui.TesterOptions{Dark: true, RefreshHz: float32(hz), Now: time.Unix(700, 0)})

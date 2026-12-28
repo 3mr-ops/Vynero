@@ -188,7 +188,83 @@ func (a *app) songItems(tr *spotify.Track, pid string) func(m *ui.Menu) {
 }
 
 func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
-	if tr.Playable() {
+	if tr == nil {
+		return
+	}
+	if tr.Local {
+		if localIndex(&a.localFiles, tr.ID) >= 0 {
+			if b.item(l10n.T("Play next"), iconNext) {
+				a.addLocalQueueSong(tr.ID, true)
+			}
+			if b.item(l10n.T("Add to queue"), iconQueue) {
+				a.addLocalQueueSong(tr.ID, false)
+			}
+			b.separator()
+		}
+		if i := localIndex(&a.localFiles, tr.ID); i >= 0 && b.submenu != nil {
+			song := a.localFiles.songs[i]
+			q := &a.localFiles
+			b.submenu(l10n.T("Add to local playlist"), iconPlus, func(m menuBuilder) {
+				if m.item(l10n.T("New local playlist"), iconPlus) {
+					q.catalog.dialog, q.catalog.draft, q.catalog.pendingPath = "new", "", song.path
+				}
+				for i := range q.catalog.lists {
+					list := &q.catalog.lists[i]
+					if m.item(list.Name, folderIcon) {
+						a.setLocalMembership(list, song.path, true)
+					}
+				}
+			})
+			if a.route.page == pageLocalFiles {
+				if list := q.localList(a.route.section); list != nil && b.item(l10n.T("Remove from this playlist"), iconTrash) {
+					a.setLocalMembership(list, song.path, false)
+				}
+			}
+			if len(tr.Artists) > 1 {
+				b.submenu(l10n.T("Go to local artist"), iconUser, func(m menuBuilder) {
+					for _, artist := range tr.Artists {
+						if m.item(artist.Name, iconUser) {
+							a.localRoute(route{artist: artist.ID})
+						}
+					}
+				})
+			} else if b.item(l10n.T("Go to local artist"), iconUser) {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, true)})
+			}
+			if b.item(l10n.T("Go to local album"), folderIcon) {
+				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, false)})
+			}
+		}
+		label := l10n.T("Enable Adaptive Transition")
+		if a.localFiles.mixEnabled {
+			label = l10n.T("Disable Adaptive Transition")
+		}
+		if !a.localFiles.mixing && b.item(label, iconShuffle) {
+			a.setLocalAdaptiveTransition(!a.localFiles.mixEnabled)
+		}
+		if b.item(l10n.T("Edit details and artwork"), iconUser) {
+			a.openLocalDetails(tr.ID)
+		}
+		if !a.localFiles.mixing && b.item(l10n.T("Remove local song"), iconTrash) {
+			if i := localIndex(&a.localFiles, tr.ID); i >= 0 {
+				a.removeLocal(i)
+			}
+		}
+		if b.item(l10n.T("Copy song name"), iconCopy) {
+			copyText(tr.Name)
+		}
+		if b.item(l10n.T("Copy song and artist"), iconCopy) {
+			copyText(tr.Name + " - " + tr.ArtistNames())
+		}
+		return
+	}
+
+	if tr.Playable() && a.localPresentationActive() {
+		if b.item(l10n.T("Add to queue"), iconQueue) {
+			a.addStreamingToLocalQueue(*tr)
+		}
+		b.separator()
+	} else if tr.Playable() {
 		// With nothing playing, either plays it: no toast needed. Nor
 		// when Spotify Connect could not take it and said why, such as
 		// while it reconnects: saying it was queued hid that it was not.

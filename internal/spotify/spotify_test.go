@@ -33,7 +33,7 @@ func TestSized(t *testing.T) {
 // Line-synced lyrics come out as LRC; unsynced ones as nothing.
 func TestLyricsLRC(t *testing.T) {
 	got, err := lyricsLRC([]byte(`{"lyrics":{"syncType":"LINE_SYNCED","lines":[{"startTimeMs":"14170","words":"Yeah"},{"startTimeMs":"75005","words":"♪"},{"startTimeMs":"bad","words":"x"}]}}`))
-	if err != nil || got != "[00:14.17]Yeah\n[01:15.00]\n" {
+	if err != nil || got != "[00:14.17]Yeah\n[01:15.00]♪\n" {
 		t.Fatalf("got %q, %v", got, err)
 	}
 	got, _ = lyricsLRC([]byte(`{"lyrics":{"syncType":"UNSYNCED","lines":[{"startTimeMs":"0","words":"a"}]}}`))

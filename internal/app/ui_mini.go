@@ -140,7 +140,7 @@ func (a *app) miniView(c *ui.Context) {
 		}
 		a.focusSearch()
 	})
-	c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+	c.OnShortcut(0, ui.KeySpace, a.playbackPlayer().TogglePlay)
 	theme := *ui.DarkTheme()
 	pal := paletteFor(&theme)
 	chosen := selectedAppTheme(a.settings.MiniTheme)
@@ -163,7 +163,7 @@ func (a *app) miniView(c *ui.Context) {
 	theme.Font = appFont()
 	theme.IconPack = effectiveIconPack(&a.settings)
 	c.SetTheme(&theme)
-	pl := a.pl
+	pl := a.playbackPlayer()
 	tr := pl.Current()
 	var cover *artwork
 	tint := pal.accent
@@ -294,21 +294,25 @@ func (a *app) miniView(c *ui.Context) {
 }
 
 func (a *app) miniLyricsView(c *ui.Context, pal palette) {
-	lines, loaded := a.pl.Lyrics()
+	lines, loaded := a.playbackPlayer().Lyrics()
 	if len(lines) == 0 {
 		label := l10n.T("Lyrics unavailable")
-		if !loaded && a.pl.Current() != nil {
+		if !loaded && a.playbackPlayer().Current() != nil {
 			label = l10n.T("Loading… [2]")
 		}
 		ui.Text(c, label).TextColor(pal.muted).Margin(12, 0)
 		return
 	}
-	cur := lyrics.Index(lines, a.pl.SongPosition())
-	if !lines[0].Unsynced && a.pl.Playing() && cur+1 < len(lines) {
-		wait := secs((lines[cur+1].At - a.pl.SongPosition()).Seconds() / max(a.pl.Rate(), 0.1))
+	gap, rest := a.instrumentalGap(c, lines, loaded)
+	cur := lyrics.Index(lines, a.playbackPlayer().SongPosition())
+	if rest && cur < 0 {
+		a.instrumentalNotes(c, gap, 15, pal.text)
+	}
+	if !lines[0].Unsynced && a.playbackPlayer().Playing() && cur+1 < len(lines) {
+		wait := secs((lines[cur+1].At - a.playbackPlayer().SongPosition()).Seconds() / max(a.playbackPlayer().Rate(), 0.1))
 		c.After(max(time.Millisecond, wait))
 	}
-	if tr := a.pl.Current(); tr != nil && tr.ID != a.miniLyricsTrack {
+	if tr := a.playbackPlayer().Current(); tr != nil && tr.ID != a.miniLyricsTrack {
 		a.miniLyricsTrack = tr.ID
 		a.miniLyricsList = ui.ListState{}
 		a.miniLyricsAt = -2
@@ -337,16 +341,20 @@ func (a *app) miniLyricsView(c *ui.Context, pal palette) {
 		item := ui.Column(c.Key(i)).Gap(2).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 9}, Exit: &ui.Motion{Y: -10, Collapse: true}})
 		item.Children(func() {
-			ui.Text(c, line.Text).FontSize(15).FontWeight(650).TextColor(item.AnimateColor("lyric-highlight", color, ui.Snappy))
+			if rest && i == cur {
+				a.instrumentalNotes(c, gap, 15, pal.text)
+				return
+			}
+			a.lyricText(c, line.Text).FontSize(15).FontWeight(650).TextColor(item.AnimateColor("lyric-highlight", color, ui.Snappy))
 			if line.Translation != "" {
-				ui.Text(c, line.Translation).FontSize(13).TextColor(pal.muted)
+				a.lyricText(c, line.Translation).FontSize(13).TextColor(pal.muted)
 			}
 		})
 	}).Grow(1).MinHeight(0).Padding(6, 2).Gap(10)
 }
 
 func (a *app) miniQueueView(c *ui.Context, pal palette) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	order, at := pl.PlayOrder()
 	tracks := pl.Queue()
 	if len(order) == 0 {

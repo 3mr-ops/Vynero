@@ -364,6 +364,31 @@ func (p *Painter) TextLayoutRepaint(layout *TextLayout, x, y float32, color Colo
 // center. Zero scale means one. Wrapping, advances and caret positions are
 // unchanged; scale reuses the same glyph masks, including bidi text.
 func (p *Painter) TextLayoutRepaintScaled(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point, float32)) {
+	p.textLayoutRepaintScaled(layout, x, y, color, paint, false)
+}
+
+// TextLayoutRepaintMotion moves the existing grayscale glyph masks by
+// fractional device pixels instead of re-snapping each glyph baseline.
+// This is suitable for tiny translucent overlays and avoids stepped motion;
+// unlike per-frame pen changes the compositor can interpolate the mask.
+func (p *Painter) TextLayoutRepaintMotion(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point)) {
+	if paint == nil {
+		return
+	}
+	p.textLayoutRepaintScaled(layout, x, y, color, func(i int) (Color, TextShadow, Point, float32) {
+		c, shadow, motion := paint(i)
+		return c, shadow, motion, 1
+	}, true)
+}
+
+// TextLayoutRepaintAnimated also applies each span's scale about its
+// retained visual center, together with the fractional mask translation.
+// This keeps a pulsing current word in its original bidi paragraph.
+func (p *Painter) TextLayoutRepaintAnimated(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point, float32)) {
+	p.textLayoutRepaintScaled(layout, x, y, color, paint, true)
+}
+
+func (p *Painter) textLayoutRepaintScaled(layout *TextLayout, x, y float32, color Color, paint func(i int) (Color, TextShadow, Point, float32), motion bool) {
 	if layout == nil || paint == nil {
 		return
 	}
@@ -400,7 +425,19 @@ func (p *Painter) TextLayoutRepaintScaled(layout *TextLayout, x, y float32, colo
 		var scale float32
 		span.Color, span.Shadow, layout.paintOffsets[i], scale = paint(i)
 		layout.paintTransforms[i] = scene.Affine{}
-		if scale > 0 && scale != 1 {
+		if motion {
+			pt := layout.paintOffsets[i]
+			layout.paintOffsets[i] = Point{}
+			if scale > 0 && scale != 1 {
+				cx := x + layout.paintCenters[i].X
+				cy := y + layout.paintCenters[i].Y
+				layout.paintTransforms[i] = scene.Translation(cx+pt.X, cy+pt.Y).Mul(scene.Scaling(scale, scale)).Mul(scene.Translation(-cx, -cy))
+				scaled = true
+			} else if pt != (Point{}) {
+				layout.paintTransforms[i] = scene.Translation(pt.X, pt.Y)
+				scaled = true
+			}
+		} else if scale > 0 && scale != 1 {
 			cx := x + layout.paintCenters[i].X + layout.paintOffsets[i].X
 			cy := y + layout.paintCenters[i].Y + layout.paintOffsets[i].Y
 			layout.paintTransforms[i] = scene.Translation(cx, cy).Mul(scene.Scaling(scale, scale)).Mul(scene.Translation(-cx, -cy))

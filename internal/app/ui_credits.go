@@ -21,6 +21,9 @@ type creditsDialog struct {
 
 // showCredits opens the dialog of who made tr, loading them if need be.
 func (a *app) showCredits(tr *spotify.Track) {
+	if a.localPresentationDetails(tr) {
+		return
+	}
 	a.creditsOf = creditsDialog{open: true, track: *tr}
 	a.loadCredits(tr.ID)
 }

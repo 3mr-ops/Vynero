@@ -19,8 +19,8 @@ var iconJewelCase = strokeIcon(`<rect x="2" y="5" width="20" height="14" rx="1"/
 // Stage, video, portrait and compact views retain their existing layouts.
 func (a *app) jewelCaseActive(w, h float32) bool {
 	return a.lyricsVisualizerMode() == jewelCaseMode && w >= 1040 && h >= 580 &&
-		a.npPane != paneStage && a.pl.Current() != nil && !a.pl.Current().Episode &&
-		!(a.pl.ShowsVideo() && a.mvPage() != nil)
+		a.npPane != paneStage && a.playbackPlayer().Current() != nil && !a.playbackPlayer().Current().Episode &&
+		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 type jewelTones struct {
@@ -269,7 +269,7 @@ func (a *app) jewelBook(tr *spotify.Track) jewelBooklet {
 }
 
 func (a *app) jewelBookChoice(tr *spotify.Track, albumOnly bool) jewelBooklet {
-	return a.jewelBookAtScope(tr, albumOnly, a.activeCollectionURI())
+	return a.jewelBookAtScope(tr, albumOnly, a.presentationCollection())
 }
 
 func (a *app) jewelBookAtScope(tr *spotify.Track, albumOnly bool, uri string) jewelBooklet {
@@ -315,14 +315,14 @@ func (a *app) jewelBookForView(tr *spotify.Track, albumOnly bool, uri string, qu
 		}
 	}
 	book.canLoad = validJewelCollection(uri) && a.playlists[uri] == nil
-	q := a.pl.Queue()
-	order, at := a.pl.PlayOrder()
+	q := a.playbackPlayer().Queue()
+	order, at := a.playbackPlayer().PlayOrder()
 	activeQueue := -1
 	if at >= 0 && at < len(order) && order[at] >= 0 && order[at] < len(q) {
 		activeQueue = order[at]
 	}
 	if detail != nil && len(detail.Tracks) > 0 {
-		indices := jewelQueueIndices(detail.Tracks, q, !a.isRemote())
+		indices := jewelQueueIndices(detail.Tracks, q, !a.playbackIsRemote())
 		for i, k := range indices {
 			if k >= 0 && k == activeQueue {
 				book.collection, book.tracks, book.queueIndices, book.active = detail, detail.Tracks, indices, i
@@ -381,13 +381,13 @@ func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
 		return
 	}
 	if index == book.active {
-		a.pl.TogglePlay()
+		a.playbackPlayer().TogglePlay()
 		return
 	}
 	if index < len(book.queueIndices) {
 		i := book.queueIndices[index]
-		if i >= 0 && i < len(a.pl.Queue()) && sameJewelTrack(&book.tracks[index], &a.pl.Queue()[i]) && jewelUIDCompatible(&book.tracks[index], &a.pl.Queue()[i]) {
-			a.pl.Jump(i)
+		if i >= 0 && i < len(a.playbackPlayer().Queue()) && sameJewelTrack(&book.tracks[index], &a.playbackPlayer().Queue()[i]) && jewelUIDCompatible(&book.tracks[index], &a.playbackPlayer().Queue()[i]) {
+			a.playbackPlayer().Jump(i)
 			return
 		}
 	}
@@ -401,7 +401,8 @@ func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
 func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	d := jewelCaseColors(tint, c.Preferences())
 	l := jewelCaseLayout(w, h)
-	body := ui.Row(c.Key("jewel-case-content")).Grow(1).MinHeight(0).Width(l.width).AlignSelf(ui.Center).Gap(l.gap).Padding(12, 0, 0, 0).AlignItems(ui.Stretch)
+	body := ui.Row(c.Key("jewel-case-content")).Grow(1).MinHeight(0).Width(l.width).AlignSelf(ui.Center).Padding(12, 0, 0, 0).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, body, l.gap)
 	choice := ui.Local(body, "jewel-book-choice", func() jewelBookChoiceState { return jewelBookChoiceState{} })
 	presentation := a.jewelPresentation(c, tr)
 	context := presentation.scope
@@ -424,7 +425,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		}
 	}
 	body.Children(func() {
-		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
+		stage := ui.Column(c.Key("jewel-stage")).Width(l.width - l.reader - l.gap).Shrink(0).MinWidth(0).Center().Gap(14).Clip()
 		rasters := ui.Local(stage, "jewel-stack-motion", func() jewelStackMotion { return jewelStackMotion{} })
 		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
@@ -450,7 +451,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 				a.jewelTray(c, tr, art, d, l.side)
 			})
 		})
-		a.jewelCompanionCard(c, tr, book, d, l, h)
+		a.sideReader(c, f, l.reader, func() { a.jewelCompanionCard(c, tr, book, d, l, h) })
 	})
 	a.jewelFloatingDock(c, tr, tint, d, l.width)
 }
@@ -560,7 +561,7 @@ func (a *app) jewelLid(c *ui.Context, tr *spotify.Track, book jewelBooklet, d je
 					ui.Box(c).Width(19).Height(18).Center().Children(func() {
 						if active {
 							icon := iconPlay
-							if a.pl.Playing() {
+							if a.playbackPlayer().Playing() {
 								icon = iconPause
 							}
 							identityIconAt(c, icon, 13).TextColor(d.action)

@@ -17,7 +17,7 @@ type nowPlayingArtworkMatch struct {
 var nowPlayingArtworkFlight = ui.Animation{Duration: 440 * time.Millisecond, Ease: ui.CubicBezier(.22, .04, .18, 1), PacedFPS: activePaintFPS}
 
 func (a *app) artworkFlightTransition(c *ui.Context, tr *spotify.Track, base ui.ElementTransition) ui.ElementTransition {
-	current := a.pl.Current()
+	current := a.playbackPlayer().Current()
 	// The physical Jewel disc is part of the case's opening/closing Genie
 	// layer. An additional matched artwork flight can make the disc float
 	// outside the effect and move its destination away from the real dock.

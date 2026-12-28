@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -25,9 +26,46 @@ const (
 	settingsSystem
 	settingsTaskbar
 	settingsAbout
+	settingsTaskbarLyrics
 )
 
 const settingsControls = settingsAudio
+
+const (
+	taskbarTabAppearance = iota
+	taskbarTabPlacement
+	taskbarTabLyrics
+	taskbarTabBehavior
+)
+
+var taskbarSettingsTabs = []struct {
+	id                 int
+	title, description string
+	icon               *ui.SVG
+}{
+	{taskbarTabAppearance, "Player appearance", "Choose how the taskbar player looks.", iconBrowse},
+	{taskbarTabPlacement, "Player placement", "Choose the monitor, position and width of the player.", iconSidebar},
+	{taskbarTabBehavior, "Player behavior", "Choose when the player is visible and adjust volume.", iconVolume},
+}
+
+var taskbarSearchEntries = []struct {
+	label string
+	tab   int
+}{
+	{"Taskbar player", taskbarTabAppearance}, {"Player appearance", taskbarTabAppearance},
+	{"Widget theme", taskbarTabAppearance}, {"Widget layout", taskbarTabAppearance},
+	{"Color palette", taskbarTabAppearance}, {"Corner radius", taskbarTabAppearance},
+	{"Player placement", taskbarTabPlacement}, {"Taskbar position", taskbarTabPlacement},
+	{"Taskbar player width", taskbarTabPlacement}, {"Primary monitor", taskbarTabPlacement},
+	{"Player behavior", taskbarTabBehavior}, {"Hide after pausing", taskbarTabBehavior},
+	{"Show over fullscreen apps", taskbarTabBehavior}, {"Hide when nothing is playing", taskbarTabBehavior},
+	{"Taskbar lyrics", taskbarTabLyrics}, {"Show taskbar lyrics", taskbarTabLyrics},
+	{"Lyrics position", taskbarTabLyrics}, {"Lyrics strip width", taskbarTabLyrics},
+	{"Lyrics monitor", taskbarTabLyrics}, {"Lyrics background", taskbarTabLyrics},
+	{"Lyrics presentation", taskbarTabLyrics}, {"Lyric animation", taskbarTabLyrics},
+	{"Lyrics font", taskbarTabLyrics}, {"Taskbar Arabic lyrics font", taskbarTabLyrics},
+	{"Taskbar lyric text size", taskbarTabLyrics}, {"Lyrics preview", taskbarTabLyrics},
+}
 
 type settingsTab struct {
 	section settingsSection
@@ -46,7 +84,7 @@ func settingsTabs() []settingsTab {
 	}
 	switch runtime.GOOS {
 	case "windows":
-		tabs = append(tabs, settingsTab{settingsTaskbar, "Taskbar player", iconTaskbarPlayer})
+		tabs = append(tabs, settingsTab{settingsTaskbar, "Taskbar player", iconTaskbarPlayer}, settingsTab{settingsTaskbarLyrics, "Taskbar lyrics", iconLyrics})
 	case "darwin":
 		tabs = append(tabs, settingsTab{settingsTaskbar, "Menu bar player", iconTaskbarPlayer})
 	}
@@ -94,6 +132,9 @@ func (a *app) settingsPage(c *ui.Context) {
 	s := &a.settings
 	groupBg := p.text.Alpha(0.065)
 	groupRadius := float32(12)
+	if p.customSecondary && p.identity == nil {
+		groupBg = p.sidebar.Mix(p.text, .04)
+	}
 	if m := p.identity; m != nil {
 		groupBg, groupRadius = m.raised, m.panelRadius
 	}
@@ -220,7 +261,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			a.startMark(c)
 			defer a.endMark(c)
 			query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
-			if a.settingsSection == settingsTaskbar && query == "" {
+			if (a.settingsSection == settingsTaskbar || a.settingsSection == settingsTaskbarLyrics) && query == "" {
 				a.taskbarSettingsPage(c, p)
 				return
 			}
@@ -342,8 +383,9 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				// Wide compound controls get their own line inside a half-card.
 				// Toggles and short fields stay inline rather than wasting space.
-				if query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
+				if label == l10n.T("Arabic lyrics font") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
+					label == l10n.T("Adaptive Transition model pack") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
 					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
 					ui.Column(c).Padding(11, 14).Gap(7).Children(func() {
@@ -508,10 +550,20 @@ func (a *app) settingsPage(c *ui.Context) {
 						if a.settingsColorOpen {
 							label = l10n.T("Done")
 						}
-						if motionButton(c.Key("edit-theme-colors"), label).Clicked() {
+						done := motionButton(c.Key("edit-theme-colors"), label)
+						clicked := done.Clicked()
+						if a.settingsColorOpen && a.themeColorPicker.open && done.Pressed() {
+							a.themeColorPicker.pendingDone = true
+						}
+						if a.themeColorPicker.pendingDone && !clicked && !done.Pressed() {
+							a.cancelThemeColorPreview()
+							c.AnimationFrame()
+						}
+						if clicked {
 							a.settingsColorOpen = !a.settingsColorOpen
 							if !a.settingsColorOpen {
-								a.themeColorPicker.open = false
+								a.commitThemeColorPreview()
+								a.cancelThemeColorPreview()
 							}
 						}
 					})
@@ -599,6 +651,9 @@ func (a *app) settingsPage(c *ui.Context) {
 						}
 					})
 				}
+				row(l10n.T("Arabic lyrics font"), l10n.T("Use this face for Arabic lyrics in the player and taskbar."), func() {
+					a.arabicLyricFontPicker(c.Key("main-arabic-lyrics-font"), p)
+				})
 				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), "", &s.LyricsProvider,
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
 				selectOption("lyrics-style", l10n.T("Lyrics style"), l10n.T("Classic uses a standard scrolling list. Focused enlarges the lyrics and draws attention to the current line."), &s.LyricsStyle,
@@ -606,6 +661,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Simple. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
 					[]string{"", "dark", "cover"},
 					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
+				row(l10n.T("Lyric text size"), l10n.T("Adjust Now Playing and taskbar lyrics without resizing the rest of the app."), func() { a.lyricSizeSelect(c.Key("lyric-text-size")) })
 				if s.usesM2M() {
 					codes, labels := m2mLanguageOptions("off", l10n.T("Off [2]"))
 					selectOption("lyrics-translation", l10n.T("Lyrics translation"), "", &s.LyricsLanguage, codes, labels)
@@ -875,6 +931,75 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			if crossfadeHere {
 				sectionGroup(settingsAudio, l10n.T("Playback"), func() {
+					row(l10n.T("Ending effect"), l10n.T("Automatic chooses by track length and available effects. Tracks from the same album keep their original transition."), func() {
+						modes := []struct {
+							id    player.AutoMixMode
+							label string
+						}{{player.MixOff, "Off"}, {player.MixAutomatic, "Automatic"}, {player.MixReverb, "Reverb Tail"}, {player.MixHit, "Stop + Hit"}, {player.MixTape, "Tape Stop"}, {player.MixEcho, "Echo Out"}, {player.MixFilter, "Filter Out"}}
+						labels := make([]string, len(modes))
+						chosen := l10n.T("Off")
+						for i, m := range modes {
+							labels[i] = l10n.T(m.label)
+							if m.id == player.AutoMixMode(s.AutoMix) {
+								chosen = labels[i]
+							}
+						}
+						if a.namedPresetSelect(c.Key("mix-ending"), &chosen, labels, l10n.T("Choose ending")) {
+							for i, m := range modes {
+								if chosen == labels[i] {
+									a.autoMixNotice = ""
+									s.AutoMix = string(m.id)
+									a.pl.SetAutoMix(m.id)
+									a.syncLocalDeckPresentation()
+									a.changed()
+									break
+								}
+							}
+						}
+					})
+					if player.AutoMixMode(s.AutoMix).Valid() != player.MixOff {
+						row(l10n.T("Effect starts"), l10n.T("Seconds before the track ends. Short tracks use a shorter effect; crossfade has its own timing."), func() {
+							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, fmt.Sprintf(l10n.T("%d s"), int(player.NormalizeAutoMixLead(s.AutoMixLead)))).FontSize(12).TextColor(settingsSecondary).Width(36).TextAlign(ui.End)
+								if ui.Slider(c.Key("mix-lead"), &s.AutoMixLead, 1, 12).Width(120).Step(1).Label(l10n.T("Effect starts")).Changed() {
+									a.pl.SetAutoMixLead(s.AutoMixLead)
+									a.syncLocalDeckPresentation()
+									a.changed()
+								}
+							})
+						})
+
+						hint := "Pause playback to audition a short test sound. Echo, reverb and filtering need an available effects path. Connect devices keep their own sound."
+						switch a.pl.AutoMixRoute() {
+						case "remote":
+							hint = "This Connect device handles its own playback. Ending effects are bypassed."
+						case "original":
+							hint = "Keeping the original transition for this track."
+						case "transport":
+							hint = "This output supports Stop + Hit and Tape Stop. Other endings keep the original sound; no alternate stream is used."
+						case "effects":
+							hint = "This output has a local effects path. Pause playback to audition a test sound."
+						}
+						if a.localPresentationActive() {
+							hint = "Local files apply endings when available; a verified Adaptive Transition takes precedence."
+							if a.localKeepsAlbumTransition() || a.localFiles.repeat == player.RepeatOne {
+								hint = "Keeping the original transition for this track."
+							}
+						}
+						if a.autoMixNotice != "" {
+							hint = a.autoMixNotice
+						}
+						row(l10n.T("Audition ending"), l10n.T(hint), func() {
+							if motionButton(c.Key("mix-preview"), l10n.T("Play test sound")).Disabled(a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing).Clicked() {
+								a.localModel.stopAudition()
+								if !a.pl.PreviewAutoMix() {
+									a.autoMixNotice = "The test player could not start."
+								} else {
+									a.autoMixNotice = ""
+								}
+							}
+						})
+					}
 					row(l10n.T("Crossfade between songs"), l10n.T("The end of a song overlaps the start of the next; songs that follow each other on an album don't overlap"), func() {
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
@@ -885,6 +1010,10 @@ func (a *app) settingsPage(c *ui.Context) {
 						})
 					})
 				})
+			}
+
+			if crossfadeHere {
+				sectionGroup(settingsAudio, l10n.T("Local playback"), func() { a.adaptiveSettingsRows(c, row) })
 			}
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {
@@ -961,20 +1090,21 @@ func (a *app) settingsPage(c *ui.Context) {
 					})
 				}
 				if runtime.GOOS == "windows" {
-					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius", "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyrics font"} {
-						label := l10n.T(key)
+					for _, entry := range taskbarSearchEntries {
+						label := l10n.T(entry.label)
 						row(label, "", func() {
-							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
+							if motionButton(c.Key(entry.label), l10n.T("Open")).Clicked() {
 								a.settingsQuery = ""
-								switch key {
-								case "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyrics font":
-									a.taskbarTab = 2
-								case "Taskbar position", "Corner radius":
-									a.taskbarTab = 1
-								default:
-									a.taskbarTab = 0
+								if entry.tab == taskbarTabLyrics {
+									a.settingsSection = settingsTaskbarLyrics
+									a.taskbarStudioPane = taskbarStudioSearchPane(entry.label)
+									a.settingsTabMoved = true
+									a.pageScroll = ui.ScrollState{}
+									a.openSettings()
+								} else {
+									a.taskbarTab = entry.tab
+									a.openTaskbarSettings()
 								}
-								a.openTaskbarSettings()
 							}
 						})
 					}

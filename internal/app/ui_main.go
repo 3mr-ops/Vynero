@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
-	"vinyl/internal/shazam"
 	"vinyl/internal/spotify"
 )
 
@@ -45,6 +44,11 @@ func appFontForPlatform(platform, language string) string {
 }
 
 func (a *app) view(c *ui.Context) {
+	// A popup no longer in the tree cannot receive its dismissal event. Do
+	// not let a discarded draft leak onto a different settings tab or route.
+	if a.themeColorPicker.active() && (!a.settingsColorOpen || a.route.page != pageSettings || a.nowPlaying || a.themeColorPicker.theme != a.settings.AppTheme || !a.themeColorEditorVisible()) {
+		a.cancelThemeColorPreview()
+	}
 	a.npViewBuilding = true
 	defer a.finishNowPlayingViewActions()
 	a.syncInterfaceZoom(c)
@@ -95,6 +99,7 @@ func (a *app) view(c *ui.Context) {
 		sidebarAnimating = a.animateSidebar(c)
 	}
 	t := *c.Theme()
+	beforePalette := a.pal
 	a.pal = paletteFor(&t)
 	customTheme := selectedAppTheme(a.settings.AppTheme)
 	if customTheme != nil || a.themeColorsActive() {
@@ -102,6 +107,7 @@ func (a *app) view(c *ui.Context) {
 		applyThemePalette(&t, a.pal)
 	}
 	a.applyAlbumColors(c, &t)
+	a.settleThemeColorMotion(c, beforePalette, a.pal)
 	p := a.pal
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.Selection = p.accent.Alpha(0.3)
@@ -136,10 +142,14 @@ func (a *app) view(c *ui.Context) {
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
 		// window, it would come after.
-		root.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+		toggle := a.playbackPlayer().TogglePlay
+		if a.route.page == pageLocalFiles && !a.localPresentationActive() && !a.nowPlaying {
+			toggle = a.toggleLocal
+		}
+		root.OnShortcut(0, ui.KeySpace, toggle)
 		// And where nothing has the focus, as once Now Playing covers the
 		// button that had it.
-		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+		c.OnShortcut(0, ui.KeySpace, toggle)
 	}
 	npOpen, npSettled := a.npState(c)
 	a.appThemeBackdrop.sync(c.Now(), p, customTheme != nil && p.identity != nil &&
@@ -286,6 +296,8 @@ func (a *app) view(c *ui.Context) {
 		a.materialArtworkFlightLayer(c)
 		a.playlistNameDialog(c)
 		a.collectionAppearanceDialog(c)
+		a.localDetailsDialog(c)
+		a.localCatalogDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
 		a.coverPreviewLayer(c)
@@ -297,7 +309,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	// The main view owns the worker. Spectrum demands it directly; visible
 	// Fog needs an actual accelerated paint, not merely a saved preference.
-	spectrumEligible := npOpen && !c.WindowHidden() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion
+	spectrumEligible := npOpen && !c.WindowHidden() && a.playbackPlayer().Playing() && !a.playbackIsRemote() && !c.Preferences().ReduceMotion
 	fogWanted := a.fogSpectrum.finish(spectrumEligible)
 	if !a.spectrumWanted {
 		a.spectrumVisual.reset() // Fog may retain the worker without an explicit visual.
@@ -408,6 +420,9 @@ func (a *app) filterable(pl *spotify.Playlist) bool {
 // go opens a page, remembering the one before for the back button. The
 // page open already is shown too, from under Now Playing.
 func (a *app) open(r route) {
+	if a.localRoute(r) {
+		return
+	}
 	a.nowPlaying = false
 	if r == a.route {
 		return
@@ -665,37 +680,17 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
-func (a *app) browseDestinations(c *ui.Context) {
-	a.navItem(c, iconHome, l10n.T("Made for you"), route{page: pageHome})
-	a.navItem(c, iconDaily, l10n.T("Daily picks"), route{page: pageDaily})
-	a.navItem(c, iconCharts, l10n.T("Charts"), route{page: pageCharts})
-	a.navItem(c, iconBrowse, l10n.T("Browse"), route{page: pageBrowse})
-	a.navItem(c, iconRecent, l10n.T("Recently played"), route{page: pageRecent})
-	a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
-	a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
-	a.navItem(c, folderIcon, l10n.T("Playlist folders"), route{page: pagePlaylistFolders})
-	if a.searched != "" {
-		a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
-	}
-	if shazam.CanRecord {
-		a.navItem(c, iconListen, l10n.T("Song ID"), route{page: pageListen})
-	}
-}
-
 func (a *app) libraryGroups(c *ui.Context) {
 	a.sidebarGroup("mine", func() { a.myPlaylists(c, l10n.T("My playlists"), a.mine, true) })
 	a.sidebarGroup("saved", func() { a.myPlaylists(c, l10n.T("Your Library"), a.saved, false) })
 	a.sidebarGroup("artists", func() { a.followedArtists(c) })
 }
 
-func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
-	id := map[pageKind]string{pageDaily: "daily", pageCharts: "charts", pageBrowse: "browse", pageRecent: "recent", pageListen: "song-id"}[r.page]
-	if id != "" && slices.Contains(a.settings.HiddenSidebar, id) {
-		return
-	}
+func (a *app) navItem(c *ui.Context, item sidebarDestination, idx int, pitch float32, showTarget bool) {
+	label, r, icon := l10n.T(item.name), route{page: item.page}, item.icon
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	b := ui.ButtonBase(c.Key(item.id)).Drag(sidebarNavDrag{item.id}).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
 	if r.page == pageHome {
 		a.tour.anchor(tourLibrary, b)
 	}
@@ -716,12 +711,26 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 			b.Current(ui.CurrentPage).Border(1, p.hairline)
 		}
 	}
-	if id != "" {
-		b.PopoverMenu(func(m *ui.Menu) {
+	b.PopoverMenu(func(m *ui.Menu) {
+		order := a.sidebarVisibleDestinations()
+		i := slices.IndexFunc(order, func(dest sidebarDestination) bool { return dest.id == item.id })
+		if m.Item(l10n.T("Move up")).Icon(a.menuIcon(iconMoveUp)).Disabled(i <= 0).Chosen() && i > 0 {
+			a.moveSidebarDestination(item.id, order[i-1].id)
+		}
+		if m.Item(l10n.T("Move down")).Icon(a.menuIcon(iconMoveDown)).Disabled(i < 0 || i >= len(order)-1).Chosen() && i >= 0 && i < len(order)-1 {
+			a.moveSidebarDestination(item.id, order[i+1].id)
+		}
+		if item.hideable {
+			m.Separator()
 			if m.Item(l10n.T("Hide from sidebar")).Icon(a.menuIcon(iconSidebar)).Chosen() {
-				a.hideSidebarItem(id)
+				a.hideSidebarItem(item.id)
 			}
-		}, a.frostedContextMenu())
+		}
+	}, a.frostedContextMenu())
+	// Move the entire button while the stationary column owns drop hit testing.
+	pos := float32(idx) * pitch
+	if pitch > 2 && !c.Preferences().ReduceMotion {
+		b.Translate(0, b.AnimateTo("nav-position", pos, ui.Animation{Duration: 120 * time.Millisecond})-pos)
 	}
 	bg := ui.Transparent
 	switch {
@@ -779,6 +788,9 @@ func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 		}
 	}
 	b.Children(func() {
+		if showTarget {
+			ui.Box(c.Key("insertion")).Absolute().Start(3).End(3).Top(0).Height(2).Radius(1).Background(p.accent).PassThrough().AccessHidden(true)
+		}
 		identityIcon(c, icon).Size(17, 17).TextColor(color)
 		if wide || !a.settings.SidebarCollapsed {
 			text := ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(labelInk)
@@ -957,6 +969,10 @@ func (a *app) content(c *ui.Context) {
 		a.friendsPage(c)
 	case pagePlaylistFolders:
 		a.playlistFoldersPage(c)
+	case pageLocalFiles:
+		a.localFilesPage(c)
+	case pageModelPreview:
+		a.modelPreviewPage(c)
 	}
 }
 

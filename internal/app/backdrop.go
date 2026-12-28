@@ -202,7 +202,15 @@ type backdropCache struct {
 
 // backdrop paints the backdrop behind Now Playing, still or fog.
 func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
-	pl := a.pl
+	a.backdropOnRenderer(c, art, tint, (*ui.Painter).Accelerated)
+}
+
+// The native renderer supplies the acceleration capability at paint time; the
+// offscreen regression can supply it without relying on a physical GPU.
+func (a *app) backdropOnRenderer(c *ui.Context, art *artwork, tint ui.Color, accelerated func(*ui.Painter) bool) {
+	// Bind the same active transport as the visible Now Playing view, once per
+	// layout. Retained paints only read it; they do not rebuild the local queue.
+	pl := a.playbackPlayer()
 	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
 	motion := min(1, max(0, a.settings.FogSpeed))
 	visible := !c.WindowHidden()
@@ -214,7 +222,7 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		services = c.Services()
 	}
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
-		gpu := p.Accelerated()
+		gpu := accelerated(p)
 		moving := animated && gpu
 		if fogGeneration != 0 && a.fogSpectrum.fromPaint(fogGeneration, moving) {
 			services.Invalidate()

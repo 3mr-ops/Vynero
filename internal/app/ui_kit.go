@@ -13,19 +13,20 @@ import (
 
 // palette holds the app's colors, for the light and the dark appearance.
 type palette struct {
-	dark      bool
-	bg        ui.Color // the content's background
-	sidebar   ui.Color // under the sidebar where no material shows
-	text      ui.Color
-	muted     ui.Color
-	faint     ui.Color
-	hairline  ui.Color
-	hover     ui.Color
-	press     ui.Color
-	accent    ui.Color
-	onAccent  ui.Color
-	cardShade ui.Color
-	identity  *surfaceIdentity
+	dark                           bool
+	bg                             ui.Color // the content's background
+	sidebar                        ui.Color // under the sidebar where no material shows
+	text                           ui.Color
+	muted                          ui.Color
+	faint                          ui.Color
+	hairline                       ui.Color
+	hover                          ui.Color
+	press                          ui.Color
+	accent                         ui.Color
+	onAccent                       ui.Color
+	cardShade                      ui.Color
+	identity                       *surfaceIdentity
+	customPrimary, customSecondary bool
 }
 
 func paletteFor(t *ui.Theme) palette {

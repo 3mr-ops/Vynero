@@ -173,8 +173,8 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			}
 			saveTestFrame(t, tt, "spotverse-theme-swatches-first-"+lang+".png")
 			tap(red.Bounds)
-			if got := a.settings.ThemeColors["signal"]; got.Secondary != "#FF715A" || got.Primary != "#70D7B5" {
-				t.Fatalf("the preset changed the wrong role: %+v", got)
+			if got, _ := a.effectiveThemeColors("signal"); got.Secondary != "#FF715A" || got.Primary != "#70D7B5" || a.settings.ThemeColors["signal"].Secondary != "#2257A0" {
+				t.Fatalf("preset did not update only the live role: %+v", got)
 			}
 			key := ui.KeyRight
 			if lang == "ar" {
@@ -189,7 +189,7 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
 			gold, _ = tt.AccessByRole(ui.RoleOption, l10n.T("Gold"))
-			if !gold.Selected || a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+			if got, _ := a.effectiveThemeColors("signal"); !gold.Selected || got.Secondary != "#F8CE63" || a.settings.ThemeColors["signal"].Secondary != "#2257A0" {
 				t.Fatal("keyboard selection did not choose or mark gold")
 			}
 			click(t, tt, l10n.T("Custom color"))
@@ -201,16 +201,20 @@ func TestThemeColorsEditorArabicAndEnglish(t *testing.T) {
 			}
 			saveTestFrame(t, tt, "spotverse-theme-visual-picker-"+lang+".png")
 			oldDraft := a.themeColorPicker.draft
+			oldPalette := a.pal.sidebar
 			tap(square.Bounds)
-			if a.themeColorPicker.draft == oldDraft || a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+			if a.themeColorPicker.draft == oldDraft || a.settings.ThemeColors["signal"].Secondary != "#2257A0" || a.pal.sidebar == oldPalette {
 				t.Fatal("the visual color field did not update only its unsaved draft")
 			}
 			tap(field.Bounds)
 			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Type("#3DA5AD")
 			tt.Frame()
-			if a.settings.ThemeColors["signal"].Secondary != "#F8CE63" {
+			if a.settings.ThemeColors["signal"].Secondary != "#2257A0" {
 				t.Fatal("the exact field saved before Apply")
+			}
+			if got, _ := a.effectiveThemeColors("signal"); got.Secondary != "#3DA5AD" {
+				t.Fatalf("exact field didn't show live: %+v", got)
 			}
 			click(t, tt, l10n.T("Apply"))
 			tt.Frame()
@@ -263,8 +267,13 @@ func TestThemeColorsRealAppearancePane(t *testing.T) {
 			saveTestFrame(t, tt, "spotverse-appearance-color-picker-"+lang+".png")
 			click(t, tt, l10n.T("Mint"))
 			tt.Frame()
-			if a.settings.ThemeColors["material-dark"].Primary != "#49CEAA" || a.settings.AppTheme != "material-dark" {
-				t.Fatal("real Appearance swatch failed to edit the active theme's primary color")
+			if got, _ := a.effectiveThemeColors("material-dark"); got.Primary != "#49CEAA" || a.settings.ThemeColors["material-dark"].Primary != "" || a.settings.AppTheme != "material-dark" {
+				t.Fatal("real Appearance swatch did not preview the active primary color")
+			}
+			click(t, tt, l10n.T("Apply"))
+			tt.Frame()
+			if a.settings.ThemeColors["material-dark"].Primary != "#49CEAA" {
+				t.Fatal("Apply didn't save the real Appearance swatch")
 			}
 		})
 	}

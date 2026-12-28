@@ -18,6 +18,9 @@ var translationAssets embed.FS
 var previewBuild string // enabled only by the private Windows preview build flags
 
 func main() {
+	// A signed build can run its own isolated, one-shot offline model child.
+	// Handle this before redirecting profiles or starting the UI.
+	runModelWorkerIfRequested(os.Args[1:])
 	// The official release defaults to the established normal profile.
 	// Users of the isolated Windows preview can explicitly retain that
 	// profile in place, without copying credentials, databases or settings.

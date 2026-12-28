@@ -13,6 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
+
+	"vinyl/internal/spotify"
 )
 
 //go:embed cassette-vintage-v2.png
@@ -181,7 +183,13 @@ func Fragment(_ vec4, pos vec2) vec4 {
 `)
 })
 
-func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float32, animate bool) {
+func (a *app) vintageCassette(c *ui.Context, song *spotify.Track, picture *artwork, size, opacity float32, animate bool) {
+	art := bitmap(picture)
+	// Local files may have no cover at all. The physical tape and its
+	// printed metadata still exist while art is missing or being decoded.
+	if song != nil && song.Local {
+		opacity = 1
+	}
 	const photoRatio = 2.0 / 3.0
 	width := size * 0.99
 	height := width * photoRatio
@@ -192,9 +200,12 @@ func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float
 			parts := cassetteArtwork()
 			print := ui.Box(c.Key("cassette-print")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
 			cache := ui.Local(print, "cassette-face-raster", func() coverFaceRaster { return coverFaceRaster{} })
-			accent := ui.Color{}
-			if art != nil {
-				accent = a.trackAccent(a.pl.Current(), ui.Hex("#9AA8C8"))
+			// The artwork already carries its derived color. Bind the shell and
+			// printed label to this frame's image/track, not a separate session
+			// or a second asynchronously decoded thumbnail.
+			accent := ui.Hex("#9AA8C8")
+			if art != nil && picture.tint.A != 0 {
+				accent = picture.tint
 			}
 			print.Draw(func(p *ui.Painter, r ui.Rect) {
 				if parts.shell.original != nil {
@@ -205,7 +216,7 @@ func (a *app) vintageCassette(c *ui.Context, art *ui.Bitmap, size, opacity float
 				}
 			})
 			title, artist, album, duration := "Mix tape", "", "", ""
-			if song := a.pl.Current(); song != nil {
+			if song != nil {
 				title, artist = song.Name, song.ArtistNames()
 				album, duration = song.Album.Name, clock(song.Length())
 			}

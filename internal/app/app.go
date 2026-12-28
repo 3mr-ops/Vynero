@@ -16,6 +16,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/localmeta"
+	"vinyl/internal/lyrics"
 	"vinyl/internal/player"
 	"vinyl/internal/qtweb"
 	"vinyl/internal/spotify"
@@ -42,6 +44,8 @@ const (
 	pageFriends
 	pagePlaylistAudit
 	pagePlaylistFolders
+	pageLocalFiles
+	pageModelPreview
 )
 
 type route struct {
@@ -59,6 +63,12 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	autoMixNotice    string
+	modelPacks       modelPackState
+	localModel       localModelPreview
+	localFiles       localQueue
+	localMeta        *localmeta.Store
+	localDetails     localDetailsEdit
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -230,6 +240,7 @@ type app struct {
 	npMaterialFlightRect ui.Rect    // actual screen-space artwork flight for geometry proof
 	npDockTrack          ui.Handle  // track button when that dock deliberately hides its artwork
 	npPane               int        // paneLyrics, paneQueue, paneStage or paneMaterialCover
+	npLyricsMissing      bool       // last definitive side-reader availability
 	npPaneTop            float32    // how far the cover beside the pane starts below its top
 	portraitMinimum      bool
 	portraitCompact      bool
@@ -253,6 +264,7 @@ type app struct {
 	materialLyricLayout bool
 	lyricRows           lyricRows
 	lyricEstimate       lyricEstimate
+	instrumentalCue     instrumentalCueCache
 	queueList           ui.ListState
 	queueCovers         queueCoverState
 	coverCarousel       carouselMotionState
@@ -289,6 +301,11 @@ type app struct {
 	miniPage              int
 	miniExpanded          bool
 	taskbarWidget         *mygo.Window
+	taskbarLyricsPaint    taskbarPhraseCache
+	taskbarLyricsPreview  time.Time
+	taskbarStudioPane     string
+	taskbarStudioLine     lyrics.Line
+	taskbarStudioPaint    taskbarPhraseCache
 	taskbarLyricsWindow   *mygo.Window
 	taskbarLyricsStatus   string
 	taskbarRegionRadius   uintptr
@@ -329,8 +346,9 @@ type app struct {
 	carbonScreenArtwork  carbonScreenArt
 	blackoutArtwork      blackoutArtwork
 	carbonLyricMotion    carbonLineMotion
-	npArt                *artwork   // the cover whose colors Now Playing shows
-	npArtSource          string     // the exact effective source, including local artwork
+	npArt                *artwork // the cover whose colors Now Playing shows
+	npArtSource          string   // the exact effective source, including local artwork
+	artworkWash          artworkWashState
 	npCoverState         coverState // the cover of Now Playing, as it is tilted and flicked
 	sig                  playerSig
 	dockSig              string // what the Dock's menu was last set for
@@ -382,6 +400,15 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	a.acknowledgeLocalStreamingTail()
+	if a.pl.Playing() || a.pl.OutputPlaying() {
+		if a.localFiles.active {
+			a.leaveLocalPresentation()
+		}
+	}
+	if a.providerPlaying() {
+		a.localModel.stopAudition()
+	}
 	a.keepSleepTimer()
 	a.notePlayed()
 	a.heardNow()
@@ -410,8 +437,8 @@ func (a *app) post(fn func()) {
 		// A synchronized result can arrive while the main window is minimized.
 		// Create the independent strip immediately, not only on a later
 		// taskbar poll. Normal placement still enforces the taskbar bounds.
-		if runtime.GOOS == "windows" && a.settings.TaskbarLyrics && a.taskbarLyricsWindow == nil && a.pl != nil && a.pl.Current() != nil {
-			if lines, loaded := a.pl.Lyrics(); loaded && timed(lines) {
+		if runtime.GOOS == "windows" && a.settings.TaskbarLyrics && a.taskbarLyricsWindow == nil && a.pl != nil && a.playbackPlayer().Current() != nil {
+			if lines, loaded := a.playbackPlayer().Lyrics(); loaded && timed(lines) {
 				a.syncTaskbarWidget()
 			}
 		}
@@ -518,6 +545,10 @@ func (a *app) syncLocalVolume(v float64) {
 
 func (a *app) setVolume(v float64) {
 	a.volume = v
+	if a.localPresentationActive() {
+		a.localTransportControl("volume", v)
+		return
+	}
 	if !a.isRemote() {
 		a.syncLocalVolume(v)
 	}
@@ -525,6 +556,9 @@ func (a *app) setVolume(v float64) {
 }
 
 func (a *app) syncVolumeBeforeQuit() {
+	if a.localPresentationActive() {
+		return
+	}
 	if !a.isRemote() {
 		a.settings.Volume = a.volume
 	} else if a.hasLocalVolume || a.localVolume > 0 {
@@ -563,6 +597,9 @@ func Run(translationAssets fs.FS) error {
 	// Cast discovery starts when the device picker first opens (it asks
 	// macOS for the local network, which shouldn't be asked at launch).
 	defer a.closeCastResources()
+	defer a.modelPacks.abort()
+	defer a.localModel.close()
+	defer a.localFiles.close()
 	defer func() {
 		a.fogSpectrum.reset()
 		a.syncSpectrum(false)
@@ -633,6 +670,7 @@ func Run(translationAssets fs.FS) error {
 			return web, err
 		}
 		a.pl.Changed = a.playbackChanged
+		a.pl.MediaTarget = a.playbackPlayer
 		a.pl.ConfirmGapless = a.confirmGapless
 		a.serveScripts()
 		a.applyHotkeys()
@@ -646,6 +684,9 @@ func Run(translationAssets fs.FS) error {
 		a.applyEqualizer()
 		if crossfadeHere {
 			a.pl.SetCrossfade(a.settings.Crossfade)
+			a.settings.AutoMixLead = player.NormalizeAutoMixLead(a.settings.AutoMixLead)
+			a.pl.SetAutoMixLead(a.settings.AutoMixLead)
+			a.pl.SetAutoMix(player.AutoMixMode(a.settings.AutoMix))
 		}
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         appName,

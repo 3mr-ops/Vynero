@@ -1,4 +1,19 @@
 {
+  "Soft": "柔らかな",
+  "glow": "光",
+  "Oswald Condensed": "Oswald コンデンス",
+  "Nunito Rounded": "Nunito ラウンド",
+  "Caveat Handwriting": "Caveat 手書き",
+  "Arvo Slab": "Arvo スラブ",
+  "Sedgwick Graffiti": "Sedgwick グラフィティ",
+  "Classic fonts": "従来のフォント",
+  "Lyric animation": "歌詞アニメーション",
+  "Line lift": "行の浮上",
+  "Side glide": "横スライド",
+  "Word pulse": "単語のパルス",
+  "Signal sweep": "光のスイープ",
+  "Still": "静止",
+  "Replay lyric preview": "歌詞プレビューを再生",
   "Artist layout": "アーティストのレイアウト",
   "Move picture": "画像を移動",
   "Move title image": "タイトル画像を移動",
@@ -942,6 +957,10 @@
   "Save profile": "\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb\u3092\u4fdd\u5b58",
   "No saved profiles yet.": "\u4fdd\u5b58\u3057\u305f\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb\u306f\u3042\u308a\u307e\u305b\u3093\u3002",
   "Saved profiles": "\u4fdd\u5b58\u6e08\u307f\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb",
+  "Manage public/private in Spotify…": "Spotifyで公開・非公開を管理…",
+  "Invite collaborators in Spotify…": "Spotifyでコラボレーターを招待…",
+  "In the Spotify app, choose ⋯ → Invite collaborators to create an invite link.": "Spotifyアプリで「⋯」から「コラボレーターを招待」を選ぶと招待リンクを作成できます。",
+  "In Spotify, choose ⋯ → Make private or Make public. Removing from profile is a separate setting.": "Spotifyで「⋯」から公開・非公開を選択してください。プロフィールからの削除とは別の設定です。",
   "Open in Spotify": "Spotify \u3067\u958b\u304f",
   "Edit alias": "\u5225\u540d\u3092\u7de8\u96c6",
   "Remove profile": "\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb\u3092\u524a\u9664",
@@ -1210,5 +1229,6 @@
   "Open About & Updates": "アプリ情報と更新を開く",
   "No release notes were provided.": "リリースノートはありません。",
   "The available update changed. Review its release notes, then choose the update again.": "利用できる更新が変わりました。リリースノートを確認し、もう一度更新を選択してください。",
-  "Install update": "更新をインストール"
+  "Install update": "更新をインストール",
+  "Instrumental passage": "間奏"
 }

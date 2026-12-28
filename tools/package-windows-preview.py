@@ -130,6 +130,7 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
             "Windows resource JSON version mismatch")
     metadata = subprocess.check_output([str(go), "version", "-m", str(exe)], text=True)
     require("\tpath\tvinyl\n" in metadata, "not the Vynero app executable")
+    payload = exe.read_bytes()
     # Official signed portable builds pin the reviewed public key. Do not
     # accidentally publish an unkeyed or not-native-qualified stable build.
     if channel == "stable":
@@ -141,13 +142,16 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
                 "release-only verification key or native qualification does not match source")
         require("\tbuild\t-tags=vynero_signed_release\n" in metadata,
                 "stable signed portable installer requires the native-qualified release build tag")
-        require(public_key.encode() in exe.read_bytes(), "pinned public key absent from executable")
+        require(public_key.encode() in payload, "pinned public key absent from executable")
+        require("vinyl/internal/app.LocalCandidate=" not in metadata and "main.previewBuild=" not in metadata,
+                "refusing to publish an executable built with private preview/candidate flags")
+        require(b"--vynero-local-model-worker" in payload,
+                "signed portable is missing the built-in local model worker command")
     preview_flag = "main.previewBuild=1" in metadata
     require(preview_flag == (channel == "preview"), "executable profile flag does not match the release channel")
     for field in ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "vcs.modified=false",
                   "vcs.revision=" + expected_commit):
         require("\tbuild\t" + field + "\n" in metadata, f"build metadata missing: {field}")
-    payload = exe.read_bytes()
     expected = coff_resources(git(repo, "show", "HEAD:rsrc_windows_amd64.syso"))
     actual = pe_resources(payload)
     require(expected == actual, "linked resources differ from the committed COFF, including icons")
@@ -222,6 +226,9 @@ def package(args) -> dict:
                 actual_oid = hashlib.sha1(f"blob {len(blob)}\0".encode() + blob, usedforsecurity=False).hexdigest()
                 require(actual_oid == oid, f"source archive differs from Git blob: {path}")
             package_files = {path: source_zip.read(prefix + path) for path in notice_paths}
+            model_notice = source_zip.read(prefix + "tools/transitionmodels/MODEL-NOTICES.txt")
+            require("licenses/MODEL-NOTICES.txt" not in package_files, "duplicate model notice")
+            package_files["licenses/MODEL-NOTICES.txt"] = model_notice
             package_files[notice_name] = preview_txt.encode("utf-8")
             package_files[exe_name] = payload
             # A future signed portable updater verifies its old and new
@@ -236,6 +243,12 @@ def package(args) -> dict:
                 require(outzip.testzip() is None and len(outzip.namelist()) == len(package_files),
                         "portable archive integrity failed")
                 require(outzip.read(exe_name) == payload, "portable executable differs")
+                if not preview:
+                    # Compatibility contract baked into already distributed 1.3.12.
+                    require({p.split("/")[0] for p in outzip.namelist()} ==
+                            {exe_name, notice_name, "LICENSE", "SOURCE-PROVENANCE.md", "licenses", ".vynero-package.json"},
+                            "portable package is not compatible with existing signed updater")
+                    require(outzip.read("licenses/MODEL-NOTICES.txt") == model_notice, "model notice differs")
                 for path in notice_paths:
                     require(outzip.read(path) == source_zip.read(prefix + path), f"portable notice differs: {path}")
         assets = [file_record(binary), file_record(source)]

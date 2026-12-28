@@ -34,6 +34,9 @@ type activeOriginalArt struct {
 }
 
 func (c *artCache) nowPlayingOriginal(source string) *artwork {
+	if localMediaArtSource(source) {
+		return c.getWithSource(spotify.Sized(source, 1400), true, source)
+	}
 	current := &c.original
 	if current.source != source {
 		if current.cancel != nil {

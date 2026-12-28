@@ -124,7 +124,7 @@ func TestSettingsEveryTabUsesResponsiveColumns(t *testing.T) {
 			section              settingsSection
 			subtab               int
 			first, second, frame string
-		}{settingsTaskbar, 1, "Monitor", "Visibility", "taskbar-placement"})
+		}{settingsTaskbar, taskbarTabPlacement, "Monitor", "Taskbar position", "taskbar-placement"})
 	}
 	for _, tab := range tabs {
 		t.Run(tab.frame, func(t *testing.T) {

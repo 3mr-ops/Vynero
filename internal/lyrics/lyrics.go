@@ -22,6 +22,11 @@ type Line struct {
 	// lyrics give them; else they share the line's time evenly.
 	Timed    bool
 	Unsynced bool
+	// RestAt is the first explicit instrumental cue after this sung line;
+	// it is separate from the approximate End used for line-only highlighting.
+	RestAt time.Duration
+	// RestOnly denotes a timeline consisting exclusively of instrumental cues.
+	RestOnly bool
 }
 
 // A Word is a word of a line, or a character of Chinese or Japanese,
@@ -126,11 +131,7 @@ func Build(lrc, translation, yrc string) []Line {
 		lines = parseYRC(yrc)
 	}
 	if len(lines) == 0 {
-		for _, l := range parseLRC(lrc) {
-			if l.Text != "" {
-				lines = append(lines, l)
-			}
-		}
+		lines = retainRestCues(parseLRC(lrc))
 		for i := range lines {
 			end := lines[i].At + 6*time.Second
 			if i+1 < len(lines) {
@@ -139,6 +140,8 @@ func Build(lrc, translation, yrc string) []Line {
 			lines[i].End = end
 			lines[i].Words = SpreadWords(lines[i].Text, lines[i].At, end)
 		}
+	} else {
+		lines = retainRestCues(lines)
 	}
 	// Translations go to the line nearest their time: word-timed lines
 	// start a little off the timed lines the translation follows.

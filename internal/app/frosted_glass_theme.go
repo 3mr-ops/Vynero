@@ -150,20 +150,24 @@ func (m frostedAppSurface) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]floa
 		paintFrostedAppGrain(p, r, radius, grain)
 	}
 	if m.role == frostedAppSidebar {
-		paintFrostedSidebarRim(p, r, radius, strength)
+		paintFrostedSidebarRim(p, r, radius, strength, m.scene.field)
 	} else {
 		p.Stroke(r, ui.Hex("#D6E4EE").Alpha(.19), radius, .8)
 	}
 }
 
-func paintFrostedSidebarRim(p *ui.Painter, r ui.Rect, radius, strength float32) {
+func paintFrostedSidebarRim(p *ui.Painter, r ui.Rect, radius, strength float32, field frostedWindowField) {
+	glint := ui.Hex("#EA4775")
+	if field.customPrimary {
+		glint = field.accent
+	}
 	// Match the exact pixel-snapped rounded surface and inside border
 	// geometry, without an independently rasterized centerline path.
 	p.StrokeGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
 		{Color: white.Alpha(.54 * strength), At: 0},
 		{Color: white.Alpha(.17 * strength), At: .36},
 		{Color: ui.Hex("#6C7182").Alpha(.19 * strength), At: .68},
-		{Color: ui.Hex("#EA4775").Alpha(.39 * strength), At: 1},
+		{Color: glint.Alpha(.39 * strength), At: 1},
 	}}, radius, 1)
 }
 
@@ -226,9 +230,10 @@ func paintFrostedAppGrain(p *ui.Painter, r ui.Rect, radius, strength float32) {
 }
 
 type frostedWindowField struct {
-	bg, sidebar, accent ui.Color
-	strength, sidebarW  float32
-	rtl                 bool
+	bg, sidebar, accent            ui.Color
+	strength, sidebarW             float32
+	rtl                            bool
+	customPrimary, customSecondary bool
 }
 
 func (m frostedWindowField) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
@@ -259,6 +264,9 @@ func (m frostedWindowField) paintAppScene(p *ui.Painter, r ui.Rect) {
 	// All marks are procedural app colors; no art, desktop, image asset
 	// or timer drives this background.
 	root := m.bg.Mix(ui.Hex("#151319"), .67)
+	if m.customSecondary {
+		root = m.bg.Mix(m.sidebar, .16)
+	}
 	p.FillGradient(r, ui.LinearGradient{Angle: 149, Stops: []ui.GradientStop{
 		{Color: root.Mix(ui.Hex("#212838"), .42), At: 0},
 		{Color: root, At: .55},
@@ -284,11 +292,22 @@ func (m frostedWindowField) paintAppScene(p *ui.Painter, r ui.Rect) {
 		}, 0)
 	}
 	rose := ui.Hex("#E73862").Mix(m.accent, .10)
+	low := ui.Hex("#AE1745").Mix(rose, .21)
+	deep := ui.Hex("#981D3C").Mix(rose, .28)
+	cold := ui.Hex("#536881").Mix(m.accent, .14)
+	if m.customPrimary {
+		rose = m.accent
+		low = m.accent.Mix(m.bg, .32)
+		deep = m.accent.Mix(m.sidebar, .38)
+	}
+	if m.customSecondary {
+		cold = m.sidebar.Mix(m.accent, .12)
+	}
 	light(pane*.79, r.H*.27, min(sz*.21, max(96, pane*.76)), rose, .54)
-	light(pane*.06, r.H*.77, min(sz*.26, max(114, pane*.86)), ui.Hex("#AE1745").Mix(rose, .21), .58)
+	light(pane*.06, r.H*.77, min(sz*.26, max(114, pane*.86)), low, .58)
 	light(pane*.04, r.H*.055, sz*.25, ui.Hex("#A7B2C7"), .19)
-	light(r.W*.83, r.H*.20, sz*.58, ui.Hex("#536881").Mix(m.accent, .14), .33)
-	light(r.W*.55, r.H*.73, sz*.52, ui.Hex("#981D3C").Mix(rose, .28), .26)
+	light(r.W*.83, r.H*.20, sz*.58, cold, .33)
+	light(r.W*.55, r.H*.73, sz*.52, deep, .26)
 }
 
 type frostedSidebarScene struct {
@@ -332,7 +351,7 @@ func (v *frostedSidebarCache) paint(p *ui.Painter, r ui.Rect, radius float32, sc
 
 func (a *app) frostedWindowScene(c *ui.Context, p palette, strength float32) frostedWindowField {
 	return frostedWindowField{bg: p.bg, sidebar: p.sidebar, accent: p.accent, strength: strength,
-		sidebarW: a.sidebarSize(), rtl: c.Direction() == ui.RightToLeft}
+		sidebarW: a.sidebarSize(), rtl: c.Direction() == ui.RightToLeft, customPrimary: p.customPrimary, customSecondary: p.customSecondary}
 }
 
 func (a *app) frostedAppSidebarPane(c *ui.Context, e ui.Element, p palette) {

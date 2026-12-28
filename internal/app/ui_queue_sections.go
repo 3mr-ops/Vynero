@@ -8,7 +8,10 @@ import (
 )
 
 func (a *app) spotifyOwnsUpNext() bool {
-	return a.pl.IsRemote() || (a.connect != nil && a.connect.ref != nil)
+	if a.localPresentationActive() {
+		return false
+	}
+	return a.playbackPlayer().IsRemote() || (a.connect != nil && !a.localPresentationActive() && a.connect.ref != nil)
 }
 
 // Add labels where provenance changes without sorting entries or changing the

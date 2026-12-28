@@ -21,11 +21,11 @@ func TestVinylArtworkCenterCarriesSingleCleanCrop(t *testing.T) {
 			src.SetRGBA(x, y, c)
 		}
 	}
-	art := ui.NewBitmap(src)
+	art := &artwork{bmp: ui.NewBitmap(src)}
 	a := newTestApp()
 	view := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Column(c).Size(viewport, viewport).Center().Background(ui.Hex("#f4efe8")).Children(func() {
-			ui.Box(c).Size(size, size).Children(func() { a.styledCover(c, "vinyl", art, size, 1, false) })
+			ui.Box(c).Size(size, size).Children(func() { a.styledCover(c, "vinyl", nil, art, size, 1, false) })
 		})
 	}, viewport, viewport, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	im := view.Image()

@@ -32,9 +32,9 @@ func portraitForWidth(w float32, was bool) bool {
 }
 
 func (a *app) portraitAvailable() bool {
-	tr := a.pl.Current()
+	tr := a.playbackPlayer().Current()
 	return tr != nil && !tr.Episode && (a.npPane == paneLyrics || a.npPane == paneMaterialCover) && !a.theater() &&
-		!(a.pl.ShowsVideo() && a.mvPage() != nil)
+		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 type verticalPlayerWindow interface {
@@ -251,7 +251,7 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				// cover and the lyrics. No second blur, border, or background.
 				ui.Box(c.Key("cover-lit-squircle")).Absolute().Left(0).Right(0).Top(lyricTop * .53).Bottom(0).PassThrough().
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						a.portraitGlow.draw(p, r, glow, halo, visible && a.pl.Playing(), prefs.ReduceMotion, p.Accelerated())
+						a.portraitGlow.draw(p, r, glow, halo, visible && a.playbackPlayer().Playing(), prefs.ReduceMotion, p.Accelerated())
 					})
 			}
 			if bm := bitmap(art); bm != nil {
@@ -263,15 +263,30 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				}})
 				a.nowPlayingHero(c, tr, photo, ui.ElementTransition{})
 			}
+			// A completed empty lookup has a useful alternative in this
+			// narrow player: show its actual play order below the art. This
+			// is presentation-only; never change the selected pane or queue
+			// because a lyric lookup finished or a new track is loading.
+			queueFallback := a.npLyricsMissing && (a.npPane == paneLyrics || a.npPane == paneMaterialCover)
 			chrome := ui.Column(c.Key("portrait-lyric-scroll")).Absolute().Top(lyricTop).Left(0).Right(0).Bottom(0).
 				Padding(0, 7)
-			if !contrast {
+			if !contrast && !queueFallback {
 				chrome.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 					{Color: ui.Transparent, At: 0}, {Color: white, At: .065},
 					{Color: white, At: .92}, {Color: ui.Transparent, At: 1},
 				}})
 			}
-			chrome.Children(func() { a.lyricsPane(c, tr, max(180, h-lyricTop)) })
+			chrome.Children(func() {
+				if queueFallback {
+					ui.Column(c.Key("portrait-queue-body")).Grow(1).MinHeight(0).Padding(7, 4, 0, 4).Gap(3).Children(func() {
+						ui.Text(c, l10n.T("Queue")).FontSize(15).FontWeight(700).TextColor(white.Alpha(.92)).PaddingX(7).Role(ui.RoleHeading).Level(2)
+						a.queuePaneMode(c, true)
+					})
+				} else {
+					a.queueAt = -1
+					a.lyricsPane(c, tr, max(180, h-lyricTop))
+				}
+			})
 
 			top := ui.Box(c.Key("portrait-art-interaction")).Absolute().Top(0).Left(0).Right(0).
 				Height(lyricTop).DragWindow()
@@ -345,6 +360,8 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 				a.nowPlaying = false
 			}
 			a.visualizerSelector(c)
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), white.Alpha(.76), a.pal.accent, false)
+			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.lyricQuoteButton(c)
 			a.sleepTimerButton(c)
 		})
@@ -352,7 +369,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 }
 
 func (a *app) portraitTransport(c *ui.Context, tr *spotify.Track, tint, accent ui.Color, width float32) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Shrink(1).Gap(2).Children(func() {
 			ui.Text(c, tr.Name).Direction(lyricDirection(tr.Name)).FillWidth().FontSize(15).

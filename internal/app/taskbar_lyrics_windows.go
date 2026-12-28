@@ -4,7 +4,7 @@ package app
 
 import (
 	"fmt"
-	"strings"
+
 	"time"
 	"unsafe"
 
@@ -13,20 +13,6 @@ import (
 	"vinyl/internal/l10n"
 	"vinyl/internal/lyrics"
 )
-
-func (s settings) taskbarLyricsPositionValue() float64 {
-	if s.TaskbarLyricsPosition == nil {
-		return 50
-	}
-	return min(100, max(0, *s.TaskbarLyricsPosition))
-}
-
-func taskbarLyricsWidthValue(width float64) float64 {
-	if width == 0 {
-		return 360
-	}
-	return min(800, max(180, width))
-}
 
 // Keep the full overlay rectangle within the visible part of the taskbar on
 // its actual monitor (including negative desktop coordinates). An auto-hidden
@@ -132,7 +118,7 @@ func (a *app) taskbarLyricsWindowOptions(width, height, dpi int32) mygo.WindowOp
 		Width: int(width * 96 / dpi), Height: int(height * 96 / dpi),
 		Hidden: true, Frameless: true, DisableShadow: true, Transparent: true,
 		DisableResize: true, SkipTaskbar: true,
-		IgnoreMouseEvents: true, Content: ui.View(a.taskbarLyricsView),
+		IgnoreMouseEvents: true, PriorityOverlayFrames: true, Content: ui.View(a.taskbarLyricsView),
 	}
 }
 
@@ -177,8 +163,8 @@ func (a *app) syncTaskbarLyricsStrip() {
 		}
 		return
 	}
-	lines, loaded := a.pl.Lyrics()
-	if status := taskbarLyricDataStatus(true, a.pl.Current() != nil, loaded, lines); status != "" {
+	lines, loaded := a.playbackPlayer().Lyrics()
+	if status := taskbarLyricDataStatus(true, a.playbackPlayer().Current() != nil, loaded, lines); status != "" {
 		a.setTaskbarLyricsStatus(status)
 		a.hideTaskbarLyricsStrip()
 		return
@@ -268,82 +254,38 @@ func (a *app) syncTaskbarLyricsStrip() {
 	a.taskbarLyricsWindow.Invalidate()
 }
 
-const taskbarLyricFade = 220 * time.Millisecond
-
-type taskbarLyricFrame struct {
-	text  string
-	index int
-	alpha float32
-	wait  time.Duration // time on the song clock until the next visible change
-}
-
-// Use the real synchronized song clock, not a local free-running animation.
-// This also makes pauses, seeks, track changes and playback speed naturally
-// correct. Only the brief transitions need repeated presentation; otherwise
-// schedule the exact next boundary. Never guess lyrics for unsynced text.
-func taskbarLyricAt(lines []lyrics.Line, pos time.Duration, reduceMotion bool) taskbarLyricFrame {
-	if !timed(lines) {
-		return taskbarLyricFrame{}
-	}
-	index := lyrics.Index(lines, pos)
-	if index < 0 {
-		return taskbarLyricFrame{wait: max(time.Millisecond, lines[0].At-pos)}
-	}
-	line := lines[index]
-	next := time.Duration(0)
-	if index+1 < len(lines) {
-		next = lines[index+1].At
-	}
-	// As in sungLine, hold through a short instrumental pause. For a long
-	// break or the final line, dissolve one second past its real end.
-	end := max(line.At, line.End) + time.Second
-	if next != 0 && next-line.End <= 4*time.Second {
-		end = next
-	} else if next != 0 {
-		end = min(end, next)
-	}
-	if strings.TrimSpace(line.Text) == "" || pos >= end {
-		if next > pos {
-			return taskbarLyricFrame{wait: next - pos}
-		}
-		return taskbarLyricFrame{}
-	}
-	f := taskbarLyricFrame{text: line.Text, index: index, alpha: 1, wait: end - pos}
-	fade := min(taskbarLyricFade, (end-line.At)/3)
-	if reduceMotion || fade <= 0 {
-		return f
-	}
-	if into := pos - line.At; into < fade {
-		f.alpha = float32(into) / float32(fade)
-		f.wait = min(16*time.Millisecond, fade-into)
-	} else if out := end - pos; out <= fade {
-		f.alpha = float32(out) / float32(fade)
-		f.wait = min(16*time.Millisecond, out)
-	} else {
-		f.wait = end - fade - pos
-	}
-	return f
-}
-
 func (a *app) taskbarLyricsView(c *ui.Context) {
 	c.Root().Background(ui.Transparent).Clip()
-	if a.pl.Current() == nil {
+	player := a.playbackPlayer()
+	if player.Current() == nil || (a.taskbarLyricsWindow != nil && a.taskbarLyricsStatus != "" && a.taskbarLyricsStatus != "Ready for synchronized lyrics.") {
 		return
 	}
-	lines, _ := a.pl.Lyrics()
-	pos := a.pl.SongPosition()
-	f := taskbarLyricAt(lines, pos, c.Preferences().ReduceMotion)
+	lines, loaded := player.Lyrics()
+	gap, notes := a.instrumentalGap(c, lines, loaded)
+	pos := player.SongPosition()
+	f := taskbarLyricAt(lines, pos)
+	// Give the existing lyric readout its fade tail before decorating a
+	// real instrumental break. Otherwise notes would replace the final
+	// held word in the exact frame the authored word ended.
+	if notes && pos < gap.From+time.Second && f.text != "" && a.settings.TaskbarLyricsMotion != "still" && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast && !lines[f.index].RestOnly {
+		notes = false
+		f.wait = min(f.wait, gap.From+time.Second-pos)
+	}
 	var line lyrics.Line
-	if f.text != "" {
+	if f.text != "" && !notes {
 		line = lines[f.index]
 		if next := taskbarWordBoundary(line, pos); next > 0 {
 			f.wait = min(f.wait, next)
 		}
 	}
-	if wait := taskbarLyricRepaintWait(a.pl.Playing(), a.pl.Rate(), f.wait); wait > 0 {
-		c.After(wait)
+	playing, rate := player.Playing() && player.Ready() && !player.Loading() && !c.WindowHidden(), player.Rate()
+	schedule := func(wait time.Duration) {
+		if real := taskbarLyricRepaintWait(playing, rate, wait); real > 0 {
+			c.After(real)
+		}
 	}
-	if f.text == "" || f.alpha <= 0 {
+	if f.text == "" && !notes {
+		schedule(f.wait)
 		return
 	}
 	w, h := c.Size()
@@ -360,18 +302,39 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		box.FillWidth().Height(h).Left(0).Top(0)
 	}
 	box.Clip().Children(func() {
-		drawTaskbarLyric(c, line, pos, f.alpha, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, cover)
+		if notes {
+			bg := a.settings.TaskbarLyricsBackground
+			ui.Box(c.Key("taskbar-instrumental-frame")).Size(long, short).Center().PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+				if bg == "" {
+					p.Fill(r, ui.Hex("#111823").Alpha(.86), min(float32(10), r.H*.25))
+				} else {
+					drawTaskbarLyricSurface(p, r, bg, 1, cover)
+				}
+			}).Children(func() {
+				a.instrumentalNotes(c, gap, min(short*.58, float32(22)), ui.Hex("#FFFFFF"))
+			})
+			// The shared gap clock schedules its own end; no pending vocal animation.
+			return
+		}
+		a.taskbarLyricsPaint.setArabicFont(a.settings.LyricsArabicFont)
+		a.taskbarLyricsPaint.setTaskbarScale(a.settings.taskbarLyricsScaleValue())
+		var next *lyrics.Line
+		if f.index+1 < len(lines) {
+			next = &lines[f.index+1]
+		}
+		wait := drawTaskbarReadoutClock(c, &a.taskbarLyricsPaint, line, next, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing, rate, player.SongPosition)
+		if wait > 0 && (f.wait == 0 || wait < f.wait) {
+			f.wait = wait
+		}
+		schedule(f.wait)
 	})
 }
 func (a *app) taskbarLyricsPlacementSettings(c *ui.Context, p palette) {
+	a.taskbarStudioEnabled(c, p)
+	a.taskbarLyricsPlacementControls(c, p)
+}
+func (a *app) taskbarLyricsPlacementControls(c *ui.Context, p palette) {
 	s := &a.settings
-	label := l10n.T("Show taskbar lyrics")
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(13).Grow(1)
-		if ui.Switch(c.Key("taskbar-lyrics-enabled"), &s.TaskbarLyrics).Label(label).Changed() {
-			a.changed()
-		}
-	})
 	ui.Text(c, l10n.T("Separate synchronized lyrics, fading inside the taskbar. Clicks pass through to Windows; the player stays in place.")).FontSize(12).TextColor(p.muted)
 	position, width := s.taskbarLyricsPositionValue(), taskbarLyricsWidthValue(s.TaskbarLyricsWidth)
 	for _, control := range []struct {

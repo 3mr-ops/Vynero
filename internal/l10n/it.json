@@ -1,4 +1,19 @@
 {
+  "Soft": "Luce",
+  "glow": "tenue",
+  "Oswald Condensed": "Oswald condensato",
+  "Nunito Rounded": "Nunito arrotondato",
+  "Caveat Handwriting": "Caveat a mano",
+  "Arvo Slab": "Arvo slab serif",
+  "Sedgwick Graffiti": "Graffiti Sedgwick",
+  "Classic fonts": "Caratteri classici",
+  "Lyric animation": "Animazione del testo",
+  "Line lift": "Sollevamento riga",
+  "Side glide": "Scorrimento laterale",
+  "Word pulse": "Pulsazione della parola",
+  "Signal sweep": "Scansione luminosa",
+  "Still": "Immobile",
+  "Replay lyric preview": "Ripeti anteprima del testo",
   "Artist layout": "Layout artista",
   "Move picture": "Sposta immagine",
   "Move title image": "Sposta immagine del titolo",
@@ -943,6 +958,10 @@
   "Save profile": "Salva profilo",
   "No saved profiles yet.": "Nessun profilo salvato.",
   "Saved profiles": "Profili salvati",
+  "Manage public/private in Spotify…": "Gestisci playlist pubblica/privata su Spotify…",
+  "Invite collaborators in Spotify…": "Invita collaboratori su Spotify…",
+  "In the Spotify app, choose ⋯ → Invite collaborators to create an invite link.": "Nell’app Spotify, scegli ⋯ → Invita collaboratori per creare un link di invito.",
+  "In Spotify, choose ⋯ → Make private or Make public. Removing from profile is a separate setting.": "Su Spotify, scegli ⋯ → Rendi privata o Rendi pubblica. La rimozione dal profilo è un’impostazione distinta.",
   "Open in Spotify": "Apri in Spotify",
   "Edit alias": "Modifica alias",
   "Remove profile": "Rimuovi profilo",
@@ -1211,5 +1230,6 @@
   "Open About & Updates": "Apri Informazioni e aggiornamenti",
   "No release notes were provided.": "Non sono disponibili note di rilascio.",
   "The available update changed. Review its release notes, then choose the update again.": "L'aggiornamento disponibile è cambiato. Controlla le note di rilascio, poi scegli di nuovo l'aggiornamento.",
-  "Install update": "Installa aggiornamento"
+  "Install update": "Installa aggiornamento",
+  "Instrumental passage": "Passaggio strumentale"
 }

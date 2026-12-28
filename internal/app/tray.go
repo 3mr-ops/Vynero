@@ -54,18 +54,18 @@ func (a *app) newTray() *mygo.Tray {
 			}
 		}
 		toggle := l10n.T("Play")
-		if a.pl.Playing() {
+		if a.playbackPlayer().Playing() {
 			toggle = l10n.T("Pause")
 		}
 		items := []*mygo.MenuItem{
 			{Label: fmt.Sprintf(l10n.T("Open %s"), name), Click: run(a.showMain)},
 			{Label: l10n.T("Settings"), Click: run(a.openSettings)},
 		}
-		if a.pl.Current() != nil {
+		if a.playbackPlayer().Current() != nil {
 			items = append(items, mygo.Separator(),
-				&mygo.MenuItem{Label: l10n.T("Previous"), Click: run(func() { a.pl.Prev() })},
-				&mygo.MenuItem{Label: toggle, Click: run(func() { a.pl.TogglePlay() })},
-				&mygo.MenuItem{Label: l10n.T("Next"), Click: run(func() { a.pl.Next() })},
+				&mygo.MenuItem{Label: l10n.T("Previous"), Click: run(func() { a.playbackPlayer().Prev() })},
+				&mygo.MenuItem{Label: toggle, Click: run(func() { a.playbackPlayer().TogglePlay() })},
+				&mygo.MenuItem{Label: l10n.T("Next"), Click: run(func() { a.playbackPlayer().Next() })},
 			)
 		}
 		items = append(items, mygo.Separator())

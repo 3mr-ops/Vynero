@@ -17,7 +17,7 @@ var (
 
 func (a *app) studioPaperPlayerActive(w, h float32) bool {
 	if a.settings.AppTheme != "studio-paper" || w < 890 || h < 630 ||
-		a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+		a.npPane == paneStage || a.playbackPlayer().ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
 	if a.npPane == paneLyrics {
@@ -52,10 +52,13 @@ func (a *app) studioPaperPlayer(c *ui.Context, tr *spotify.Track, art *artwork, 
 		reserved += 20
 	}
 	square := min(side-114, h-reserved)
-	ui.Row(c.Key("studio-paper-spread")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).Gap(12).
-		AlignItems(ui.Stretch).Children(func() {
+	split := ui.Row(c.Key("studio-paper-spread")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, split, 12)
+	split.Children(func() {
 		a.studioPaperFrontPage(c, tr, art, side, square)
-		a.studioPaperMargin(c, tr, h)
+		a.sideReader(c, f, w-2*inset-side-12, func() {
+			a.studioPaperMargin(c, tr, h)
+		})
 	})
 	deck := ui.Column(c.Key("studio-paper-dock")).Shrink(0).Margin(0, inset, 14, inset).Padding(7, 0, 0, 0).
 		Radius(5).Background(ui.Hex("#2e231c")).Border(1, studioPaperRule)

@@ -92,6 +92,9 @@ func (a *app) jewelPaneButtons(c *ui.Context, d jewelTones) {
 			b.Background(d.shine.Alpha(.14))
 		}
 		if b.Clicked() {
+			if pane == paneQueue && on && a.npLyricsMissing {
+				pane = paneLyrics
+			}
 			a.jewelSwitchPane(pane)
 		}
 	}
@@ -99,31 +102,31 @@ func (a *app) jewelPaneButtons(c *ui.Context, d jewelTones) {
 
 func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, l jewelLayout, h float32) {
 	margin := min(50, max(17, h*.045))
-	reader := ui.Column(c.Key("jewel-companion")).Width(l.reader).Shrink(0).MinHeight(0).Margin(margin, 0, margin, 0).
+	reader := ui.Column(c.Key("jewel-companion")).Width(l.reader).Grow(1).MinHeight(0).Margin(margin, 0, margin, 0).
 		Padding(13, 14, 13, 14).Gap(6).Clip()
 	jewelFloatingSurface(reader, d, 24).Children(func() {
-		q := a.pl.Queue()
-		order, at := a.pl.PlayOrder()
+		q := a.playbackPlayer().Queue()
+		order, at := a.playbackPlayer().PlayOrder()
 		ui.Row(c.Key("jewel-companion-tools")).FillWidth().AlignItems(ui.Center).Gap(5).Children(func() {
 			a.jewelPaneButtons(c.Key("panes"), d)
 			ui.Box(c).Width(1).Height(19).Background(d.rim.Alpha(.39))
 			shuffleInk := d.muted
-			if a.pl.Shuffle() {
+			if a.playbackPlayer().Shuffle() {
 				shuffleInk = d.action
 			}
-			shuffle := toggleIconButton(c.Key("card-shuffle"), iconShuffle, 15, shuffleInk, l10n.T("Shuffle"), a.pl.Shuffle())
+			shuffle := toggleIconButton(c.Key("card-shuffle"), iconShuffle, 15, shuffleInk, l10n.T("Shuffle"), a.playbackPlayer().Shuffle())
 			if shuffle.PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 				a.toggleTransportShuffle()
 			}
 			repeatIcon, repeatInk := iconRepeat, d.muted
-			if a.pl.Repeat() != 0 {
+			if a.playbackPlayer().Repeat() != 0 {
 				repeatInk = d.action
 			}
-			if a.pl.Repeat() == 2 {
+			if a.playbackPlayer().Repeat() == 2 {
 				repeatIcon = iconRepeat1
 			}
-			if toggleIconButton(c.Key("card-repeat"), repeatIcon, 15, repeatInk, l10n.T("Repeat"), a.pl.Repeat() != 0).Clicked() {
-				a.pl.CycleRepeat()
+			if toggleIconButton(c.Key("card-repeat"), repeatIcon, 15, repeatInk, l10n.T("Repeat"), a.playbackPlayer().Repeat() != 0).Clicked() {
+				a.playbackPlayer().CycleRepeat()
 			}
 			count := fmt.Sprint(len(order))
 			ui.Text(c, count).FontFeatures("tnum").FontSize(11).FontWeight(650).Padding(5, 9).Radius(999).Border(.9, d.rim.Alpha(.33)).TextColor(d.action)
@@ -160,7 +163,7 @@ func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBoo
 		if a.npPane == paneQueue {
 			// A measured sum of known remaining queue items only.
 			remaining := ui.Local(reader, "jewel-duration", func() jewelDurationCache { return jewelDurationCache{} })
-			duration, valid := remaining.get(q, order, at, a.pl.QueueOrderVersion())
+			duration, valid := remaining.get(q, order, at, a.playbackPlayer().QueueOrderVersion())
 			if valid && duration > 0 {
 				ui.Row(c.Key("jewel-queue-footer")).AlignItems(ui.Center).Gap(6).Padding(5, 9).Radius(999).Border(.8, d.rim.Alpha(.25)).Children(func() {
 					ui.Text(c, l10n.T("Queue time remaining")).FontSize(10).TextColor(d.muted).Grow(1).MinWidth(0).SingleLine()
@@ -176,7 +179,7 @@ func (a *app) jewelFloatingDock(c *ui.Context, tr *spotify.Track, tint ui.Color,
 	dock := ui.Row(c.Key("jewel-transport")).Width(w).AlignSelf(ui.Center).Shrink(0).Height(63).Margin(6, 0, 15, 0).Padding(6, 13).Gap(10).AlignItems(ui.Center)
 	jewelFloatingSurface(dock, d, 31).Children(func() {
 		a.transport(c.Key("transport"), d.action, d.muted, d.action, 19)
-		ui.Text(c, clock(a.pl.Position())).FontSize(10).FontFeatures("tnum").TextColor(d.muted).Shrink(0)
+		ui.Text(c, clock(a.playbackPlayer().Position())).FontSize(10).FontFeatures("tnum").TextColor(d.muted).Shrink(0)
 		ui.Column(c.Key("jewel-dock-track")).Grow(1).Basis(0).MinWidth(0).Gap(1).Padding(4, 8, 2, 8).Radius(7).
 			Border(.7, d.rim.Alpha(.36)).Background(d.paper.Alpha(.46)).Children(func() {
 			metadataText(c, tr.Name).FontSize(12).FontWeight(720).TextColor(d.action).SingleLine().MinWidth(0)
@@ -187,7 +190,7 @@ func (a *app) jewelFloatingDock(c *ui.Context, tr *spotify.Track, tint ui.Color,
 		a.nowPlayingSongMenu(c.Key("more"), tr, 15, d.muted, tint)
 		a.volumeSlider(c.Key("volume"), d.ink, d.rim.Alpha(.32), min(72, w*.07))
 		a.jewelPaneButtons(c.Key("panes"), d)
-		if a.connect != nil {
+		if a.connect != nil && !a.localPresentationActive() {
 			a.nowPlayingConnectButton(c.Key("connect"), tint)
 		}
 	})
@@ -224,8 +227,8 @@ func (a *app) jewelStackSlots(tr *spotify.Track) jewelStack {
 	if tr == nil {
 		return jewelStack{}
 	}
-	order, at := a.pl.PlayOrder()
-	stack := jewelStackQueueSlots(a.pl.Queue(), order, at)
+	order, at := a.playbackPlayer().PlayOrder()
+	stack := jewelStackQueueSlots(a.playbackPlayer().Queue(), order, at)
 	if at != 0 {
 		return stack
 	}
@@ -250,7 +253,7 @@ func (a *app) jewelStackSlots(tr *spotify.Track) jewelStack {
 func (a *app) jewelAcknowledgedSkipHistory(tr *spotify.Track) [3]spotify.Track {
 	var none [3]spotify.Track
 	s := a.connect
-	if tr == nil || tr.UID == "" || s == nil || s.client == nil || s.lost || s.ref == nil || a.pl.IsRemote() {
+	if tr == nil || tr.UID == "" || s == nil || s.client == nil || s.lost || s.ref == nil || a.playbackPlayer().IsRemote() {
 		return none
 	}
 	s.mu.RLock()
@@ -260,7 +263,7 @@ func (a *app) jewelAcknowledgedSkipHistory(tr *spotify.Track) [3]spotify.Track {
 	if blocked || cluster.Active == "" || cluster.Active != s.client.ID || scope == "" ||
 		s.collectionSwitchURI != "" && s.collectionSwitchURI != scope ||
 		s.user != "" && (a.profile == nil || s.user != a.profile.UserID) ||
-		scope != a.activeCollectionURI() || cluster.Player.Track.UID == "" ||
+		scope != a.presentationCollection() || cluster.Player.Track.UID == "" ||
 		(cluster.Player.Track.UID == tr.UID && cluster.Player.Track.URI == tr.URI()) {
 		return none
 	}

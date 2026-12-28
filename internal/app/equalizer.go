@@ -73,10 +73,14 @@ func eqBandName(hz int) string {
 // eight at a time and scrolls, so it doesn't run over the whole window as
 // the theme's does for as many options.
 func (a *app) presetSelect(c *ui.Context, chosen *string, labels []string) bool {
+	return a.namedPresetSelect(c, chosen, labels, l10n.T("Preset"))
+}
+
+func (a *app) namedPresetSelect(c *ui.Context, chosen *string, labels []string, name string) bool {
 	p := a.pal
 	sel := ui.SelectBase(c, chosen)
 	sel.Trigger.Width(160).Padding(7, 10).Gap(8).Radius(8).Border(1, p.hairline).Background(p.press).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(l10n.T("Preset"))
+		AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(name)
 	sel.Trigger.Children(func() {
 		ui.Text(c, *chosen).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
 		identityIconAt(c, iconDown, 14).Shrink(0)

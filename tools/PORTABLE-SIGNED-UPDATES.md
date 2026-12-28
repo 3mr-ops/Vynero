@@ -132,3 +132,34 @@ outputs only the two public release-note lines. The exact native running-dummy
 replacement, locked-stage rollback, relaunch marker and argument tests passed
 on Windows x64; this is isolated validation rather than a real user's update.
 Never copy the encrypted credential into the repository or to a cloud build.
+
+
+## Local model feature: upgrade from an installed 1.3.12
+
+Existing 1.3.12 validates the six top-level entries (including the licenses
+directory and inventory); adding a top-level executable or tools directory
+would be rejected before replacement. The stable binary now contains the
+model worker entry point and starts itself with an internal switch as an
+isolated, cancellable child process. Do not copy the development worker into
+the stable ZIP, and do not disguise a binary as a license. Put model notices
+at `licenses/MODEL-NOTICES.txt`. Weights/runtime remain optional and
+user-installed outside the app package. Neither startup nor status downloads
+models. Signed archive staging, inventory checks, and swap policy are unchanged.
+
+Before promoting an actual release, on disposable Windows x64:
+1. Bump all project, app, installer, and PE resource versions and regenerate
+   committed COFF. Build clean exact source with `-tags=vynero_signed_release`
+   (**no** preview/candidate flags).
+2. In an empty isolated model directory, run the exact GUI executable with
+   `--vynero-local-model-worker status` using captured stdout/stderr. Require
+   success JSON, no window, no writes. With authorized synthetic fixtures
+   and installed verified packs, actually test both Adaptive Transition and
+   Karaoke from Local Files. Private sibling-worker tests alone do not qualify.
+3. Produce the package with the stable packager. Verify the one ZIP, exact
+   source, public key, six-entry top-level layout, notice bytes, hashes,
+   version, and signatures. Keep the keys on the signing computer.
+4. Exercise an isolated running 1.3.12 upgrade confirming in-app notes before
+   restart, no destination prompt, old paths/profile and Start shortcut
+   unchanged, new Local Files features working, and failure/rollback without
+   touching unrelated files. Recheck the digest/name/version/signature
+   against live metadata after explicit approval and publication.

@@ -89,7 +89,7 @@ func TestTaskbarLyricsFontRenderedMatrix(t *testing.T) {
 		for y := 0; y < 42; y++ {
 			for x := 0; x < 360; x++ {
 				p := im.RGBAAt(x, y)
-				if p.R > 200 && p.G > 200 && p.B > 200 {
+				if p.R > 215 && p.G > 185 && p.B > 140 {
 					bright++
 				}
 			}
@@ -149,7 +149,11 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 	if a.settings.TaskbarLyricsFont != "" {
 		t.Fatal("unexpected default")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 800, 700)
+	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 900, 1100)
+	tt.Frame()
+	if err := tt.Click("Lyrics font"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	for _, label := range []string{"Lyrics font", "Geist Sans", "Editorial Serif", "Nothing Doto"} {
 		if !tt.HasText(label) {
@@ -169,14 +173,17 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 	if restored.TaskbarLyricsFont != "doto" {
 		t.Fatal("font change not saved")
 	}
+	if err := tt.Click("Lyrics background"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Frost"); err != nil {
 		t.Fatal(err)
 	}
 	if a.settings.TaskbarLyricsFont != "doto" {
 		t.Fatal("background selection changed font")
 	}
-	a.settingsSection = settingsTaskbar
-	a.taskbarTab = 2
+	a.settingsSection = settingsTaskbarLyrics
 	a.route = route{page: pageSettings}
 	a.settingsQuery = "Lyrics font"
 	page := ui.NewTester(a.view, 1500, 1000)
@@ -188,7 +195,7 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	page.Frame()
-	if a.taskbarTab != 2 || a.settingsQuery != "" || !page.HasText("Nothing Doto") {
+	if a.settingsSection != settingsTaskbarLyrics || a.settingsQuery != "" || !page.HasText("Nothing Doto") {
 		t.Fatal("font search did not open dedicated taskbar lyrics")
 	}
 	page.Advance(350 * time.Millisecond)

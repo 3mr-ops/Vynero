@@ -2,12 +2,14 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
+	"strings"
 	"vinyl/internal/l10n"
 )
 
 func (a *app) themeColorEditor(c *ui.Context) {
 	id := a.settings.AppTheme
-	edit, saved := a.settings.ThemeColors[id]
+	edit, saved := a.effectiveThemeColors(id)
+	committed, hadSaved := a.settings.ThemeColors[id]
 	base := paletteFor(c.Theme())
 	if t := selectedAppTheme(id); t != nil {
 		base = t.colors()
@@ -35,7 +37,7 @@ func (a *app) themeColorEditor(c *ui.Context) {
 		reset := func(c *ui.Context) {
 			if motionButton(c.Key("reset-theme-colors"), l10n.T("Restore theme colors")).
 				Disabled(!inherited && edit == (themeColorSet{})).AlignSelf(ui.Start).Clicked() {
-				a.themeColorPicker.open = false
+				a.cancelThemeColorPreview()
 				if nothing {
 					a.chooseCarbonPalette(themeColorSet{})
 				} else {
@@ -54,26 +56,32 @@ func (a *app) themeColorEditor(c *ui.Context) {
 		} else {
 			ui.Box(c.Key("live-color-sample")).FillWidth().Height(61).Draw(func(ink *ui.Painter, r ui.Rect) { drawThemeSketch(ink, r, p, sketch, rtl) })
 		}
-		add := func(key, label, desc string, ch *ui.Color, choose func()) {
+		add := func(key, label, desc string, ch ui.Color) {
 			ui.Row(c.Key(key)).FillWidth().MinHeight(34).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(650).TextColor(a.pal.text)
 					ui.Text(c, l10n.T(desc)).FontSize(11).TextColor(a.pal.muted).MaxLines(2)
 				})
-				a.themeColorWell(c, id, key, l10n.T(label), *ch, func(next ui.Color) { *ch = next; choose() })
+				start := committed
+				if key == "secondary" && !hadSaved && base.identity == nil && legacyOK && start.Primary == "" {
+					start.Primary = paletteHex(legacy)
+				}
+				a.themeColorWell(c, id, key, l10n.T(label), ch, start)
 			})
 		}
 
-		add("primary", "Primary color", "Accent, controls, and active states.", &pickPrimary, func() { edit.Primary = paletteHex(pickPrimary); a.setThemeColorSet(id, edit) })
-		add("secondary", "Secondary color", "Tint sidebars, panels, and player surfaces.", &pickSecondary, func() {
-			if inherited && edit.Primary == "" {
-				edit.Primary = paletteHex(pickPrimary)
-			}
-			edit.Secondary = paletteHex(pickSecondary)
-			a.setThemeColorSet(id, edit)
-		})
+		add("primary", "Primary color", "Accent, controls, and active states.", pickPrimary)
+		add("secondary", "Secondary color", "Tint sidebars, panels, and player surfaces.", pickSecondary)
 		if !nothing {
 			reset(c)
 		}
 	})
+}
+
+func (a *app) themeColorEditorVisible() bool {
+	q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
+	if q != "" {
+		return strings.Contains(strings.ToLower(l10n.T("Theme colors")), q)
+	}
+	return a.settingsSection == settingsAppearance
 }

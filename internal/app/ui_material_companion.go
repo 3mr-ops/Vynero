@@ -95,7 +95,7 @@ func (a *app) materialCompanionRail(c *ui.Context) {
 			// The larger lyric and queue viewports still reach the dock.
 			_, h := c.Size()
 			limit := float32(314)
-			if a.pl.Current() == nil {
+			if a.playbackPlayer().Current() == nil {
 				limit = 140
 			}
 			card.Height(min(limit, max(0, h-top-bottom-17)))
@@ -138,7 +138,7 @@ func (a *app) materialCompanionRail(c *ui.Context) {
 func (a *app) materialCompanionLabel(tab materialCompanionTab) string {
 	switch tab {
 	case materialCompanionLyrics:
-		return lyricsName(a.pl.Current())
+		return lyricsName(a.playbackPlayer().Current())
 	case materialCompanionQueue:
 		return l10n.T("Queue")
 	default:
@@ -203,7 +203,7 @@ func (a *app) materialCompanionTabs(c *ui.Context) {
 }
 
 func (a *app) materialCompanionTrackInfo(c *ui.Context) {
-	p, s, tr := a.pal, &a.materialCompanion, a.pl.Current()
+	p, s, tr := a.pal, &a.materialCompanion, a.playbackPlayer().Current()
 	fill := a.materialTone(materialContainerHigh)
 	high := c.Preferences().HighContrast
 	softInk, rule := p.text.Mix(fill, .18), p.text.Mix(fill, .79)
@@ -242,7 +242,7 @@ func (a *app) materialCompanionTrackInfo(c *ui.Context) {
 						})
 				})
 			ui.Box(c.Key("metadata-rule")).FillWidth().Height(1).Background(rule).AccessHidden(true)
-			playing := a.pl.Playing()
+			playing := a.playbackPlayer().Playing()
 			status := l10n.T("Paused")
 			if playing {
 				status = l10n.T("Playing")
@@ -296,8 +296,8 @@ func (a *app) materialCompanionDetailRow(c *ui.Context, label, value string, wid
 }
 
 func (a *app) materialCompanionLyricList(c *ui.Context) {
-	p, s, tr := a.pal, &a.materialCompanion, a.pl.Current()
-	lines, loaded := a.pl.Lyrics()
+	p, s, tr := a.pal, &a.materialCompanion, a.playbackPlayer().Current()
+	lines, loaded := a.playbackPlayer().Lyrics()
 	if tr == nil || len(lines) == 0 {
 		label := l10n.T("Lyrics unavailable")
 		if tr != nil && !loaded {
@@ -311,19 +311,28 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 	}
 	at := -1
 	if !lines[0].Unsynced {
-		pos := a.pl.SongPosition()
+		pos := a.playbackPlayer().SongPosition()
 		at = lyrics.Index(lines, pos)
 		if at != s.activeLine {
 			s.lyrics.ScrollTo(max(at, 0), ui.Center)
 		}
-		if a.pl.Playing() && at+1 < len(lines) {
-			wait := time.Duration(float64(lines[at+1].At-pos) / max(.1, a.pl.Rate()))
+		if a.playbackPlayer().Playing() && at+1 < len(lines) {
+			wait := time.Duration(float64(lines[at+1].At-pos) / max(.1, a.playbackPlayer().Rate()))
 			c.After(max(time.Millisecond, wait))
 		}
 	}
 	s.activeLine = at
+	gap, rest := a.instrumentalGap(c, lines, loaded)
+	if rest && at < 0 {
+		a.instrumentalNotes(c, gap, 16, p.text)
+	}
 	// List supplies the one accessible list item for each virtual row.
-	s.lyrics.Label = func(i int) string { return lines[i].Text }
+	s.lyrics.Label = func(i int) string {
+		if rest && i == at {
+			return l10n.T("Instrumental passage")
+		}
+		return lines[i].Text
+	}
 	ui.List(c.Key("material-companion-lyrics"), &s.lyrics, len(lines), func(i int) {
 		line := lines[i]
 		fill := a.materialTone(materialRail)
@@ -335,13 +344,17 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 			ink = p.text
 		}
 		row.Radius(12).Background(fill).Children(func() {
-			original := ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
+			if rest && i == at {
+				a.instrumentalNotes(c, gap, 16, ink)
+				return
+			}
+			original := a.lyricText(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
 				FontSize(16).FontWeight(680).TextColor(ink).Description(line.Translation)
 			if i == at {
 				original.Current(ui.CurrentItem)
 			}
 			if line.Translation != "" {
-				ui.Text(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().
+				a.lyricText(c, line.Translation).Direction(lyricDirection(line.Translation)).FillWidth().
 					TextAlign(lyricTranslationAlignment(line.Text, line.Translation)).FontSize(12).TextColor(ink).AccessHidden(true)
 			}
 		})
@@ -373,7 +386,7 @@ func (a *app) materialCompanionCover(c *ui.Context, source, label string, side, 
 }
 
 func (a *app) materialCompanionQueueList(c *ui.Context) {
-	p, s, pl := a.pal, &a.materialCompanion, a.pl
+	p, s, pl := a.pal, &a.materialCompanion, a.playbackPlayer()
 	order, at := pl.PlayOrder()
 	tracks := pl.Queue()
 	first := min(len(order), max(0, at+1))

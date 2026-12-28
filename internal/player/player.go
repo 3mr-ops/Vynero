@@ -72,6 +72,9 @@ type Player struct {
 	// plays changed.
 	Changed func()
 	Control func(string, any) bool
+	// A presentation has no provider resolver or global system endpoints.
+	localPresentation bool
+	MediaTarget       func() *Player
 	// ConfirmGapless checks that a controller owns a matching automatic transition.
 	ConfirmGapless func(current, next spotify.Track) bool
 
@@ -93,10 +96,15 @@ type Player struct {
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
-	crossfade float64
-	crossing  time.Duration
-	overlap   float64
-	rate      float64 // how fast episodes play, 0 as 1; songs play at their own pace
+	crossfade   float64
+	autoMix     AutoMixMode
+	mixOutput   *webOut
+	mixSent     AutoMixMode
+	mixLead     float64
+	mixSentLead float64
+	crossing    time.Duration
+	overlap     float64
+	rate        float64 // how fast episodes play, 0 as 1; songs play at their own pace
 
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
@@ -190,17 +198,23 @@ func New(post func(func())) *Player {
 	p := &Player{post: post, at: -1, volume: 0.8, lyricsTW: traditional()}
 	// The media keys, and the controls of Control Center.
 	mygo.NowPlaying.OnCommand(func(cmd mygo.MediaCommand, pos time.Duration) {
+		target := p
+		if p.MediaTarget != nil {
+			if other := p.MediaTarget(); other != nil {
+				target = other
+			}
+		}
 		switch cmd {
 		case mygo.MediaPlay, mygo.MediaPause:
-			if (cmd == mygo.MediaPlay) != p.playing {
-				p.TogglePlay()
+			if (cmd == mygo.MediaPlay) != target.playing {
+				target.TogglePlay()
 			}
 		case mygo.MediaNext:
-			p.Next()
+			target.Next()
 		case mygo.MediaPrevious:
-			p.Prev()
+			target.Prev()
 		case mygo.MediaSeek:
-			p.Seek(pos)
+			target.Seek(pos)
 		}
 		p.post(func() {})
 	})
@@ -209,6 +223,10 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	if p.localPresentation {
+		return
+	}
+	p.syncAutoMix()
 	p.updateIdle()
 	if p.media != nil && p.out != nil && !p.showsVideo {
 		p.mediaAhead()
@@ -600,6 +618,14 @@ func (p *Player) PlayQueue(tracks []spotify.Track, start int) {
 // PlayQueueInContext carries a real collection URI into Spotify Connect.
 // Return true only if this player installed the queue synchronously.
 func (p *Player) PlayQueueInContext(tracks []spotify.Track, start int, contextURI string) bool {
+	if p.localPresentation {
+		return false
+	}
+	for _, t := range tracks {
+		if t.Local {
+			return false
+		}
+	}
 	if len(tracks) == 0 {
 		return false
 	}
@@ -823,6 +849,9 @@ func (p *Player) upcoming() []spotify.Track {
 // Connect, Spotify is asked to queue it: what it holds is what plays next,
 // and put here only, tr was gone at its next word.
 func (p *Player) PlayNext(tr spotify.Track) {
+	if tr.Local || p.localPresentation {
+		return
+	}
 	if p.at < 0 || len(p.order) == 0 {
 		p.PlayQueue([]spotify.Track{tr}, 0)
 		return
@@ -856,6 +885,9 @@ func (p *Player) PlayNext(tr spotify.Track) {
 // here is then what is left of the playlist playing, and a song further
 // down it was turned away as queued.
 func (p *Player) AddToQueue(tr spotify.Track) bool {
+	if tr.Local || p.localPresentation {
+		return false
+	}
 	if p.at < 0 || len(p.order) == 0 {
 		p.PlayQueue([]spotify.Track{tr}, 0)
 		return true
@@ -980,6 +1012,9 @@ func (p *Player) Queue() []spotify.Track { return p.queue }
 // Playing reports what the listener wants: false while paused.
 func (p *Player) Playing() bool { return p.playing }
 
+// OutputPlaying includes the fade-out interval while the underlying output is still playing.
+func (p *Player) OutputPlaying() bool { return p.out != nil && p.out.Playing() }
+
 // Loading reports whether the current track is still loading.
 func (p *Player) Loading() bool { return p.loading || p.awaiting }
 
@@ -1057,6 +1092,10 @@ func (p *Player) Prev() {
 // PrevTrack plays the track before this one, however far this one has
 // played, as flicking the cover back does.
 func (p *Player) PrevTrack() {
+	if p.localPresentation {
+		p.control("prev_track", nil)
+		return
+	}
 	if p.control("skip_prev", nil) {
 		return
 	}
@@ -1359,6 +1398,9 @@ func (p *Player) Duration() time.Duration {
 // moving with the position, and still while paused.
 func (p *Player) Levels() ([Bands]float32, bool) {
 	var lv [Bands]float32
+	if p.localPresentation {
+		return lv, false
+	}
 	if p.out == nil || !p.playing {
 		return lv, false
 	}
@@ -1648,6 +1690,9 @@ func (p *Player) VideoNext() {
 // SetVideo plays music videos rather than the songs, or the songs again:
 // the current track's from where it is, and the tracks after it.
 func (p *Player) SetVideo(on bool) {
+	if p.localPresentation {
+		return
+	}
 	if p.video == on {
 		return
 	}
@@ -1876,6 +1921,9 @@ func (p *Player) BundledTranslationReady() {
 // when the interface language changes whether they are written in
 // Traditional Chinese; other switches leave them as they are.
 func (p *Player) ReloadLyrics() {
+	if p.localPresentation {
+		return
+	}
 	tw := traditional()
 	if tw == p.lyricsTW {
 		return
@@ -1887,6 +1935,9 @@ func (p *Player) ReloadLyrics() {
 // RetryMissingLyrics retries a finished empty result on explicit user action.
 // Never discard an existing lyric result or overlap a pending lookup.
 func (p *Player) RetryMissingLyrics() bool {
+	if p.localPresentation {
+		return false
+	}
 	if p.track == nil || p.track.ID == "" || p.track.Episode || !p.lyricsLoaded || len(p.lyrics) != 0 {
 		return false
 	}

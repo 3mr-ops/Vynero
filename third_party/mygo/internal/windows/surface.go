@@ -27,6 +27,7 @@ var (
 	procBeginPaint            = user32.NewProc("BeginPaint")
 	procEndPaint              = user32.NewProc("EndPaint")
 	procRedrawWindow          = user32.NewProc("RedrawWindow")
+	procGetUpdateRect         = user32.NewProc("GetUpdateRect")
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
 	procGetDoubleClickTime    = user32.NewProc("GetDoubleClickTime")
 	procGetMessageTime        = user32.NewProc("GetMessageTime")
@@ -183,6 +184,7 @@ type surface struct {
 	// (drawHidden). revealing tells that the window, cloaked, waits for
 	// DWM to compose the first frame that showed in it (reveal).
 	drawn, cloaked, hiddenFrame, revealing bool
+	priorityFrameQueued                    bool
 
 	// bg is the content's background (SetBackground), and bgBrush a brush
 	// of it while it is opaque, which fills what the window shows beyond
@@ -283,6 +285,26 @@ func (s *surface) RequestFrame() {
 	if !s.hiddenFrame && s.unpainted() {
 		s.hiddenFrame = true
 		s.w.b.post(s.drawHidden)
+	} else if s.w.opts.PriorityOverlayFrames && s.w.opts.Transparent && s.w.ignoreMouse && !s.priorityFrameQueued && s.w.IsVisible() && !s.Occluded() {
+		// WM_PAINT is generated only when no other messages are waiting.
+		// A busy foreground player can therefore starve an independently
+		// animated overlay even after its renderer is ready. Post one
+		// coalesced normal-priority request; don't paint synchronously
+		// from a Draw callback or bypass the paced display wait.
+		s.priorityFrameQueued = true
+		s.w.b.post(s.drawPriorityOverlay)
+	}
+}
+
+func (s *surface) drawPriorityOverlay() {
+	s.priorityFrameQueued = false
+	if s.w.closed || s.w.b.surfaces[s.hwnd] != s || !s.w.IsVisible() || s.Occluded() {
+		return
+	}
+	// A normal WM_PAINT or queued display-ready frame may already have
+	// validated it. Avoid creating a redundant invalidation in that case.
+	if r, _, _ := procGetUpdateRect.Call(s.hwnd, 0, 0); r != 0 {
+		procRedrawWindow.Call(s.hwnd, 0, 0, rdwUpdateNow)
 	}
 }
 
@@ -451,7 +473,13 @@ func (s *surface) drawNow() {
 // Occluded reports whether nothing of the window shows on screen: while it
 // is minimized. Windows covered by others, or on another virtual desktop,
 // show.
-func (s *surface) Occluded() bool { return s.w.state == sizeMinimized }
+func (s *surface) Occluded() bool {
+	// Narrow opt-in overlays are also explicitly hidden during fullscreen,
+	// taskbar auto-hide or collisions. Their continuous painters must not
+	// run a refresh loop in that state; the first hidden frame is still
+	// allowed by windowHost.occluded's first-frame gate.
+	return s.w.state == sizeMinimized || s.w.opts.PriorityOverlayFrames && !s.w.IsVisible()
+}
 
 // RefreshRate returns the refresh rate of the monitor showing the window,
 // in its current display mode.

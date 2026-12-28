@@ -236,17 +236,17 @@ func (a *app) paintJewelDiscMotion(p *ui.Painter, r ui.Rect, source string, art 
 		}
 		s.shown = bmp
 	}
-	playing := a.pl.Playing() && a.pl.Ready() && !a.pl.Loading()
+	playing := a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading()
 	// The loading gap of a skip is not a user pause. Let the turn
 	// coast through the short artwork handoff, then settle if the
 	// player is still waiting instead of requesting idle paint.
-	if !playing && a.pl.Playing() && a.pl.Loading() && s.running &&
+	if !playing && a.playbackPlayer().Playing() && a.playbackPlayer().Loading() && s.running &&
 		now.Sub(s.waitingAt) < jewelDissolve {
 		playing = true
 	}
 	var position, duration time.Duration
 	if playing && !hidden && !reduced {
-		position, duration = a.pl.Position(), a.pl.Duration()
+		position, duration = a.playbackPlayer().Position(), a.playbackPlayer().Duration()
 	}
 	angle := s.spin(p, playing, hidden, position, duration)
 	neutral := jewelPrismTones(d)

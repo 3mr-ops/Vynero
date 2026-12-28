@@ -202,7 +202,8 @@ func TestPixelDeckKeepsCurrentLyricInView(t *testing.T) {
 			a.settings.LyricsLanguage = "off"
 			a.settings.LyricsStyle = "classic"
 			a.settings.GlassIntensity, a.settings.Fog = 0, false
-			words := "An orchestra across the river turned at midnight"
+			// This line fits Standard’s wider current-font reader but wraps in the Deck.
+			words := "An orchestra crosses the river"
 			if rtl {
 				words = "\u0639\u0644\u0649 \u0636\u0641\u0629 \u0627\u0644\u0646\u0647\u0631 \u0627\u0644\u0642\u062f\u064a\u0645 \u0646\u0633\u0645\u0639 \u0645\u0648\u0633\u064a\u0642\u0649 \u0627\u0644\u0644\u064a\u0644"
 			}
@@ -280,7 +281,7 @@ func TestPixelDeckKeepsCurrentLyricInView(t *testing.T) {
 			// arrival still anchors the same playback clock, not older lines.
 			a.pl.SetLyrics(nil)
 			choose("Pixel Deck")
-			if !v.HasText(l10n.T("Lyrics unavailable")) || v.HasText(lines[sung+1].Text) {
+			if v.HasText(l10n.T("Lyrics unavailable")) || v.HasText(lines[sung+1].Text) {
 				t.Fatal("Pixel Deck displayed stale lyrics while no lines were loaded")
 			}
 			a.pl.SetLyrics(lines)

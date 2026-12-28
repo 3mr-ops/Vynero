@@ -91,13 +91,13 @@ func (a *app) carouselVisualOwner() (s *connectState, device, user, scope string
 	s.mu.RLock()
 	device = s.cluster.Active
 	s.mu.RUnlock()
-	if device == "" && s.ref != nil && !a.pl.IsRemote() {
+	if device == "" && s.ref != nil && !a.playbackPlayer().IsRemote() {
 		device = s.client.ID
 	}
 	if device == "" {
 		return
 	}
-	scope = a.activeCollectionURI()
+	scope = a.presentationCollection()
 	// This monotonic epoch handles explicit play/real transfers even when an
 	// intermediate event never gets a frame; it is not bumped by normal skips.
 	epoch = s.jewelRearEpoch
@@ -166,14 +166,14 @@ func (a *app) carouselRememberIntent(pos int, track *spotify.Track) {
 	}
 	s, device, user, scope, epoch, ok := a.carouselVisualOwner()
 	if !ok || mem.connect != s || mem.device != device || mem.user != user || mem.epoch != epoch || mem.verified.scope != scope ||
-		!a.carouselVisualConfirmed(s, a.pl.Current(), scope) {
+		!a.carouselVisualConfirmed(s, a.playbackPlayer().Current(), scope) {
 		return
 	}
-	q := a.pl.Queue()
-	order, at := a.pl.PlayOrder()
+	q := a.playbackPlayer().Queue()
+	order, at := a.playbackPlayer().PlayOrder()
 	prev := [3]spotify.Track{}
 	if at == 0 {
-		prev = a.carouselProviderPrevious(a.pl.Current())
+		prev = a.carouselProviderPrevious(a.playbackPlayer().Current())
 	}
 	_, _, actual, found := carouselSlot(q, order, pos, true, &prev)
 	if !found || !previousOccurrence(*actual, *track) {

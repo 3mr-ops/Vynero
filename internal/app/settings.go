@@ -26,6 +26,7 @@ type settings struct {
 	LyricsEngine         string `json:"lyricsEngine,omitempty"`
 	LyricsSourceLanguage string `json:"lyricsSourceLanguage,omitempty"`
 	LyricsTheme          string `json:"lyricsTheme,omitempty"`
+	LyricsTextSize       string `json:"lyricsTextSize,omitempty"`
 	LyricsStyle          string `json:"lyricsStyle,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
@@ -75,6 +76,7 @@ type settings struct {
 	GlassIntensity        float64                  `json:"glassIntensity"`
 	FixedAlbumColors      bool                     `json:"fixedAlbumColors,omitempty"`
 	SidebarCollapsed      bool                     `json:"sidebarCollapsed,omitempty"`
+	SidebarOrder          []string                 `json:"sidebarOrder,omitempty"`
 	HiddenSidebar         []string                 `json:"hiddenSidebar,omitempty"`
 	HiddenPlaylists       []string                 `json:"hiddenPlaylists,omitempty"`
 	HidePlaylistDates     map[string]bool          `json:"hidePlaylistDates,omitempty"`
@@ -133,7 +135,10 @@ type settings struct {
 	EQ      bool       `json:"eq"`
 	EQGains [6]float64 `json:"eqGains,omitempty"`
 	// Crossfade is how many seconds a song overlaps the next, 0 for none.
-	Crossfade float64 `json:"crossfade,omitempty"`
+	Crossfade                  float64 `json:"crossfade,omitempty"`
+	AutoMix                    string  `json:"autoMix,omitempty"`
+	AutoMixLead                float64 `json:"autoMixLead,omitempty"`
+	LocalAdaptiveTransitionOff bool    `json:"localAdaptiveTransitionOff,omitempty"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
 	// PodcastRate is how fast episodes play, 0 at their own pace.
@@ -179,9 +184,12 @@ type settings struct {
 	path         string // where they were loaded from, and are saved to
 	m2mInstalled bool   // checked at startup or after explicit setup
 
-	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
-	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
-	TaskbarLyricsFont         string `json:"taskbarLyricsFont,omitempty"`
+	TaskbarLyricsBackground   string  `json:"taskbarLyricsBackground,omitempty"`
+	TaskbarLyricsMotion       string  `json:"taskbarLyricsMotion,omitempty"`
+	TaskbarLyricsPresentation string  `json:"taskbarLyricsPresentation,omitempty"`
+	LyricsArabicFont          string  `json:"lyricsArabicFont,omitempty"`
+	TaskbarLyricsFont         string  `json:"taskbarLyricsFont,omitempty"`
+	TaskbarLyricsScale        float64 `json:"taskbarLyricsScale,omitempty"`
 }
 
 func (s settings) lyricsOptions() player.LyricsOptions {
@@ -194,7 +202,7 @@ func (s settings) lyricsOptions() player.LyricsOptions {
 
 func defaultSettings() settings {
 	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
-		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true}
+		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true, AutoMixLead: 3}
 }
 
 func settingsPath() (string, error) {
@@ -226,6 +234,8 @@ func loadSettings() settings {
 		s.OnboardingTourCompleted = true
 	}
 	s.Zoom = normalizeInterfaceZoom(s.Zoom)
+	s.TaskbarLyricsScale = s.taskbarLyricsScaleValue()
+	s.restoreTaskbarStudioChoices()
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"
 	}

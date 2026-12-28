@@ -24,7 +24,7 @@ import (
 	"vinyl/internal/spotify"
 )
 
-//go:embed web/player.html web/hls.min.js
+//go:embed web/player.html web/automix.js web/hls.min.js
 var webFiles embed.FS
 
 // Web plays tracks in a web view that never shows, whose key system
@@ -50,13 +50,15 @@ type Web struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	mu            sync.Mutex
-	browserErr    string
-	gen           int
-	outs          map[int]*webOut
-	prepared      *webOut
-	preparedMedia *spotify.Media
-	armedFrom     int
+	localPauseTicket string // one-time renderer acknowledgement, guarded by mu
+	localPauseDone   bool
+	mu               sync.Mutex
+	browserErr       string
+	gen              int
+	outs             map[int]*webOut
+	prepared         *webOut
+	preparedMedia    *spotify.Media
+	armedFrom        int
 	// heads are the starts of files fetched ahead of playing (Prefetch).
 	heads []*head
 
@@ -472,6 +474,10 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		json.NewEncoder(rw).Encode(command)
+	case p == "/automix.js":
+		b, _ := webFiles.ReadFile("web/automix.js")
+		rw.Header().Set("Content-Type", "text/javascript")
+		rw.Write(b)
 	case p == "/hls.js":
 		b, _ := webFiles.ReadFile("web/hls.min.js")
 		rw.Header().Set("Content-Type", "text/javascript")
@@ -509,6 +515,12 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}
 		if e.Type == "ready" {
 			w.once.Do(func() { close(w.ready) })
+		} else if e.Type == "local-pause-ready" {
+			w.mu.Lock()
+			if e.Msg != "" && e.Msg == w.localPauseTicket {
+				w.localPauseDone = true
+			}
+			w.mu.Unlock()
 		} else if o := w.out(e.Gen); o != nil {
 			o.event(e.Type, time.Duration(e.T*float64(time.Second)), e.Msg, e.Seq)
 		}
@@ -655,6 +667,7 @@ func (w *Web) forward(rw http.ResponseWriter, r *http.Request, method, target st
 // webOut is one track in the page, which reports where it is a few times
 // a second: in between, its position moves on with the clock.
 type webOut struct {
+	mixRoute string // reported by the active render graph; guarded by mu
 	w        *Web
 	gen      int
 	dur      time.Duration
@@ -903,6 +916,12 @@ func (o *webOut) event(kind string, t time.Duration, msg string, seq int) {
 	var end func()
 	var system string
 	switch kind {
+	case "mix-route":
+		if msg == "effects" || msg == "transport" {
+			o.mixRoute = msg
+		}
+		o.mu.Unlock()
+		return
 	case "time", "seeked":
 	case "playing":
 		o.running = true

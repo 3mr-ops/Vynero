@@ -34,14 +34,14 @@ func TestSpinningCoversDoNotBuildFramesWithoutAPlaybackClock(t *testing.T) {
 				t.Fatal("fixture is not waiting without a playback clock")
 			}
 			const side = 132
-			cover := folderStackSyntheticBitmap(1)
+			cover := &artwork{bmp: folderStackSyntheticBitmap(1)}
 			builds := 0
 			v := ui.NewTesterWith(func(c *ui.Context) {
 				builds++
 				c.Root().Background(ui.Hex("#1B1E26"))
 				a.pal = paletteFor(c.Theme())
 				ui.Box(c).Size(side, side).Children(func() {
-					a.styledCover(c, tc.style, cover, side, 1, true)
+					a.styledCover(c, tc.style, a.pl.Current(), cover, side, 1, true)
 				})
 			}, side, side, ui.TesterOptions{Dark: true, Now: time.Unix(400, 0)})
 			if tc.lang == "ar" {

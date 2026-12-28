@@ -1,0 +1,336 @@
+<!doctype html><meta charset="utf-8"><title>Vynero Local Audio</title>
+<script src="./automix.js"></script>
+<script>
+'use strict';
+let gen=0,id=0,base=null,plan=null,mixing=false,want=false,volume=.6;
+let karaokePending=null,karaokeVocals=1,karaokeInstruments=1;
+let endingMode="",endingLead=3,ending=null,localAudioContext=null,blendMaster=null;
+const emit=(kind,more={})=>{
+ fetch('./event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,gen,id,position:mixing&&plan?(plan.start+clipPosition(plan)):(base?.currentTime||0),duration:base&&Number.isFinite(base.duration)?base.duration:0,playing:want,...more})}).catch(()=>{});
+};
+// This graph is only created for selected local file elements. It never
+// receives provider audio. Restoring it cannot change the original source.
+function resetEnding(){
+ if(!ending)return;
+ const e=ending;ending=null;
+ if(e.graph)e.graph.close();
+ e.a.playbackRate=1;e.a.preservesPitch=true;e.a.volume=volume;
+}
+function tickEnding(){
+ if(!base||base._karaoke||!want||base.paused||base.seeking||mixing||plan||!endingMode||!Number.isFinite(base.duration)){
+   resetEnding();return
+ }
+ const mode=AutoMix.choose(endingMode,base.duration,true);
+ const span=Math.min(base.duration/2,endingLead),left=base.duration-base.currentTime;
+ if(left>span||left<0){resetEnding();return}
+ if(!ending){
+  const e={a:base,mode,graph:null};
+  if(AutoMix.wet(mode)){
+   try{
+    if(!localAudioContext)localAudioContext=new AudioContext();
+    localAudioContext.resume().catch(()=>{});
+    if(!base._fxSource){base._fxSource=localAudioContext.createMediaElementSource(base);base._fxSource.connect(localAudioContext.destination)}
+    e.graph=AutoMix.graph(localAudioContext,base._deckGain||base._fxSource,base._deckGain?blendMaster:localAudioContext.destination,mode);
+    if(!e.graph)return;
+   }catch{return}
+  }
+  ending=e;if(mode==="tape")base.preservesPitch=false;
+ }
+ const e=ending,p=Math.max(0,Math.min(1,1-left/span)),shape=AutoMix.shape(e.mode,p);
+ if(e.graph)e.graph.update(p);if(e.mode==="tape")base.playbackRate=shape.rate;
+ base.volume=volume*shape.gain;
+}
+
+function release(a){if(a){if(a._karaoke){for(const node of a._karaoke.nodes){try{node.disconnect()}catch{}}}if(ending?.a===a)resetEnding();if(a._deckGain){try{a._deckGain.disconnect()}catch{}}if(a._fxSource){try{a._fxSource.disconnect()}catch{}}a.pause();a.removeAttribute('src');a.load()}}
+function audio(i){const a=new Audio();a.preload='auto';a.volume=volume;a.src='./audio/'+i;return a}
+function clearPlan(){
+ if(plan){
+  const p=plan;plan=null;cancelClip(p);
+  p.abort.abort();release(p.next);
+  for(const node of [p.clipFade,p.clipVolume]){try{node?.disconnect()}catch{}}
+ }
+ mixing=false;
+ if(base?._deckGain){base._deckGain.gain.cancelScheduledValues(localAudioContext.currentTime);base._deckGain.gain.value=1}
+}
+function stop(){want=false;cancelKaraokePending();resetEnding();clearPlan();release(base);base=null;id=0;emit('state')}
+function setTime(a,t){if(!a)return;t=Math.max(0,Number.isFinite(t)?t:0);try{a.currentTime=t}catch{}}
+function bind(a,g,i){
+ a.addEventListener('loadedmetadata',()=>{if(a===base&&g===gen&&i===id)emit('state')});
+ a.addEventListener('ended',()=>{if(a===base&&g===gen&&i===id&&!mixing){want=false;resetEnding();emit('ended')}});
+ a.addEventListener('error',()=>{if(a===base&&g===gen&&i===id){if(a._karaoke){restoreOriginal("karaoke-error");return}want=false;emit('error')}});
+ a.addEventListener('playing',()=>{if(a===base&&g===gen&&i===id&&!mixing)emit('state')});
+}
+function attempt(a){a.play().catch(()=>{if(a===base){if(a._karaoke){restoreOriginal("karaoke-error");return}want=false;emit('error')}})}
+function load(g,i,t=0,play=true){
+ stop();gen=g;id=i;base=audio(i);want=!!play;
+ bind(base,g,i);
+ if(t>0){const target=base;target.addEventListener('loadedmetadata',()=>{if(target===base)setTime(target,t)},{once:true})}
+ if(want)attempt(base);emit('state');
+}
+// A single quad media element drives both component channels on the same
+// clock. We never allow the packed asset to play into a surround downmix.
+function cancelKaraokePending(){if(karaokePending){release(karaokePending.a);karaokePending=null}}
+function karaokeLevels(g,v,i){
+ if(g!==gen)return;
+ karaokeVocals=Math.max(0,Math.min(1,v));
+ karaokeInstruments=Math.max(0,Math.min(1,i));
+ const k=base?._karaoke;
+ if(!k)return;
+ const t=localAudioContext.currentTime;
+ // accompaniment + residual vocals, preserving the original at 100+100.
+ const norm=Math.max(1,karaokeVocals+Math.abs(karaokeInstruments-karaokeVocals));
+ k.original.gain.setTargetAtTime(karaokeVocals/norm,t,.012);
+ k.instrument.gain.setTargetAtTime((karaokeInstruments-karaokeVocals)/norm,t,.012);
+}
+function restoreOriginal(kind){
+ cancelKaraokePending();
+ if(!base?._karaoke){emit(kind);return}
+ const old=base,time=old.currentTime;
+ base=audio(id);release(old);bind(base,gen,id);
+ const original=base;
+ original.addEventListener("loadedmetadata",()=>{if(original===base){setTime(original,time);if(want)attempt(original);emit(kind)}},{once:true});
+ original.addEventListener("error",()=>{if(original===base)emit(kind)},{once:true});
+}
+function karaoke(g,i,asset,v,inst){
+ if(g!==gen||id!==i||!base||mixing||base._karaoke)return;
+ cancelKaraokePending();clearPlan();resetEnding();
+ let a;
+ try{
+  a=audio(asset);
+  if(!localAudioContext)localAudioContext=new AudioContext();
+  const ctx=localAudioContext,src=ctx.createMediaElementSource(a),split=ctx.createChannelSplitter(4);
+  const orig=ctx.createChannelMerger(2),accomp=ctx.createChannelMerger(2),original=ctx.createGain(),instrument=ctx.createGain();
+  a._karaoke={nodes:[src,split,orig,accomp,original,instrument],original,instrument};
+  src.connect(split);split.connect(orig,0,0);split.connect(orig,1,1);split.connect(accomp,2,0);split.connect(accomp,3,1);
+  orig.connect(original);accomp.connect(instrument);
+  original.connect(ctx.destination);instrument.connect(ctx.destination);
+  karaokeLevels(g,v,inst);
+  original.gain.value=karaokeVocals;instrument.gain.value=karaokeInstruments-karaokeVocals;
+  const job={a,gen:g,id:i};karaokePending=job;
+  const failed=()=>{if(karaokePending===job){cancelKaraokePending();emit("karaoke-error")}};
+  a.addEventListener("error",failed,{once:true});
+  setTimeout(failed,12000);
+  a.addEventListener("loadedmetadata",()=>{
+   if(karaokePending!==job)return;
+   if(!Number.isFinite(a.duration)||!base||!Number.isFinite(base.duration)||Math.abs(a.duration-base.duration)>.35){failed();return}
+   ctx.resume().then(()=>{
+    if(karaokePending!==job||gen!==g||id!==i)return;
+    if(ctx.state!=="running"){failed();return}
+    const old=base,t=old.currentTime;karaokePending=null;
+    base=a;setTime(a,t);release(old);bind(a,g,i);karaokeLevels(g,karaokeVocals,karaokeInstruments);
+    if(want)attempt(a);emit("karaoke-ready");
+   }).catch(failed);
+  },{once:true});
+ }catch{release(a);cancelKaraokePending();emit("karaoke-error")}
+}
+// The bounded model clip is decoded before its cue, then scheduled on the
+// same Web Audio clock as the deck gains. The next original decoder is
+// warmed and started muted before the clip ends; there is no play()/seek()
+// call at the audible incoming boundary. These nodes receive local files only.
+const spliceRamp=.014, launchLead=.012, preroll=.95;
+function deckRoute(a,level){
+ const ctx=localAudioContext;
+ if(!blendMaster){blendMaster=ctx.createGain();blendMaster.connect(ctx.destination)}
+ if(!a._deckGain){
+  if(!a._fxSource)a._fxSource=ctx.createMediaElementSource(a);
+  else {try{a._fxSource.disconnect(ctx.destination)}catch{}}
+  a._deckGain=ctx.createGain();a._fxSource.connect(a._deckGain);a._deckGain.connect(blendMaster);
+ }
+ a._deckGain.gain.cancelScheduledValues(ctx.currentTime);a._deckGain.gain.value=level;
+}
+function clipPosition(p){
+ if(!p)return 0;
+ return Math.min(p.duration,Math.max(0,p.source?p.offset+Math.max(0,localAudioContext.currentTime-p.when):p.offset||0))
+}
+function cancelClip(p){
+ if(p.source){const node=p.source;p.source=null;try{node.stop()}catch{};try{node.disconnect()}catch{}}
+ if(p.clipFade){p.clipFade.gain.cancelScheduledValues(localAudioContext.currentTime);p.clipFade.gain.value=0}
+ p.armed=false;p.endArmed=false;
+}
+function gainRamp(g,from,to,when,end){
+ g.cancelScheduledValues(localAudioContext.currentTime);g.setValueAtTime(from,when);g.linearRampToValueAtTime(to,end);
+}
+function miss(p){
+ if(plan!==p)return;
+ const alreadyMixing=mixing;
+ clearPlan();
+ if(alreadyMixing&&want&&base)attempt(base);
+ emit('plan-missed');
+}
+function prepare(g,old,next,clip,start,resume,duration){
+ if(g!==gen||id!==old||!base||base._karaoke||karaokePending||mixing||!Number.isFinite(start)||!Number.isFinite(resume)||!Number.isFinite(duration)||duration<=0||duration>16)return;
+ clearPlan();resetEnding();
+ if(base.currentTime>=start-.12){emit('plan-missed');return}
+ const p={nextID:next,next:audio(next),start,resume,duration,ready:false,seekIntent:false,buffer:null,primed:false,abort:new AbortController(),offset:0,source:null,armed:false,endArmed:false,nextStarted:false,nextSeeked:false,fadeOutBaseAt:0};
+ plan=p;
+ p.next.addEventListener('error',()=>{if(plan===p&&!mixing)miss(p)});
+ p.preRoll=Math.min(preroll,Math.max(0,resume));p.preCue=Math.max(0,resume-p.preRoll);
+ const warm=()=>{
+  if(plan!==p||p.priming||p.primed||!p.next._deckGain||p.next.readyState<2||p.next.seeking)return;
+  p.priming=true;
+  // Prime the real native decoder on an inaudible gain path now. Returning
+  // to the pre-roll cue after play() resolves is deliberately not audible.
+  p.next.play().then(()=>{
+   if(plan!==p)return;
+   p.next.pause();setTime(p.next,p.preCue);p.primed=true;p.priming=false;
+  }).catch(()=>miss(p));
+ };
+ p.next.addEventListener('canplay',warm);
+ p.next.addEventListener('seeked',warm);
+ (async()=>{
+  try{
+   if(!localAudioContext)localAudioContext=new AudioContext();
+   const ctx=localAudioContext;
+   await ctx.resume();
+   if(plan!==p)return;
+   if(ctx.state!=='running')throw Error('audio clock unavailable');
+   deckRoute(base,1);deckRoute(p.next,0);
+   p.clipFade=ctx.createGain();p.clipVolume=ctx.createGain();p.clipFade.gain.value=0;p.clipVolume.gain.value=volume;
+   p.clipFade.connect(p.clipVolume);p.clipVolume.connect(blendMaster);
+   if(p.next.readyState>=1)setTime(p.next,p.preCue);
+   else p.next.addEventListener('loadedmetadata',()=>{if(plan===p)setTime(p.next,p.preCue)},{once:true});
+   warm();
+   const response=await fetch('./audio/'+clip,{signal:p.abort.signal});
+   if(!response.ok)throw Error('local segment unavailable');
+   const raw=await response.arrayBuffer();
+   if(raw.byteLength>8*1024*1024)throw Error('local segment too large');
+   const buffer=await ctx.decodeAudioData(raw);
+   if(plan!==p)return;
+   if(Math.abs(buffer.duration-duration)>.025)throw Error('local segment length mismatch');
+   p.buffer=buffer;p.duration=buffer.duration;
+  }catch{miss(p)}
+ })();
+}
+function beginClip(p,offset,when,fromBase){
+ const ctx=localAudioContext;
+ cancelClip(p);
+ p.offset=Math.max(0,Math.min(p.duration-.001,offset));p.when=when;
+ p.endAt=when+p.duration-p.offset;p.armed=true;
+ const node=ctx.createBufferSource();node.buffer=p.buffer;node.connect(p.clipFade);p.source=node;
+ // The fade only de-clicks the two already aligned dry splice samples.
+ // Playback audio outside these 14 ms ramps is not overlapped.
+ gainRamp(p.clipFade.gain,0,1,when,Math.min(p.endAt,when+spliceRamp));
+ if(fromBase){
+  gainRamp(base._deckGain.gain,1,0,when,when+spliceRamp);
+  p.fadeOutBaseAt=when+spliceRamp;
+ }else p.fadeOutBaseAt=0;
+ node.onended=()=>{
+  if(plan!==p||p.source!==node||!want)return;
+  try{node.disconnect()}catch{}
+  adoptIncoming(p);
+ };
+ node.start(when,p.offset);
+}
+function startNext(p,left){
+ if(p.nextStarted)return;
+ p.nextStarted=true;p.nextSeeked=false;
+ // A short head start covers ordinary decoder startup variance. Alignment
+ // below corrects while this deck remains muted, not at the audible splice.
+ const target=Math.max(0,p.resume-left+.06);
+ if(Math.abs(p.next.currentTime-target)>.085)setTime(p.next,target);
+ p.next.playbackRate=1;
+ p.next.play().catch(()=>{if(plan===p)p.nextStarted=false});
+}
+function alignNext(p,left){
+ const ctx=localAudioContext;
+ if(!p.nextStarted&&left<=Math.max(.24,p.preRoll))startNext(p,left);
+ if(!p.nextStarted||p.next.paused||p.next.seeking||p.next.readyState<2)return;
+ const drift=p.next.currentTime-(p.resume-left);
+ if(!p.nextSeeked&&left>.3&&Math.abs(drift)>.09){
+  p.nextSeeked=true;setTime(p.next,Math.max(0,p.resume-left+.018));return;
+ }
+ if(p.endArmed)return;
+ // Correct small pre-roll error gradually; pitch is preserved and any
+ // correction occurs exclusively on the muted decoder.
+ p.next.playbackRate=left>.09?Math.max(.82,Math.min(1.18,1-drift/Math.max(.17,left-.04))):1;
+ if(left<=.075 && Math.abs(drift)<.09){
+  p.next.playbackRate=1;p.endArmed=true;
+  const when=Math.max(ctx.currentTime+.002,p.endAt-spliceRamp);
+  const end=Math.max(when+.003,p.endAt);
+  p.spliceError=drift;
+  gainRamp(p.clipFade.gain,1,0,when,end);
+  gainRamp(p.next._deckGain.gain,0,1,when,end);
+ }
+}
+function adoptIncoming(p){
+ if(plan!==p)return;
+ const ctx=localAudioContext,previous=base,incoming=p.next;
+ // Normal case: the warmed incoming decoder is already running and its
+ // gain has already arrived at unity on the audio thread. No pause/seek.
+ const aligned=p.endArmed&&!incoming.paused&&!incoming.seeking;
+ plan=null;mixing=false;p.source=null;
+ if(!aligned){
+  incoming._deckGain.gain.cancelScheduledValues(ctx.currentTime);
+  incoming._deckGain.gain.value=1;
+  if(incoming.paused||incoming.seeking||Math.abs(incoming.currentTime-p.resume)>.12){
+   setTime(incoming,p.resume);if(want)attempt(incoming);
+  }
+ }
+ incoming.playbackRate=1;
+ base=incoming;id=p.nextID;bind(base,gen,id);
+ release(previous);
+ for(const node of [p.clipFade,p.clipVolume]){try{node.disconnect()}catch{}}
+ emit('advanced');
+}
+function pauseClip(p){
+ const offset=clipPosition(p);cancelClip(p);
+ p.offset=offset;p.next.pause();p.nextStarted=false;p.nextSeeked=false;
+ if(p.next._deckGain){p.next._deckGain.gain.cancelScheduledValues(localAudioContext.currentTime);p.next._deckGain.gain.value=0}
+}
+function tickPlan(){
+ const p=plan;if(!p||!base)return;
+ const ctx=localAudioContext;
+ const ready=!!(p.buffer&&ctx?.state==='running'&&p.primed&&p.next.readyState>=2&&!p.next.seeking);
+ if(ready&&!p.ready){p.ready=true;emit('plan-ready')}
+ if(!want)return;
+ if(p.armed){
+  if(ctx.currentTime>=p.when&&!mixing){
+   mixing=true;emit('mixing',{next:p.nextID});
+  }
+  if(p.fadeOutBaseAt&&ctx.currentTime>=p.fadeOutBaseAt){base.pause();p.fadeOutBaseAt=0}
+  if(mixing){
+   const left=Math.max(0,p.endAt-ctx.currentTime);
+   alignNext(p,left);
+  }
+  return;
+ }
+ if(mixing||base.paused||base.seeking)return;
+ const dt=base.currentTime-p.start;
+ const grace=p.seekIntent?Math.max(.35,p.duration-.04):.35;
+ if(dt>grace){miss(p);return}
+ // Arm in advance, not just after the outgoing cue. BufferSource start and
+ // complementary gain automation happen on the audio clock even if JS wakes
+ // a few milliseconds late.
+ if(dt<-.095||!ready)return;
+ const lead=Math.max(launchLead,-dt);
+ const offset=Math.max(0,dt+lead);
+ if(offset>=p.duration-.025){miss(p);return}
+ beginClip(p,offset,ctx.currentTime+lead,true);
+}
+(function clockTick(){tickEnding();tickPlan();const near=plan&&(mixing||plan.armed||base?.currentTime>=plan.start-.3);setTimeout(clockTick,near?12:25)})();
+setInterval(()=>{if(base&&want)emit('state')},250);
+window.localDeck={
+ load,karaoke,karaokeLevels,
+ karaokeOff(g){if(gen===g)restoreOriginal("karaoke-off")},
+ play(g){if(gen!==g||!base)return;want=true;if(mixing&&plan){localAudioContext.resume().then(()=>{if(want&&mixing&&plan&&!plan.source)beginClip(plan,plan.offset,localAudioContext.currentTime+launchLead,false)}).catch(()=>miss(plan))}else attempt(base);emit('state')},
+ pause(g){if(gen!==g||!base)return;want=false;resetEnding();if(plan?.armed){pauseClip(plan);if(!mixing&&base._deckGain){base._deckGain.gain.cancelScheduledValues(localAudioContext.currentTime);base._deckGain.gain.value=1}}base.pause();emit('state')},
+ seek(g,t,keep=false){if(gen!==g||!base)return;resetEnding();
+   if(mixing){clearPlan();if(want)attempt(base)}
+   else if(!keep)clearPlan();
+   else if(plan){if(plan.armed){pauseClip(plan);base._deckGain.gain.cancelScheduledValues(localAudioContext.currentTime);base._deckGain.gain.value=1}if(t>=plan.start+plan.duration-.04){clearPlan();emit('plan-missed')}else plan.seekIntent=t>=plan.start}
+   setTime(base,t);emit('state')
+ },
+ volume(v){volume=Math.max(0,Math.min(1,v));for(const a of [base,plan?.next])if(a)a.volume=volume;if(plan?.clipVolume)plan.clipVolume.gain.value=volume},
+ prepare,
+ ending(g,mode,seconds){if(g!==gen)return;resetEnding();endingMode=AutoMix.has(mode)?mode:"";endingLead=Math.max(1,Math.min(12,seconds||3))},
+ meta(g,title,artist,album){if(g!==gen||!navigator.mediaSession)return;try{navigator.mediaSession.metadata=new MediaMetadata({title,artist,album});}catch{}},
+ clearPlan(g){if(g===gen&&!mixing)clearPlan()},
+ stop(g){if(g===gen)stop()},
+};
+if(navigator.mediaSession){
+ for(const [action,kind] of [["nexttrack","system-next"],["previoustrack","system-prev"],["play","system-play"],["pause","system-pause"],["seekto","system-seek"]]){
+  try{navigator.mediaSession.setActionHandler(action,(details)=>emit(kind,action==="seekto"?{position:details.seekTime}:{}))}catch{}
+ }
+}
+emit('ready');
+</script>
