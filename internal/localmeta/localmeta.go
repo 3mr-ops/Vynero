@@ -21,27 +21,31 @@ const maxTag = 16 << 20
 const maxText = 384
 const maxCredits = 80
 
+// MaxFeaturedArtists bounds private records and the number of inputs in the editor.
+const MaxFeaturedArtists = 32
+
 type Credit struct {
 	Role string `json:"role"`
 	Name string `json:"name"`
 }
 type Details struct {
-	Title       string   `json:"title"`
-	Artist      string   `json:"artist"`
-	Album       string   `json:"album"`
-	AlbumArtist string   `json:"albumArtist"`
-	Year        string   `json:"year"`
-	TrackNumber string   `json:"trackNumber"`
-	DiscNumber  string   `json:"discNumber"`
-	Genre       string   `json:"genre"`
-	Composer    string   `json:"composer"`
-	Lyricist    string   `json:"lyricist"`
-	Songwriter  string   `json:"songwriter"`
-	Producer    string   `json:"producer"`
-	Performer   string   `json:"performer"`
-	Label       string   `json:"label"`
-	Copyright   string   `json:"copyright"`
-	Credits     []Credit `json:"credits,omitempty"`
+	Title           string   `json:"title"`
+	Artist          string   `json:"artist"`
+	FeaturedArtists []string `json:"featuredArtists,omitempty"`
+	Album           string   `json:"album"`
+	AlbumArtist     string   `json:"albumArtist"`
+	Year            string   `json:"year"`
+	TrackNumber     string   `json:"trackNumber"`
+	DiscNumber      string   `json:"discNumber"`
+	Genre           string   `json:"genre"`
+	Composer        string   `json:"composer"`
+	Lyricist        string   `json:"lyricist"`
+	Songwriter      string   `json:"songwriter"`
+	Producer        string   `json:"producer"`
+	Performer       string   `json:"performer"`
+	Label           string   `json:"label"`
+	Copyright       string   `json:"copyright"`
+	Credits         []Credit `json:"credits,omitempty"`
 }
 type Track struct {
 	Key string
@@ -82,10 +86,44 @@ func text(s string) string {
 func detailValues(d *Details) []*string {
 	return []*string{&d.Title, &d.Artist, &d.Album, &d.AlbumArtist, &d.Year, &d.TrackNumber, &d.DiscNumber, &d.Genre, &d.Composer, &d.Lyricist, &d.Songwriter, &d.Producer, &d.Performer, &d.Label, &d.Copyright}
 }
+
+// ArtistNames returns the primary name followed by the additional performers in
+// credit order. A legacy single artist is always one name: punctuation is not a
+// person separator (e.g. Tyler, The Creator, AC/DC or Earth, Wind & Fire).
+func (d Details) ArtistNames() []string {
+	names := make([]string, 0, len(d.FeaturedArtists)+1)
+	if n := strings.TrimSpace(d.Artist); n != "" {
+		names = append(names, n)
+	}
+	for _, n := range d.FeaturedArtists {
+		names = appendArtist(names, n)
+	}
+	return names
+}
+
+func appendArtist(names []string, name string) []string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return names
+	}
+	for _, other := range names {
+		if strings.EqualFold(name, other) {
+			return names
+		}
+	}
+	return append(names, name)
+}
+
 func sanitize(d Details) Details {
 	for _, p := range detailValues(&d) {
 		*p = text(*p)
 	}
+	names := d.ArtistNames()
+	// Keep an intentionally blank primary field rather than promoting a guest.
+	if d.Artist != "" {
+		names = names[1:]
+	}
+	d.FeaturedArtists = names
 	var c []Credit
 	for _, v := range d.Credits {
 		v = Credit{text(v.Role), text(v.Name)}
@@ -111,6 +149,14 @@ func sanitize(d Details) Details {
 func validDetails(d Details) bool {
 	for _, p := range detailValues(&d) {
 		if !utf8.ValidString(*p) || utf8.RuneCountInString(*p) > maxText || strings.ContainsFunc(*p, func(r rune) bool { return !acceptableRune(r) }) {
+			return false
+		}
+	}
+	if len(d.FeaturedArtists) > MaxFeaturedArtists {
+		return false
+	}
+	for _, name := range d.FeaturedArtists {
+		if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxText || strings.ContainsFunc(name, func(r rune) bool { return !acceptableRune(r) }) {
 			return false
 		}
 	}
@@ -146,6 +192,9 @@ func addTag(p *string, s string) {
 	*p = text(*p + " / " + s)
 }
 func mergeMissing(d *Details, other Details) {
+	if d.Artist == "" && len(d.FeaturedArtists) == 0 {
+		d.FeaturedArtists = other.FeaturedArtists
+	}
 	a, b := detailValues(d), detailValues(&other)
 	for i := range a {
 		fill(a[i], *b[i])
@@ -181,6 +230,11 @@ func (c *tagCollector) credit(role, name string) {
 func cleanTagKey(s string) string {
 	return strings.ToUpper(strings.NewReplacer("_", " ", "-", " ").Replace(strings.TrimSpace(s)))
 }
+func (c *tagCollector) featured(name string) {
+	if len(c.d.FeaturedArtists) < MaxFeaturedArtists && !strings.EqualFold(name, c.d.Artist) {
+		c.d.FeaturedArtists = appendArtist(c.d.FeaturedArtists, name)
+	}
+}
 func (c *tagCollector) put(key, value string) {
 	v := text(value)
 	if v == "" {
@@ -190,7 +244,15 @@ func (c *tagCollector) put(key, value string) {
 	case "TITLE", "TIT2", "TT2", "INAM":
 		fill(&c.d.Title, v)
 	case "ARTIST", "TPE1", "TP1", "IART":
-		addTag(&c.d.Artist, v)
+		// One occurrence is one credited name; repeated Vorbis comments
+		// and NUL-separated ID3 values preserve their actual boundaries.
+		if c.d.Artist == "" {
+			c.d.Artist = v
+		} else {
+			c.featured(v)
+		}
+	case "FEATUREDARTIST", "FEATURED ARTIST", "FEATURED ARTISTS", "FEATURING":
+		c.featured(v)
 	case "ALBUM", "TALB", "TAL", "IPRD":
 		fill(&c.d.Album, v)
 	case "ALBUMARTIST", "ALBUM ARTIST", "TPE2", "TP2":

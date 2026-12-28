@@ -164,6 +164,7 @@ func TestUnifiedLocalPlaybackAndDetails(t *testing.T) {
 	}
 	a.localDetails.draft.Title = "Edited local title"
 	a.localDetails.draft.Artist = "Edited artist"
+	a.localDetails.draft.FeaturedArtists = []string{"Featured guest", "ضيف"}
 	a.localDetails.draft.Credits = []localmeta.Credit{{Role: "Producer", Name: "User-provided credit"}}
 	posted := make(chan func(), 4)
 	q.post = func(f func()) { posted <- f }
@@ -176,10 +177,10 @@ func TestUnifiedLocalPlaybackAndDetails(t *testing.T) {
 		t.Fatal("save did not complete")
 	}
 	m, err := a.localMeta.Read(q.songs[0].path)
-	if err != nil || m.Title != "Edited local title" || m.Artist != "Edited artist" || len(m.Credits) != 1 {
+	if err != nil || m.Title != "Edited local title" || m.Artist != "Edited artist" || len(m.FeaturedArtists) != 2 || len(m.Credits) != 1 {
 		t.Fatalf("override not persisted: %+v %v", m, err)
 	}
-	if a.playbackPlayer().Current().Name != "Edited local title" || a.pl.Current().ID != "provider-original" {
+	if a.playbackPlayer().Current().Name != "Edited local title" || a.playbackPlayer().Current().ArtistNames() != "Edited artist, Featured guest, ضيف" || a.pl.Current().ID != "provider-original" {
 		t.Fatal("display override did not update only local source")
 	}
 	saveTestFrame(t, v, "Unified-local-details.png")

@@ -251,9 +251,23 @@ func parseID3Frame(id string, b []byte, c *tagCollector, t *Track) {
 		if ok {
 			c.picture(data, kind)
 		}
+	case "TPE1", "TP1":
+		for name := range strings.SplitSeq(idText(enc, b[1:]), "\x00") {
+			c.put(id, name)
+			if len(c.d.FeaturedArtists) >= MaxFeaturedArtists {
+				break
+			}
+		}
 	case "TXXX", "TXX":
 		fields := textFields(enc, b[1:])
 		if len(fields) < 2 {
+			return
+		}
+		switch cleanTagKey(fields[0]) {
+		case "ARTIST", "FEATUREDARTIST", "FEATURED ARTIST", "FEATURED ARTISTS", "FEATURING":
+			for _, name := range fields[1:min(len(fields), MaxFeaturedArtists+2)] {
+				c.put(fields[0], name)
+			}
 			return
 		}
 		v := text(strings.Join(fields[1:], " / "))

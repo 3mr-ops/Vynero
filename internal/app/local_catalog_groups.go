@@ -18,15 +18,22 @@ const (
 )
 
 func localLabelKey(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
-func (a *app) localGroupID(s localSong, artist bool) string {
-	raw := localLabelKey(s.meta.Artist)
-	prefix := "artist:"
-	if !artist {
-		prefix = "album:"
-		raw = localLabelKey(cmp.Or(strings.TrimSpace(s.meta.AlbumArtist), s.meta.Artist)) + "\x00" + localLabelKey(s.meta.Album)
-	}
+func localNamedGroupID(prefix, raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return prefix + hex.EncodeToString(sum[:12])
+}
+func localArtistGroupID(name string) string {
+	return localNamedGroupID("artist:", localLabelKey(name))
+}
+func (a *app) localGroupID(s localSong, artist bool) string {
+	if artist {
+		names := s.meta.ArtistNames()
+		if len(names) != 0 {
+			return localArtistGroupID(names[0])
+		}
+		return localArtistGroupID("")
+	}
+	return localNamedGroupID("album:", localLabelKey(cmp.Or(strings.TrimSpace(s.meta.AlbumArtist), s.meta.Artist))+"\x00"+localLabelKey(s.meta.Album))
 }
 func (a *app) localGroups() map[string]*localPlaylist {
 	q := &a.localFiles
@@ -44,20 +51,12 @@ func (a *app) localGroups() map[string]*localPlaylist {
 	slices.SortFunc(order, func(i, j int) int { return cmp.Compare(q.songs[i].id, q.songs[j].id) })
 	for _, i := range order {
 		s := q.songs[i]
-		for _, artist := range []bool{true, false} {
-			id := a.localGroupID(s, artist)
+		add := func(id, name, albumArtist string, isArtist bool) {
 			g := st.groups[id]
 			if g == nil {
-				name := cmp.Or(strings.TrimSpace(s.meta.Album), l10n.T("Unknown album"))
-				if artist {
-					name = cmp.Or(strings.TrimSpace(s.meta.Artist), l10n.T("Unknown artist"))
-				}
-				g = &localPlaylist{ID: id, Name: name}
-				if !artist {
-					g.artistName = cmp.Or(strings.TrimSpace(s.meta.AlbumArtist), strings.TrimSpace(s.meta.Artist), l10n.T("Unknown artist"))
-				}
+				g = &localPlaylist{ID: id, Name: name, artistName: albumArtist}
 				st.groups[id] = g
-				if artist {
+				if isArtist {
 					st.artists = append(st.artists, g)
 				} else {
 					st.albums = append(st.albums, g)
@@ -66,8 +65,19 @@ func (a *app) localGroups() map[string]*localPlaylist {
 			if g.artwork == "" {
 				g.artwork = s.artSource
 			}
-			g.Paths = append(g.Paths, s.path)
+			if len(g.Paths) == 0 || g.Paths[len(g.Paths)-1] != s.path {
+				g.Paths = append(g.Paths, s.path)
+			}
 		}
+		names := s.meta.ArtistNames()
+		if len(names) == 0 {
+			add(localArtistGroupID(""), l10n.T("Unknown artist"), "", true)
+		} else {
+			for _, name := range names {
+				add(localArtistGroupID(name), name, "", true)
+			}
+		}
+		add(a.localGroupID(s, false), cmp.Or(strings.TrimSpace(s.meta.Album), l10n.T("Unknown album")), cmp.Or(strings.TrimSpace(s.meta.AlbumArtist), strings.TrimSpace(s.meta.Artist), l10n.T("Unknown artist")), false)
 	}
 	less := func(x, y *localPlaylist) int {
 		return cmp.Or(strings.Compare(localLabelKey(x.Name), localLabelKey(y.Name)), strings.Compare(x.ID, y.ID))

@@ -30,7 +30,7 @@ type localTagIndex [localTagKindCount][]localTagEntry
 
 func localTagField(label string) localTagKind {
 	switch label {
-	case "Artist", "Album artist":
+	case "Artist", "Featured artist", "Album artist":
 		return localArtistTags
 	case "Album":
 		return localAlbumTags
@@ -70,11 +70,15 @@ func buildLocalTagIndex(each func(func(localmeta.Details))) *localTagIndex {
 		idx[kind] = append(idx[kind], localTagEntry{folded, value})
 	}
 	each(func(d localmeta.Details) {
-		for _, raw := range []string{d.Artist, d.AlbumArtist} {
-			for part := range strings.SplitSeq(raw, localTagSeparator) {
-				add(localArtistTags, part)
-				add(localPersonTags, part)
-			}
+		// A primary/featured name is one atomic entry. Only the legacy
+		// album-artist field still represents multiple tags using " / ".
+		for _, name := range d.ArtistNames() {
+			add(localArtistTags, name)
+			add(localPersonTags, name)
+		}
+		for part := range strings.SplitSeq(d.AlbumArtist, localTagSeparator) {
+			add(localArtistTags, part)
+			add(localPersonTags, part)
 		}
 		for _, raw := range []string{d.Composer, d.Lyricist, d.Songwriter, d.Producer, d.Performer} {
 			for part := range strings.SplitSeq(raw, localTagSeparator) {
@@ -155,6 +159,7 @@ type localTagQuery struct {
 
 // A draft must not share live library credit names with its editor.
 func editableLocalDetails(d localmeta.Details) localmeta.Details {
+	d.FeaturedArtists = slices.Clone(d.FeaturedArtists)
 	d.Credits = slices.Clone(d.Credits)
 	return d
 }

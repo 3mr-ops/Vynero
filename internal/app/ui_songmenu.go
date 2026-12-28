@@ -211,7 +211,15 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 					a.setLocalMembership(list, song.path, false)
 				}
 			}
-			if b.item(l10n.T("Go to local artist"), iconUser) {
+			if len(tr.Artists) > 1 {
+				b.submenu(l10n.T("Go to local artist"), iconUser, func(m menuBuilder) {
+					for _, artist := range tr.Artists {
+						if m.item(artist.Name, iconUser) {
+							a.localRoute(route{artist: artist.ID})
+						}
+					}
+				})
+			} else if b.item(l10n.T("Go to local artist"), iconUser) {
 				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, true)})
 			}
 			if b.item(l10n.T("Go to local album"), folderIcon) {

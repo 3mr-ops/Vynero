@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -167,7 +168,7 @@ func TestFLACVorbisCommentsAndPicture(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if x.Title != "Local FLAC" || x.Artist != "One / Two" || x.Year != "2024-06-07" || x.Songwriter != "Writer" || x.DurationMS != 2400 || x.SampleRate != 48000 || x.BitDepth != 24 || x.TrackNumber != "7" || len(x.Credits) != 1 {
+	if x.Title != "Local FLAC" || x.Artist != "One" || len(x.FeaturedArtists) != 1 || x.FeaturedArtists[0] != "Two" || x.Year != "2024-06-07" || x.Songwriter != "Writer" || x.DurationMS != 2400 || x.SampleRate != 48000 || x.BitDepth != 24 || x.TrackNumber != "7" || len(x.Credits) != 1 {
 		t.Fatalf("unexpected FLAC metadata: %+v", x.Details)
 	}
 	assertAlpha(t, x, 82)
@@ -236,7 +237,8 @@ func TestProfileOverridesPersistAndLeaveMusicUntouched(t *testing.T) {
 	custom := selected(t, ".png", pngFixture(t, 42))
 	d := x.Details
 	d.Title = "My preferred title"
-	d.Artist = "My artist display"
+	d.Artist = "My artist, band & friends"
+	d.FeaturedArtists = []string{"ضيف", "Guest / Friends", "my artist, BAND & friends", "  ضيف  ", ""}
 	d.Album = "My library album"
 	d.Producer = "Edited producer"
 	d.Credits = []Credit{{"Additional writing", "My credit"}}
@@ -247,14 +249,15 @@ func TestProfileOverridesPersistAndLeaveMusicUntouched(t *testing.T) {
 	assertAlpha(t, x, 42)
 	reopened := NewStore(root)
 	y, e := reopened.Read(p)
-	if e != nil || y.Album != d.Album || y.Artist != d.Artist || len(y.Credits) != 1 || y.Credits[0] != d.Credits[0] {
+	if e != nil || y.Album != d.Album || y.Artist != d.Artist || !slices.Equal(y.FeaturedArtists, []string{"ضيف", "Guest / Friends"}) || len(y.Credits) != 1 || y.Credits[0] != d.Credits[0] {
 		t.Fatal(y.Details, e)
 	}
 	assertAlpha(t, y, 42)
 	d.Title = "Another title"
+	d.FeaturedArtists = nil
 	y, e = reopened.Save(p, x.Key, d, ArtworkEdit{})
-	if e != nil {
-		t.Fatal(e)
+	if e != nil || len(y.FeaturedArtists) != 0 {
+		t.Fatal(y.FeaturedArtists, e)
 	}
 	assertAlpha(t, y, 42)
 	y, e = reopened.Save(p, x.Key, d, ArtworkEdit{Hide: true})
@@ -344,5 +347,20 @@ func TestLimitsAndUnsafePaths(t *testing.T) {
 	d := Details{Title: strings.Repeat("x", maxText+1)}
 	if validDetails(d) {
 		t.Fatal("accepted excessive display text")
+	}
+}
+
+// ID3 artist boundaries are NUL separators or repeated frames, not
+// punctuation inside a single artist; UTF-16 endian must survive splitting.
+func TestStructuredID3Artists(t *testing.T) {
+	var payload []byte
+	payload = append(payload, frame("TXXX", []byte("\x03FEATUREDARTIST\x00Guest, Inc."), 4)...)
+	payload = append(payload, frame("TPE1", utf16tag("Duo / Name\x00ضيف\x00AC/DC"), 4)...)
+	payload = append(payload, frame("TPE1", []byte("\x03guest, inc."), 4)...)
+	tag := append([]byte{'I', 'D', '3', 4, 0, 0}, sync4(len(payload))...)
+	path := selected(t, ".mp3", append(tag, payload...))
+	track, err := Read(path)
+	if err != nil || track.Artist != "Duo / Name" || !slices.Equal(track.FeaturedArtists, []string{"Guest, Inc.", "ضيف", "AC/DC"}) {
+		t.Fatalf("structured ID3 artist names: %+v; err %v", track.Details, err)
 	}
 }

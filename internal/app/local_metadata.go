@@ -163,7 +163,7 @@ func (a *app) saveLocalDetails(reset bool) {
 	s.busy = true
 	s.notice = ""
 	// Copy the slice before sending to the worker; no concurrent UI mutation.
-	draft.Credits = append([]localmeta.Credit(nil), draft.Credits...)
+	draft = editableLocalDetails(draft)
 	post := a.localFiles.post
 	if post == nil {
 		post = a.post
@@ -269,6 +269,9 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 					ui.Text(c, l10n.T(f.label)).FontSize(13).Width(128).TextColor(p.muted)
 					s.tagInput(c.Key("value"), f.label, f.ptr, 300).Label(l10n.T(f.label)).Grow(1).MinWidth(0).Disabled(s.busy)
 				})
+				if f.ptr == &s.draft.Artist {
+					s.featuredArtistInputs(c.Key("featured-artists"), p.muted)
+				}
 			}
 			a.section(c, l10n.T("Credits"))
 			remove := -1
@@ -301,6 +304,30 @@ func (a *app) localDetailsDialog(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// Only expand the guest entries when needed; the common one-artist form
+// stays compact. Draft entries remain free text even with no suggestions.
+func (s *localDetailsEdit) featuredArtistInputs(c *ui.Context, muted ui.Color) {
+	remove := -1
+	for i := range s.draft.FeaturedArtists {
+		value := &s.draft.FeaturedArtists[i]
+		ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, l10n.T("Featured artist")).FontSize(13).Width(128).TextColor(muted)
+			s.tagInput(c.Key("name"), "Featured artist", value, 300).Label(l10n.T("Featured artist")).Grow(1).MinWidth(0).Disabled(s.busy)
+			if motionButton(c.Key("remove"), l10n.T("Remove")).Label(l10n.T("Remove featured artist") + " " + *value).Disabled(s.busy).Clicked() {
+				remove = i
+			}
+		})
+	}
+	if remove >= 0 {
+		s.draft.FeaturedArtists = append(s.draft.FeaturedArtists[:remove], s.draft.FeaturedArtists[remove+1:]...)
+		s.tagQueries = nil
+	}
+	if motionButton(c.Key("add"), l10n.T("Add featured artist")).AlignSelf(ui.Start).Disabled(s.busy || len(s.draft.FeaturedArtists) >= localmeta.MaxFeaturedArtists).Clicked() {
+		s.draft.FeaturedArtists = append(s.draft.FeaturedArtists, "")
+		s.tagQueries = nil
+	}
 }
 func localArtDecode(read localArtReader, sized string) (*ui.Bitmap, image.Image, error) {
 	if read == nil {

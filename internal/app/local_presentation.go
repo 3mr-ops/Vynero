@@ -51,9 +51,13 @@ func (a *app) localTrack(s localSong) spotify.Track {
 	if title == "" {
 		title = s.name
 	}
-	artist := strings.TrimSpace(d.Artist)
-	if artist == "" {
-		artist = l10n.T("Unknown artist")
+	names := d.ArtistNames()
+	artists := make([]spotify.Artist, 0, max(1, len(names)))
+	for _, name := range names {
+		artists = append(artists, spotify.Artist{ID: "vynero:local:" + localArtistGroupID(name), Name: name})
+	}
+	if len(artists) == 0 {
+		artists = append(artists, spotify.Artist{ID: "vynero:local:" + localArtistGroupID(""), Name: l10n.T("Unknown artist")})
 	}
 	album := strings.TrimSpace(d.Album)
 	if album == "" {
@@ -73,7 +77,7 @@ func (a *app) localTrack(s localSong) spotify.Track {
 	if s.duration > 0 {
 		dur = int64(s.duration * 1000)
 	}
-	return spotify.Track{Local: true, ID: id, UID: id, Name: title, Artists: []spotify.Artist{{ID: "vynero:local:artist:" + id, Name: artist}}, Album: spotify.Album{ID: albumID, Name: album, PicURL: s.artSource}, Duration: dur, Released: d.Year}
+	return spotify.Track{Local: true, ID: id, UID: id, Name: title, Artists: artists, Album: spotify.Album{ID: albumID, Name: album, PicURL: s.artSource}, Duration: dur, Released: d.Year}
 }
 func (a *app) localTransportControl(action string, value any) bool {
 	q := &a.localFiles
@@ -188,35 +192,49 @@ func (a *app) localPresentationDetails(tr *spotify.Track) bool {
 	}
 	return false
 }
+
+// Local artist links address one person, independently of the song that
+// linked them. Never pass an unknown or stale local ID to a provider.
+func (a *app) localGroupForMediaID(id string) string {
+	if group, ok := strings.CutPrefix(id, "vynero:local:"); ok && strings.HasPrefix(group, "artist:") {
+		if _, found := a.localGroups()[group]; found {
+			return group
+		}
+		// Retain links from older presentations, which identified the primary
+		// artist by the individual song ID.
+		if old, ok := strings.CutPrefix(group, "artist:local:"); ok {
+			if i := localIndex(&a.localFiles, "local:"+old); i >= 0 {
+				return a.localGroupID(a.localFiles.songs[i], true)
+			}
+		}
+		return ""
+	}
+	for _, s := range a.localFiles.songs {
+		if a.localTrack(s).Album.ID == id {
+			return a.localGroupID(s, false)
+		}
+	}
+	return ""
+}
 func (a *app) localAlbumDetails(id string) bool {
 	if !strings.HasPrefix(id, "vynero:local:") {
 		return false
 	}
-	for _, s := range a.localFiles.songs {
-		tr := a.localTrack(s)
-		if tr.Artists[0].ID == id || tr.Album.ID == id {
-			a.goTo(route{page: pageLocalFiles, section: a.localGroupID(s, tr.Artists[0].ID == id)})
-			break
-		}
+	if group := a.localGroupForMediaID(id); group != "" {
+		a.goTo(route{page: pageLocalFiles, section: group})
 	}
 	return true
 }
 func localUnknownError(id string) error { return fmt.Errorf("unknown selected local recording %q", id) }
 
 func (a *app) localRoute(r route) bool {
-	if strings.HasPrefix(r.playlist, "vynero:local:") || strings.HasPrefix(r.artist, "vynero:local:") {
-		for _, s := range a.localFiles.songs {
-			tr := a.localTrack(s)
-			if r.artist != "" && tr.Artists[0].ID == r.artist {
-				a.open(route{page: pageLocalFiles, section: a.localGroupID(s, true)})
-				return true
+	for _, id := range []string{r.artist, r.playlist} {
+		if strings.HasPrefix(id, "vynero:local:") {
+			if group := a.localGroupForMediaID(id); group != "" {
+				a.open(route{page: pageLocalFiles, section: group})
 			}
-			if r.playlist != "" && tr.Album.ID == r.playlist {
-				a.open(route{page: pageLocalFiles, section: a.localGroupID(s, false)})
-				return true
-			}
+			return true
 		}
-		return true
 	}
 	if strings.HasPrefix(r.track, "local:") {
 		a.openLocalDetails(r.track)

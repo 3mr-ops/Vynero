@@ -13,7 +13,7 @@ import (
 
 func TestLocalTagIndex(t *testing.T) {
 	idx := buildLocalTagIndex(func(visit func(localmeta.Details)) {
-		visit(localmeta.Details{Artist: "Destroy Lonely / AC/DC", AlbumArtist: "Tyler, The Creator", Album: "Destination Unknown", Label: "Destination Records", Producer: "Echo Smith", Credits: []localmeta.Credit{{Role: "Strings", Name: "Echo Jones"}}})
+		visit(localmeta.Details{Artist: "Destroy Lonely", FeaturedArtists: []string{"AC/DC"}, AlbumArtist: "Tyler, The Creator", Album: "Destination Unknown", Label: "Destination Records", Producer: "Echo Smith", Credits: []localmeta.Credit{{Role: "Strings", Name: "Echo Jones"}}})
 		visit(localmeta.Details{Artist: "destroy lonely", Composer: "Echo Smith", Album: "Destination Unknown", Genre: "Ambient", Performer: "فيروز"})
 		for i := range 10 {
 			visit(localmeta.Details{Artist: fmt.Sprintf("Band %02d", i)})
@@ -53,7 +53,7 @@ func TestLocalTagDetailsUI(t *testing.T) {
 			first := localmeta.Details{Title: "Sample", Credits: []localmeta.Credit{{Role: "Writer", Name: "Original"}}}
 			a.localFiles.songs = []localSong{
 				{id: 1, path: "song-one.wav", name: "Sample", meta: localmeta.Track{Key: "one", Details: first}},
-				{id: 2, path: "song-two.wav", name: "Other", meta: localmeta.Track{Key: "two", Details: localmeta.Details{Title: "Other", Artist: "Destroy Lonely / فيروز", Album: "Demo Album"}}},
+				{id: 2, path: "song-two.wav", name: "Other", meta: localmeta.Track{Key: "two", Details: localmeta.Details{Title: "Other", Artist: "Destroy Lonely", FeaturedArtists: []string{"فيروز"}, Album: "Demo Album"}}},
 			}
 			a.openLocalDetails("local:1")
 			v := ui.NewTester(a.localDetailsDialog, 900, 850)
