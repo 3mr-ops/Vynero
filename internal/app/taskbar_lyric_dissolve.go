@@ -13,20 +13,20 @@ import (
 // glyph technique. Only the rise and drift are reduced to fit
 // the small taskbar lane. No fullscreen blur layer or per-frame reshaping.
 type taskbarDissolveLayout struct {
-	source, shapes []ui.Span
-	piece          []int
-	layout         *ui.TextLayout
-	text           string
-	width, height  float32
+	source, shapes       []ui.Span
+	piece                []int
+	layout               *ui.TextLayout
+	text                 string
+	width, height, short float32
 }
 
-func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line, width float32) *taskbarDissolveLayout {
-	if d.layout != nil && d.width == width && slices.EqualFunc(d.source, c.spans, func(a, b ui.Span) bool {
+func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line, width, short float32) *taskbarDissolveLayout {
+	if d.layout != nil && d.width == width && d.short == short && slices.EqualFunc(d.source, c.spans, func(a, b ui.Span) bool {
 		return a.Text == b.Text && a.Size == b.Size && a.Font == b.Font && a.Weight == b.Weight && a.LetterSpacing == b.LetterSpacing
 	}) {
 		return d
 	}
-	d.width = width
+	d.width, d.short = width, short
 	d.source = append(d.source[:0], c.spans...)
 	d.shapes, d.piece = d.shapes[:0], d.piece[:0]
 	var text strings.Builder
@@ -58,18 +58,36 @@ func (d *taskbarDissolveLayout) prepare(c *taskbarPhraseCache, line lyrics.Line,
 		}
 	}
 	d.text = text.String()
-	d.layout = ui.ShapeRichTextWith(d.shapes, ui.Font{Family: c.font.fontForText(line.Text), Size: c.size, Weight: c.font.weight}, ui.TextShape{Width: max(1, width-26), Align: ui.Center, Direction: lyricDirection(line.Text), NoBreakWords: true})
+	font := ui.Font{Family: c.font.fontForText(line.Text), Size: c.size, Weight: c.font.weight}
+	shape := ui.TextShape{Align: ui.Center, Direction: lyricDirection(line.Text), NoBreakWords: true}
+	// Measure the actual retained shaper before imposing a wrap width:
+	// native fallback/RTL metrics need not equal the earlier measurement.
+	// Keep the full selected phrase on one row, leaving room for its motion.
+	natural := ui.ShapeRichTextWith(d.shapes, font, shape)
+	w, h := natural.Size()
+	fit := min(float32(1), max(1, width-30)/max(1, w), max(1, short-3)/max(1, h))
+	if fit < 1 {
+		font.Size *= fit
+		for i := range d.shapes {
+			d.shapes[i].Size *= fit
+			d.shapes[i].LetterSpacing *= fit
+		}
+	}
+	shape.Width = max(1, width-26)
+	d.layout = ui.ShapeRichTextWith(d.shapes, font, shape)
 	_, d.height = d.layout.Size()
+
 	return d
 }
 
 func taskbarDeskFade(cache *taskbarPhraseCache, l lyrics.Line, next *lyrics.Line, pos, cue time.Duration) deskFade {
 	f := deskFade{pos: pos, at: cue, enters: true}
-	// The desktop dissolves only when a real replacement line is due.
-	// Keep the final line stable; a long instrumental interval is handled
-	// by the overlay's shared gap display rather than a guessed vocal cue.
+	// Finish the fade at the actual replacement or at the existing end
+	// of the readout during a long break. Never cut off a still-sung word.
 	if next != nil && next.At > cue && !next.RestOnly && next.At-l.End <= 4*time.Second {
 		f.change = next.At
+	} else if l.End > cue {
+		f.change = l.End + time.Second
 	}
 	if len(cache.pages) > 1 && cache.bucket >= 0 {
 		f.change = 0 // page turnover is a readout, not a sung-word cue
@@ -120,11 +138,11 @@ func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, piec
 	y := r.Y + (r.H-d.height)/2 + nudge
 	// At small sizes there is very little room for vertical motion. Scale
 	// the desktop's rise/drift down and keep the baseline clear of the clip.
-	amp := min(float32(1), r.H/38)
-	p.TextLayoutRepaintScaled(d.layout, r.X+6, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
+	amp := min(float32(1), max(0, (d.short-d.height-2)/9))
+	p.TextLayoutRepaintMotion(d.layout, r.X+6, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point) {
 		word := pieces[d.piece[i]]
 		ink, _, sung := taskbarPieceInk(word, l, f.pos, timed)
-		in, out := f.easedWord(i, sung)
+		in, out := taskbarDissolveWord(f, i, sung)
 		// Keep a readable floor for a word that is already being sung;
 		// decorative entrance never suppresses actual synchronization.
 		floor := float32(.20)
@@ -139,8 +157,25 @@ func (d *taskbarDissolveLayout) paint(p *ui.Painter, r ui.Rect, f deskFade, piec
 		spread := (float32(i)+.5)/float32(max(1, f.n)) - .5
 		// The stagger, rise, and outward drift are the dissolve. Move and fade
 		// the original shaped glyph, never a blurred/offset second copy.
-		return white.Alpha(ink * k), ui.TextShadow{}, ui.Point{X: rt * spread * 7 * out * amp, Y: (3.5*(1-in) - 4.5*out) * amp}, 1
+		return white.Alpha(ink * k), ui.TextShadow{}, ui.Point{X: rt * spread * 7 * out * amp, Y: (3.5*(1-in) - 4.5*out) * amp}
 	})
+}
+
+// The desktop can let a word exit after its replacement enters in a
+// separate view; the narrow strip cannot. End the stagger precisely at the
+// handoff, compressing late tails only when the authored words have ended.
+func taskbarDissolveWord(f deskFade, i int, sung time.Duration) (in, out float32) {
+	in, _ = f.easedWord(i, sung)
+	if f.change <= 0 {
+		return
+	}
+	step := deskOutSpan / time.Duration(max(1, f.n-1))
+	from := max(f.change-deskOutFrom+time.Duration(i)*step, sung)
+	if from >= f.change || f.pos <= from {
+		return
+	}
+	out = deskOut(clamp01(float32(f.pos-from) / float32(min(deskOutTime, f.change-from))))
+	return
 }
 
 func taskbarDissolveMotion(f deskFade, pieces []taskbarWordPiece, l lyrics.Line, timed bool) (active bool, wait time.Duration) {

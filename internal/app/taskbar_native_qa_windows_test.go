@@ -41,11 +41,14 @@ func runTaskbarNativeQA() int {
 		l := dissolveSmoothFixture("مصباح Amber هادئ")
 		var cache taskbarPhraseCache
 		// Always measure an active entrance; no actual song or seek.
-		clock := func() time.Duration { return l.At + (time.Since(started) % 700 * time.Millisecond) }
+		clock := func() time.Duration { return l.At + (time.Since(started) % (700 * time.Millisecond)) }
 		opts := (&app{}).taskbarLyricsWindowOptions(360, 36, 96)
 		opts.Title = "Synthetic taskbar Dissolve"
 		opts.Position = &mygo.Point{X: 140, Y: 570}
 		opts.Hidden = false
+		if os.Getenv("VYNERO_TASKBAR_QA_LEGACY") == "1" {
+			opts.PriorityOverlayFrames = false
+		}
 		opts.AlwaysOnTop = true
 		opts.Content = ui.View(func(c *ui.Context) {
 			builds++

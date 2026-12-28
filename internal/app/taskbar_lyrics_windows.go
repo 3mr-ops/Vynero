@@ -132,7 +132,7 @@ func (a *app) taskbarLyricsWindowOptions(width, height, dpi int32) mygo.WindowOp
 		Width: int(width * 96 / dpi), Height: int(height * 96 / dpi),
 		Hidden: true, Frameless: true, DisableShadow: true, Transparent: true,
 		DisableResize: true, SkipTaskbar: true,
-		IgnoreMouseEvents: true, Content: ui.View(a.taskbarLyricsView),
+		IgnoreMouseEvents: true, PriorityOverlayFrames: true, Content: ui.View(a.taskbarLyricsView),
 	}
 }
 
@@ -278,6 +278,12 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 	gap, notes := a.instrumentalGap(c, lines, loaded)
 	pos := player.SongPosition()
 	f := taskbarLyricAt(lines, pos)
+	// Give the existing lyric readout its fade tail before decorating a
+	// real instrumental break. Otherwise notes would replace the final
+	// held word in the exact frame the authored word ended.
+	if notes && f.text != "" && a.settings.TaskbarLyricsMotion == "" && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast && !lines[f.index].RestOnly {
+		notes = false
+	}
 	var line lyrics.Line
 	if f.text != "" && !notes {
 		line = lines[f.index]

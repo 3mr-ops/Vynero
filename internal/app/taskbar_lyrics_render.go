@@ -624,7 +624,7 @@ func drawTaskbarReadoutClock(c *ui.Context, cache *taskbarPhraseCache, line lyri
 		if doDissolve {
 			// A retained, single shaped line, as the desktop and carousel use:
 			// only its ink and very small rise/drift are repainted.
-			d := cache.dissolve.prepare(cache, line, long)
+			d := cache.dissolve.prepare(cache, line, long, short)
 			fade.n = len(d.shapes)
 			yNudge := pose.y
 			box := ui.Box(c.Key("dissolve-phrase")).Role(ui.RoleText).Label(d.text).Size(long-14, min(short-3, d.height)).PassThrough()
