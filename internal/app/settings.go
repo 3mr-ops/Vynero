@@ -76,6 +76,7 @@ type settings struct {
 	GlassIntensity        float64                  `json:"glassIntensity"`
 	FixedAlbumColors      bool                     `json:"fixedAlbumColors,omitempty"`
 	SidebarCollapsed      bool                     `json:"sidebarCollapsed,omitempty"`
+	SidebarOrder          []string                 `json:"sidebarOrder,omitempty"`
 	HiddenSidebar         []string                 `json:"hiddenSidebar,omitempty"`
 	HiddenPlaylists       []string                 `json:"hiddenPlaylists,omitempty"`
 	HidePlaylistDates     map[string]bool          `json:"hidePlaylistDates,omitempty"`
