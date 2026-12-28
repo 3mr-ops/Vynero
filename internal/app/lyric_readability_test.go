@@ -159,7 +159,7 @@ func TestReadableCueTaskbarRaster(t *testing.T) {
 				tt.Frame()
 				marked := ""
 				for _, s := range m.spans {
-					if s.Background.A != 0 {
+					if s.Color.A == 255 {
 						if marked != "" {
 							t.Fatal("multiple current tokens")
 						}

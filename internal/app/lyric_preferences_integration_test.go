@@ -28,7 +28,7 @@ func TestArabicFaceAndSizeShareTimedStrip(t *testing.T) {
 		}
 		var n int
 		for _, span := range m.spans {
-			if span.Background.A != 0 {
+			if span.Color.A == 255 {
 				n++
 				if strings.TrimSpace(span.Text) != strings.TrimSpace(wantWord) || !span.Underline {
 					t.Fatalf("bad current marker %q, want %q", span.Text, wantWord)

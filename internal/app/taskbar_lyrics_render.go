@@ -41,8 +41,9 @@ func taskbarWordBoundary(line lyrics.Line, pos time.Duration) time.Duration {
 }
 
 type taskbarWordPiece struct {
-	text  string
-	state int
+	text        string
+	state       int
+	first, last int // range of authored intervals; -1 for unaligned text
 } // 0 upcoming, 1 sung, 2 current
 
 // Preserve original text, whitespace, punctuation and bidi shaping. Only actual
@@ -57,7 +58,7 @@ func taskbarWordPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece,
 // its syllables lights nothing. Do not lose later words on the same line.
 func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece, int, bool) {
 	fallback := func() ([]taskbarWordPiece, int, bool) {
-		return []taskbarWordPiece{{line.Text, 2}}, -1, false
+		return []taskbarWordPiece{{line.Text, 2, -1, -1}}, -1, false
 	}
 	if !line.Timed || len(line.Words) == 0 {
 		return fallback()
@@ -65,7 +66,7 @@ func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPie
 	pieces := make([]taskbarWordPiece, 0, len(line.Words)*2+1)
 	cursor, active := 0, -1
 	openJoin := false
-	for _, word := range line.Words {
+	for wi, word := range line.Words {
 		token := strings.TrimSpace(word.Text)
 		if token == "" {
 			continue
@@ -81,7 +82,7 @@ func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPie
 			return fallback()
 		}
 		if start > cursor {
-			pieces = append(pieces, taskbarWordPiece{line.Text[cursor:start], 0})
+			pieces = append(pieces, taskbarWordPiece{line.Text[cursor:start], 0, -1, -1})
 		}
 		state := 0
 		if pos >= word.End {
@@ -92,6 +93,7 @@ func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPie
 		if join {
 			i := len(pieces) - 1
 			pieces[i].text += line.Text[start:end]
+			pieces[i].last = wi
 			pieces[i].state = max(pieces[i].state, state)
 			if state == 2 {
 				active = i
@@ -100,7 +102,7 @@ func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPie
 			if state == 2 {
 				active = len(pieces)
 			}
-			pieces = append(pieces, taskbarWordPiece{line.Text[start:end], state})
+			pieces = append(pieces, taskbarWordPiece{line.Text[start:end], state, wi, wi})
 		}
 		cursor, openJoin = end, unsafeCueSplit(line.Text, end)
 	}
@@ -108,7 +110,7 @@ func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPie
 		return fallback()
 	}
 	if cursor < len(line.Text) {
-		pieces = append(pieces, taskbarWordPiece{line.Text[cursor:], 0})
+		pieces = append(pieces, taskbarWordPiece{line.Text[cursor:], 0, -1, -1})
 	}
 	return pieces, active, true
 }
@@ -128,32 +130,20 @@ func unsafeCueSplit(s string, at int) bool {
 func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation string, alpha float32) []ui.Span {
 	spans := make([]ui.Span, 0, len(pieces))
 	for _, piece := range pieces {
-		color := ui.Hex("#8592A3")
+		ink := float32(.44)
 		switch piece.state {
 		case 1:
-			color = ui.Hex("#A4AFBE")
+			ink = .56
 		case 2:
-			color = ui.Hex("#FFFFFF")
+			ink = 1
 		}
 		if presentation == "focus" && piece.state != 2 {
-			color = ui.Hex("#8592A3")
+			ink = .44
 		}
-		span := ui.Span{Text: piece.text, Color: color.Alpha(alpha)}
-		if piece.state == 2 && active >= 0 {
-			// Separate timing states by hue and shape, not just two grays.
-			span.Color = ui.Hex("#FFEBB8").Alpha(alpha)
-			span.Background = ui.Hex("#633C13").Alpha(alpha)
-			span.DecorationColor = ui.Hex("#FFD36F").Alpha(alpha)
-			span.Underline = true
-			span.DecorationThickness = 1.5
-			span.UnderlineOffset = 2
-			span.PaddingX = 2
-			span.Radius = 3
-		}
+		span := ui.Span{Text: piece.text, Color: white.Alpha(ink * alpha)}
 		if presentation == "signal" && piece.state == 2 && active >= 0 {
-			span.Underline = false
 			span.DottedUnderline = true
-			span.DecorationColor = ui.Hex("#FFFFFF").Alpha(alpha)
+			span.DecorationColor = white.Alpha(alpha)
 			span.DecorationThickness = 1
 			span.UnderlineOffset = 2
 		}
@@ -165,25 +155,23 @@ func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation stri
 // Keep the active word visible even at minimum strip width. Measure using the
 // same rich-text shaper; trim neighbors only if the contiguous phrase cannot
 // fit in the available rows, preserving logical order for RTL and CJK.
-func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mode string, alpha, width, size float32, rows int, font taskbarLyricTypeface) []ui.Span {
+func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mode string, alpha, width, size float32, rows int, font taskbarLyricTypeface) ([]ui.Span, []taskbarWordPiece) {
 	spans := taskbarLyricColors(pieces, active, mode, alpha)
-	if c.Preferences().HighContrast && active >= 0 {
-		spans[active].Color = ui.Hex("#111318").Alpha(alpha)
-		spans[active].Background = ui.Hex("#FFFFFF").Alpha(alpha)
-		spans[active].DecorationColor = spans[active].Color
+	if (c.Preferences().HighContrast || c.Preferences().ReduceMotion) && active >= 0 {
+		spans[active].Color = white.Alpha(alpha)
+		spans[active].Underline = true
+		spans[active].DecorationColor = white.Alpha(alpha)
+		spans[active].DecorationThickness = 1.5
 	}
 	for i := range spans {
 		s := &spans[i]
 		s.Font = font.fontForText(s.Text)
 		s.Size = size
 		s.Weight = font.weight
-		if p := pieces[i]; p.state == 2 && active >= 0 {
-			s.Weight = min(900, font.weight+100)
-		}
 		s.LetterSpacing = font.tracking * size
 	}
 	if len(spans) <= 1 {
-		return spans
+		return spans, pieces
 	}
 	anchor := active
 	if anchor < 0 {
@@ -197,7 +185,7 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 	if mode == "focus" {
 		// Isolate the actual cue. In the gap between cues keep the last
 		// word in place, unlit; never flash back to the whole phrase.
-		return spans[anchor : anchor+1]
+		return spans[anchor : anchor+1], pieces[anchor : anchor+1]
 	}
 	if mode == "signal" {
 		// Reveal a short trail only as its cues actually arrive. A future
@@ -235,7 +223,7 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 			break
 		}
 	}
-	return spans[left:right]
+	return spans[left:right], pieces[left:right]
 }
 
 type taskbarLyricArtwork struct {
@@ -289,7 +277,7 @@ func drawTaskbarLyricSurface(p *ui.Painter, r ui.Rect, background string, alpha 
 }
 
 var taskbarLyricMotions = []struct{ id, label string }{
-	{"", "Line lift"}, {"glide", "Side glide"}, {"pulse", "Word pulse"}, {"sweep", "Signal sweep"}, {"still", "Still"},
+	{"", "Dissolve"}, {"lift", "Line lift"}, {"glide", "Side glide"}, {"pulse", "Word pulse"}, {"sweep", "Signal sweep"}, {"still", "Still"},
 }
 
 const taskbarCueTick = time.Second / 30
@@ -304,6 +292,8 @@ func taskbarCueDuration(mode string) time.Duration {
 		return 760 * time.Millisecond
 	case "still":
 		return 0
+	case "":
+		return deskInTime
 	default:
 		return 520 * time.Millisecond
 	}
@@ -343,12 +333,12 @@ func taskbarCueAt(mode string, since time.Duration, rtl, reduced bool) taskbarCu
 }
 
 type taskbarPhraseKey struct {
-	text, font, mode string
-	first            *lyrics.Word
-	n                int
-	at, end          time.Duration
-	long, short      float32
-	timed, hc        bool
+	text, font, mode   string
+	first              *lyrics.Word
+	n                  int
+	at, end            time.Duration
+	long, short        float32
+	timed, hc, reduced bool
 }
 type taskbarPhraseCache struct {
 	arabicID     string
@@ -361,6 +351,8 @@ type taskbarPhraseCache struct {
 	size         float32
 	pages        []string
 	spans        []ui.Span
+	pieces       []taskbarWordPiece
+	dissolve     taskbarDissolveLayout
 	bucket       int
 	valid        bool
 }
@@ -426,7 +418,7 @@ func (m *taskbarPhraseCache) linePages(c *ui.Context, text string, w float32) []
 	return pages
 }
 func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Duration, long, short float32, mode, font string) (cue time.Duration, wait time.Duration) {
-	key := taskbarPhraseKey{l.Text, font, mode, nil, len(l.Words), l.At, l.End, long, short, l.Timed, c.Preferences().HighContrast}
+	key := taskbarPhraseKey{l.Text, font, mode, nil, len(l.Words), l.At, l.End, long, short, l.Timed, c.Preferences().HighContrast, c.Preferences().ReduceMotion}
 	if len(l.Words) > 0 {
 		key.first = &l.Words[0]
 	}
@@ -487,10 +479,10 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 	if m.bucket != bucket || len(m.spans) == 0 {
 		pieces, act := taskbarWordPieces(l, pos)
 		if len(m.pages) > 0 {
-			pieces = []taskbarWordPiece{{m.pages[max(0, bucket)], 2}}
+			pieces = []taskbarWordPiece{{m.pages[max(0, bucket)], 2, -1, -1}}
 			act = -1
 		}
-		m.spans = taskbarLyricPhrase(c, pieces, act, mode, 1, w, m.size, 1, m.font)
+		m.spans, m.pieces = taskbarLyricPhrase(c, pieces, act, mode, 1, w, m.size, 1, m.font)
 		if len(m.spans) == 1 {
 			sw, _ := c.MeasureText(0, m.spans...)
 			if sw > w {
@@ -520,7 +512,12 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 		cue = line.At
 	}
 	rtl := lyricDirection(line.Text) == ui.RightToLeft
-	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || reduced)
+	doDissolve := motion == "" && animate && !reduced && !hc
+	var fade deskFade
+	if doDissolve {
+		fade = taskbarDeskFade(cache, line, next, pos, cue)
+	}
+	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || reduced || motion == "")
 	// Sedgwick's hand-drawn p descends to −.551 em (its advertised
 	// descender is only −.312). Keep the original stroke inside the strip.
 	if fontID == "graffiti" && strings.HasPrefix(cache.font.family, "Sedgwick Ave Display,") && !containsArabicTaskbar(line.Text) {
@@ -534,9 +531,9 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 		}
 		cache.pulseInk = cache.pulseInk[:len(spans)]
 		copy(cache.pulseInk, spans)
-		for i, s := range spans {
-			if s.Background.A != 0 {
-				cache.pulseInk[i].Background = s.Background.Mix(ui.Hex("#88501F"), min(1, (pose.scale-1)/.09))
+		for i := range spans {
+			if cache.pieces[i].state == 2 {
+				cache.pulseInk[i].Shadow = ui.NewTextShadow(0, 0, 3, white.Alpha(min(1, (pose.scale-1)/.09)*.7))
 			}
 		}
 		spans = cache.pulseInk
@@ -579,7 +576,7 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 		if segments != 0 {
 			barW := min(float32(120), r.W*.60)
 			left, y := r.X+(r.W-barW)/2, r.Y+r.H-3
-			ink := ui.Hex("#FFD36F").Alpha(alpha)
+			ink := white.Alpha(alpha)
 			if hc {
 				ink = ui.Hex("#FFFFFF").Alpha(alpha)
 			}
@@ -617,23 +614,38 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 			p.Fill(ui.Rect{X: x, Y: r.Y + r.H - 3, W: w, H: 2}, ui.Hex("#D7E5F4").Alpha((1-pose.rail)*.85), 1)
 		}
 	}).Children(func() {
-		text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9)).Opacity(alpha)
-		// The native RichText layout needs this as its paragraph fallback;
-		// a Font on the spans alone cannot set DirectWrite fallback.
-		if cache.font.arabicPrimary != "" {
-			text.Font(cache.font.fontForText(line.Text))
-		}
-		if pose.x != 0 || pose.y != 0 {
-			text.Translate(pose.x, pose.y)
-		}
-		if pose.scale != 1 {
-			text.Scale(pose.scale, pose.scale)
-		}
-		if background == "clear" {
-			text.TextStroke(.7, ui.Hex("#000000"))
-		}
-		if background == "" {
-			text.Background(ui.Hex("#101014").Alpha(.8)).Radius(5).Padding(1, 5)
+		if doDissolve {
+			// A retained, single shaped line, as the desktop and carousel use:
+			// only its ink, very small rise/drift and glow are repainted.
+			d := cache.dissolve.prepare(cache, line, long, background == "clear")
+			fade.n = len(d.shapes)
+			yNudge := pose.y
+			box := ui.Box(c.Key("dissolve-phrase")).Role(ui.RoleText).Label(d.text).Size(long-14, min(short-3, d.height)).PassThrough()
+			if background == "" {
+				box.Background(ui.Hex("#101014").Alpha(.8)).Radius(5)
+			}
+			box.Draw(func(p *ui.Painter, r ui.Rect) {
+				d.paint(p, r, fade, cache.pieces, line, alpha, cache.timed, yNudge)
+			})
+		} else {
+			text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9)).Opacity(alpha)
+			// The native RichText layout needs this as its paragraph fallback;
+			// a Font on the spans alone cannot set DirectWrite fallback.
+			if cache.font.arabicPrimary != "" {
+				text.Font(cache.font.fontForText(line.Text))
+			}
+			if pose.x != 0 || pose.y != 0 {
+				text.Translate(pose.x, pose.y)
+			}
+			if pose.scale != 1 {
+				text.Scale(pose.scale, pose.scale)
+			}
+			if background == "clear" {
+				text.TextStroke(.7, ui.Hex("#000000"))
+			}
+			if background == "" {
+				text.Background(ui.Hex("#101014").Alpha(.8)).Radius(5).Padding(1, 5)
+			}
 		}
 		if context {
 			sz := min(float32(11), short*.24)
@@ -645,6 +657,11 @@ func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Li
 			}
 		}
 	})
+	if doDissolve {
+		if w := taskbarDissolveWait(fade, cache.pieces, line, cache.timed); w > 0 && (pageWait == 0 || w < pageWait) {
+			pageWait = w
+		}
+	}
 	if pose.wait > 0 && (pageWait <= 0 || pose.wait < pageWait) {
 		return pose.wait
 	}

@@ -87,7 +87,7 @@ func TestTaskbarMotionBoundaries(t *testing.T) {
 			elapsed += p.wait
 			count++
 		}
-		if count > 24 || motion.id != "still" && (count < 12 || elapsed < 500*time.Millisecond) || motion.id == "still" && count != 0 {
+		if count > 25 || motion.id != "still" && (count < 12 || elapsed < 500*time.Millisecond) || motion.id == "still" && count != 0 {
 			t.Fatalf("%s scheduled %d poses", motion.id, count)
 		}
 		p := taskbarCueAt(motion.id, 20*time.Millisecond, true, true)

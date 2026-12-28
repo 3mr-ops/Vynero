@@ -35,10 +35,10 @@ func TestTaskbarLyricsRealWordsAndFallback(t *testing.T) {
 		for i, s := range spans {
 			all += s.Text
 			if i == active {
-				if s.Color == spans[0].Color || s.Color.R < 225 || s.Background.A == 0 {
+				if s.Color == spans[0].Color || s.Color.A < 225 || s.Background.A != 0 {
 					t.Fatal("current word not visibly emphasized")
 				}
-			} else if s.Color.R >= spans[active].Color.R {
+			} else if s.Color.A >= spans[active].Color.A {
 				t.Fatalf("nonactive word as bright as sung word: %v", s)
 			}
 		}
@@ -222,9 +222,9 @@ func TestTaskbarOverlayWordContrastAndRewind(t *testing.T) {
 	}{{6 * time.Second, "stone", true}, {1500 * time.Millisecond, "Cedar", true}, {2500 * time.Millisecond, "Cedar", false}, {4 * time.Second, "amber", true}} {
 		a.pl.Hold(tc.at)
 		v.Frame()
-		n, _ := visibleAmber(v.Image())
+		n, _ := visibleBright(v.Image())
 		if !v.HasText(tc.text) || (n > 2) != tc.active || len(a.taskbarLyricsPaint.spans) != 1 {
-			t.Fatalf("seek to %s: got text %q, %d amber pixels (%v), %d spans", tc.at, v.Texts(), n, tc.active, len(a.taskbarLyricsPaint.spans))
+			t.Fatalf("seek to %s: got text %q, %d bright pixels (%v), %d spans", tc.at, v.Texts(), n, tc.active, len(a.taskbarLyricsPaint.spans))
 		}
 	}
 }
