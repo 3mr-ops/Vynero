@@ -36,6 +36,7 @@ type localCatalogFile struct {
 	Sort    string          `json:"sort,omitempty"`
 }
 type localCatalog struct {
+	search                     localLibrarySearch
 	groups                     map[string]*localPlaylist
 	artists, albums            []*localPlaylist
 	groupRev                   uint64
@@ -613,6 +614,7 @@ func (a *app) localCatalogDialog(c *ui.Context) {
 				case "rename":
 					if list != nil {
 						list.Name = strings.TrimSpace(st.draft)
+						q.revision++
 						a.saveLocalCatalog()
 					}
 				case "delete":

@@ -676,10 +676,14 @@ func (a *app) localFilesPage(c *ui.Context) {
 		if a.providerPlaying() {
 			ui.Text(c, l10n.T("Pause streaming playback before starting local music.")).TextColor(p.muted)
 		}
-		view := a.localViewIndexes(list)
+		view := a.localSearchSongs(list)
 		ui.Text(c, l10n.Count("songCount", len(view))).Margin(12, 0, 6, 0).FontSize(12).TextColor(p.muted)
 		if len(view) == 0 {
-			ui.Text(c, l10n.T("Choose local songs to get started.")).TextColor(p.muted)
+			msg := "Choose local songs to get started."
+			if a.localSearchActive() {
+				msg = "No matching local songs."
+			}
+			ui.Text(c, l10n.T(msg)).TextColor(p.muted)
 			return
 		}
 		for rowNum, i := range view {

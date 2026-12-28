@@ -203,6 +203,9 @@ func (a *app) localLibraryNav(c *ui.Context, list *localPlaylist) {
 			})
 		}
 		ui.Spacer(c)
+		if a.localContentWidth(c) >= 760 {
+			a.localSearchField(c, false)
+		}
 		if a.route.section == localPlaylistsTab {
 			if a.localToolButton(c.Key("new-list"), "New local playlist", iconPlus, false, a.localContentWidth(c) >= 600).Clicked() {
 				st.dialog, st.draft, st.pendingPath = "new", "", ""
@@ -220,6 +223,9 @@ func (a *app) localLibraryNav(c *ui.Context, list *localPlaylist) {
 			}, a.localMenuStyle(c))
 		}
 	})
+	if a.localContentWidth(c) < 760 {
+		a.localSearchField(c, true)
+	}
 	ui.Divider(c.Key("nav-divider")).Background(p.hairline).Margin(0, 0, 6, 0)
 }
 
