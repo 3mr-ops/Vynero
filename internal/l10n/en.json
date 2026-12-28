@@ -1555,5 +1555,22 @@
   "Install update": "Install update",
   "Instrumental passage": "Instrumental passage",
   "This Connect device handles its own playback. Ending effects are bypassed.": "This Connect device handles its own playback. Ending effects are bypassed.",
-  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "Local files apply endings when available; a verified Adaptive Transition takes precedence."
+  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "Local files apply endings when available; a verified Adaptive Transition takes precedence.",
+  "Player appearance": "Player appearance",
+  "Player placement": "Player placement",
+  "Player behavior": "Player behavior",
+  "Choose how the taskbar player looks.": "Choose how the taskbar player looks.",
+  "Choose the monitor, position and width of the player.": "Choose the monitor, position and width of the player.",
+  "Choose when the player is visible and adjust volume.": "Choose when the player is visible and adjust volume.",
+  "Customize the separate lyrics strip and preview changes.": "Customize the separate lyrics strip and preview changes.",
+  "Show taskbar player": "Show taskbar player",
+  "Lyrics placement": "Lyrics placement",
+  "Lyrics style and animation": "Lyrics style and animation",
+  "Lyrics typography": "Lyrics typography",
+  "Taskbar Arabic lyrics font": "Taskbar Arabic lyrics font",
+  "Taskbar lyric text size": "Taskbar lyric text size",
+  "Word highlight: keep the line visible and emphasize the current word.": "Word highlight: keep the line visible and emphasize the current word.",
+  "Word focus: show only the current timed word, or the whole line when word timings are unavailable.": "Word focus: show only the current timed word, or the whole line when word timings are unavailable.",
+  "Signal reveal: show a progress trail through the timed words.": "Signal reveal: show a progress trail through the timed words.",
+  "Reset taskbar lyric text size": "Reset taskbar lyric text size"
 }

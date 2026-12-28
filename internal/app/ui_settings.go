@@ -26,9 +26,46 @@ const (
 	settingsSystem
 	settingsTaskbar
 	settingsAbout
+	settingsTaskbarLyrics
 )
 
 const settingsControls = settingsAudio
+
+const (
+	taskbarTabAppearance = iota
+	taskbarTabPlacement
+	taskbarTabLyrics
+	taskbarTabBehavior
+)
+
+var taskbarSettingsTabs = []struct {
+	id                 int
+	title, description string
+	icon               *ui.SVG
+}{
+	{taskbarTabAppearance, "Player appearance", "Choose how the taskbar player looks.", iconBrowse},
+	{taskbarTabPlacement, "Player placement", "Choose the monitor, position and width of the player.", iconSidebar},
+	{taskbarTabBehavior, "Player behavior", "Choose when the player is visible and adjust volume.", iconVolume},
+}
+
+var taskbarSearchEntries = []struct {
+	label string
+	tab   int
+}{
+	{"Taskbar player", taskbarTabAppearance}, {"Player appearance", taskbarTabAppearance},
+	{"Widget theme", taskbarTabAppearance}, {"Widget layout", taskbarTabAppearance},
+	{"Color palette", taskbarTabAppearance}, {"Corner radius", taskbarTabAppearance},
+	{"Player placement", taskbarTabPlacement}, {"Taskbar position", taskbarTabPlacement},
+	{"Taskbar player width", taskbarTabPlacement}, {"Primary monitor", taskbarTabPlacement},
+	{"Player behavior", taskbarTabBehavior}, {"Hide after pausing", taskbarTabBehavior},
+	{"Show over fullscreen apps", taskbarTabBehavior}, {"Hide when nothing is playing", taskbarTabBehavior},
+	{"Taskbar lyrics", taskbarTabLyrics}, {"Show taskbar lyrics", taskbarTabLyrics},
+	{"Lyrics position", taskbarTabLyrics}, {"Lyrics strip width", taskbarTabLyrics},
+	{"Lyrics monitor", taskbarTabLyrics}, {"Lyrics background", taskbarTabLyrics},
+	{"Lyrics presentation", taskbarTabLyrics}, {"Lyric animation", taskbarTabLyrics},
+	{"Lyrics font", taskbarTabLyrics}, {"Taskbar Arabic lyrics font", taskbarTabLyrics},
+	{"Taskbar lyric text size", taskbarTabLyrics}, {"Lyrics preview", taskbarTabLyrics},
+}
 
 type settingsTab struct {
 	section settingsSection
@@ -47,7 +84,7 @@ func settingsTabs() []settingsTab {
 	}
 	switch runtime.GOOS {
 	case "windows":
-		tabs = append(tabs, settingsTab{settingsTaskbar, "Taskbar player", iconTaskbarPlayer})
+		tabs = append(tabs, settingsTab{settingsTaskbar, "Taskbar player", iconTaskbarPlayer}, settingsTab{settingsTaskbarLyrics, "Taskbar lyrics", iconLyrics})
 	case "darwin":
 		tabs = append(tabs, settingsTab{settingsTaskbar, "Menu bar player", iconTaskbarPlayer})
 	}
@@ -224,7 +261,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			a.startMark(c)
 			defer a.endMark(c)
 			query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
-			if a.settingsSection == settingsTaskbar && query == "" {
+			if (a.settingsSection == settingsTaskbar || a.settingsSection == settingsTaskbarLyrics) && query == "" {
 				a.taskbarSettingsPage(c, p)
 				return
 			}
@@ -1059,20 +1096,20 @@ func (a *app) settingsPage(c *ui.Context) {
 					})
 				}
 				if runtime.GOOS == "windows" {
-					for _, key := range []string{"Taskbar player", "Taskbar position", "Widget theme", "Widget layout", "Color palette", "Corner radius", "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyric animation", "Lyrics font"} {
-						label := l10n.T(key)
+					for _, entry := range taskbarSearchEntries {
+						label := l10n.T(entry.label)
 						row(label, "", func() {
-							if motionButton(c.Key(key), l10n.T("Open")).Clicked() {
+							if motionButton(c.Key(entry.label), l10n.T("Open")).Clicked() {
 								a.settingsQuery = ""
-								switch key {
-								case "Taskbar lyrics", "Show taskbar lyrics", "Lyrics position", "Lyrics strip width", "Lyrics monitor", "Lyrics background", "Lyrics presentation", "Lyric animation", "Lyrics font":
-									a.taskbarTab = 2
-								case "Taskbar position", "Corner radius":
-									a.taskbarTab = 1
-								default:
-									a.taskbarTab = 0
+								if entry.tab == taskbarTabLyrics {
+									a.settingsSection = settingsTaskbarLyrics
+									a.settingsTabMoved = true
+									a.pageScroll = ui.ScrollState{}
+									a.openSettings()
+								} else {
+									a.taskbarTab = entry.tab
+									a.openTaskbarSettings()
 								}
-								a.openTaskbarSettings()
 							}
 						})
 					}

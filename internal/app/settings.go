@@ -182,11 +182,12 @@ type settings struct {
 	path         string // where they were loaded from, and are saved to
 	m2mInstalled bool   // checked at startup or after explicit setup
 
-	TaskbarLyricsBackground   string `json:"taskbarLyricsBackground,omitempty"`
-	TaskbarLyricsMotion       string `json:"taskbarLyricsMotion,omitempty"`
-	TaskbarLyricsPresentation string `json:"taskbarLyricsPresentation,omitempty"`
-	LyricsArabicFont          string `json:"lyricsArabicFont,omitempty"`
-	TaskbarLyricsFont         string `json:"taskbarLyricsFont,omitempty"`
+	TaskbarLyricsBackground   string  `json:"taskbarLyricsBackground,omitempty"`
+	TaskbarLyricsMotion       string  `json:"taskbarLyricsMotion,omitempty"`
+	TaskbarLyricsPresentation string  `json:"taskbarLyricsPresentation,omitempty"`
+	LyricsArabicFont          string  `json:"lyricsArabicFont,omitempty"`
+	TaskbarLyricsFont         string  `json:"taskbarLyricsFont,omitempty"`
+	TaskbarLyricsScale        float64 `json:"taskbarLyricsScale,omitempty"`
 }
 
 func (s settings) lyricsOptions() player.LyricsOptions {
@@ -231,6 +232,7 @@ func loadSettings() settings {
 		s.OnboardingTourCompleted = true
 	}
 	s.Zoom = normalizeInterfaceZoom(s.Zoom)
+	s.TaskbarLyricsScale = s.taskbarLyricsScaleValue()
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"
 	}

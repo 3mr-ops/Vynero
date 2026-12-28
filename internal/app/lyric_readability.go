@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
 )
@@ -37,4 +40,39 @@ func (a *app) lyricSizeSelect(c *ui.Context) {
 			}
 		}
 	}
+}
+
+// A dedicated taskbar text scale (percent of the compact reader's default).
+// Old settings inherit their existing preset when first loaded; thereafter
+// the slider is independent of the full-screen/main lyric size.
+const taskbarLyricScaleMin = 60.0
+const taskbarLyricScaleMax = 145.0
+
+func (s settings) taskbarLyricsScaleValue() float64 {
+	value := s.TaskbarLyricsScale
+	if value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) {
+		value = math.Round(float64(lyricTextScale(s.LyricsTextSize)) / .78 * 100)
+	}
+	return min(taskbarLyricScaleMax, max(taskbarLyricScaleMin, value))
+}
+
+func (a *app) taskbarLyricsSizeSlider(c *ui.Context, p palette) {
+	value := a.settings.taskbarLyricsScaleValue()
+	label := l10n.T("Taskbar lyric text size")
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, l10n.T("Lyric text size")).FontSize(13).FontWeight(700).TextColor(p.text).Grow(1)
+		ui.Text(c, fmt.Sprintf("%.0f%%", value)).FontSize(12).FontFeatures("tnum").TextColor(p.accent)
+	})
+	ui.Row(c).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		if ui.Slider(c.Key("taskbar-lyrics-size-slider"), &value, taskbarLyricScaleMin, taskbarLyricScaleMax).Step(1).Label(label).Grow(1).MinWidth(0).Changed() {
+			a.settings.TaskbarLyricsScale = value
+			a.taskbarLyricsPreview = c.Now()
+			a.changed()
+		}
+		if motionButton(c.Key("taskbar-lyrics-size-reset"), l10n.T("Reset")).Label(l10n.T("Reset taskbar lyric text size")).Clicked() {
+			a.settings.TaskbarLyricsScale = 100
+			a.taskbarLyricsPreview = c.Now()
+			a.changed()
+		}
+	})
 }

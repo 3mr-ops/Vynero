@@ -167,7 +167,7 @@ func TestTaskbarLyricsStyleIndependentSettings(t *testing.T) {
 	if page.HasText("Lyrics background") || page.HasText("Show taskbar lyrics") {
 		t.Fatal("controls still under Placement and behavior")
 	}
-	a.taskbarTab = 2
+	a.settingsSection = settingsTaskbarLyrics
 	page.Frame()
 	if !page.HasText("Lyrics background") || !page.HasText("Show taskbar lyrics") {
 		t.Fatal("missing dedicated lyric page")

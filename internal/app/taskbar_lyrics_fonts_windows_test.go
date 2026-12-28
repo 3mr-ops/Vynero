@@ -175,8 +175,7 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 	if a.settings.TaskbarLyricsFont != "doto" {
 		t.Fatal("background selection changed font")
 	}
-	a.settingsSection = settingsTaskbar
-	a.taskbarTab = 2
+	a.settingsSection = settingsTaskbarLyrics
 	a.route = route{page: pageSettings}
 	a.settingsQuery = "Lyrics font"
 	page := ui.NewTester(a.view, 1500, 1000)
@@ -188,7 +187,7 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	page.Frame()
-	if a.taskbarTab != 2 || a.settingsQuery != "" || !page.HasText("Nothing Doto") {
+	if a.settingsSection != settingsTaskbarLyrics || a.settingsQuery != "" || !page.HasText("Nothing Doto") {
 		t.Fatal("font search did not open dedicated taskbar lyrics")
 	}
 	page.Advance(350 * time.Millisecond)

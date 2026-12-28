@@ -150,21 +150,70 @@ func drawTaskbarSurface(p *ui.Painter, r ui.Rect, theme string, s taskbarStyle, 
 
 func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 	s := &a.settings
+	lyricsPage := a.settingsSection == settingsTaskbarLyrics
 	cover := p.accent
-	if a.art != nil && a.taskbarTab != 2 {
+	if a.art != nil && !lyricsPage {
 		cover = a.trackAccent(a.pl.Current(), cover)
 	}
-	w, _ := c.Size()
-	maxPreview := min(float32(460), max(float32(220), w-a.sidebarSize()-268))
+	maxPreview := min(float32(460), max(float32(100), a.settingsContentWidth(c)-32))
 	width := min(maxPreview, float32(taskbarPreferredWidth(s.TaskbarWidth)))
 	ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(3, 0, 5, 0).Children(func() {
-		identityIconAt(c, iconTaskbarPlayer, 24).TextColor(p.accent).Shrink(0)
-		ui.Text(c, l10n.T("Taskbar player")).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1)
-		if a.taskbarTab != 2 {
-			a.taskbarWidgetButton(c)
+		glyph, title := iconTaskbarPlayer, "Taskbar player"
+		if lyricsPage {
+			glyph, title = iconLyrics, "Taskbar lyrics"
 		}
+		identityIconAt(c, glyph, 24).TextColor(p.accent).Shrink(0)
+		ui.Text(c, l10n.T(title)).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1).MinWidth(0)
 	})
-	if a.taskbarTab != 2 {
+	if !lyricsPage {
+		// Independent groups replace the cramped three-segment control.
+		// Wrapping allows navigation in narrow windows and longer Arabic labels.
+		ui.Row(c.Key("taskbar-tabs")).FillWidth().Wrap().Gap(6).Role(ui.RoleTabList).
+			FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
+			for _, tab := range taskbarSettingsTabs {
+				label := l10n.T(tab.title)
+				selected := a.taskbarTab == tab.id
+				b := ui.ButtonBase(c.Key(tab.id)).Padding(9, 12).Gap(6).Radius(9).
+					AlignItems(ui.Center).Role(ui.RoleTab).Label(label).AccessSelected(selected).FocusRing(true)
+				ink := p.muted
+				if selected {
+					b.Background(p.accent.Alpha(0.16)).Border(1, p.accent.Alpha(0.75))
+					ink = p.accent
+				} else if b.Hovered() {
+					b.Background(p.hover)
+				}
+				b.Children(func() {
+					identityIconAt(c, tab.icon, 15).TextColor(ink).Shrink(0)
+					ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(ink)
+				})
+				if b.Clicked() && !selected {
+					a.taskbarTab = tab.id
+					a.pageScroll = ui.ScrollState{}
+					c.AnimationFrame()
+				}
+			}
+		})
+		for _, tab := range taskbarSettingsTabs {
+			if a.taskbarTab == tab.id {
+				ui.Text(c, l10n.T(tab.description)).FontSize(12).TextColor(p.muted)
+				break
+			}
+		}
+	} else {
+		ui.Text(c, l10n.T("Customize the separate lyrics strip and preview changes.")).FontSize(12).TextColor(p.muted)
+	}
+
+	if !lyricsPage {
+		ui.Row(c.Key("player-enabled-row")).FillWidth().Padding(8, 12).Radius(10).
+			Background(p.text.Alpha(0.065)).Gap(10).AlignItems(ui.Center).Children(func() {
+			label := l10n.T("Show taskbar player")
+			ui.Text(c, label).FontWeight(650).Grow(1).MinWidth(0)
+			if ui.Switch(c.Key("native-taskbar-widget"), &s.MiniTaskbar).Label(label).Changed() {
+				a.changed()
+			}
+		})
+	}
+	if !lyricsPage && (a.taskbarTab == taskbarTabAppearance || a.taskbarTab == taskbarTabPlacement) {
 		ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
 			LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
 			Children(func() {
@@ -172,19 +221,18 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
 			})
 	}
-	segmented(c.Key("taskbar-tabs"), &a.taskbarTab, l10n.T("Appearance"), l10n.T("Placement and behavior"), l10n.T("Taskbar lyrics"))
 	cards := make([]settingsCard, 0, 4)
 	defer func() {
-		if a.taskbarTab == 1 {
-			cards = orderSettingsCards(cards, "Monitor", "Visibility", "Taskbar position", "Volume")
-		}
 		settingsCards(c, a.settingsContentWidth(c), cards)
 	}()
 	card := func(label string, children func()) {
-		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme" || label == "Taskbar lyrics", draw: func(_ bool) {
+		cards = append(cards, settingsCard{key: label, fullWidth: label == "Widget theme" || label == "Lyrics typography" || label == "Lyrics preview", draw: func(_ bool) {
 			glyph := iconTaskbarPlayer
-			if label == "Visibility" || label == "Taskbar position" {
+			if label == "Visibility" || label == "Taskbar position" || label == "Lyrics placement" || label == "Monitor" {
 				glyph = iconSidebar
+			}
+			if label == "Lyrics typography" || label == "Lyrics preview" || label == "Lyrics style and animation" {
+				glyph = iconLyrics
 			}
 			if label == "Volume" {
 				glyph = iconVolume
@@ -198,11 +246,14 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			})
 		}})
 	}
-	if a.taskbarTab == 2 {
-		card("Taskbar lyrics", func() { a.taskbarLyricsOptions(c.Key("taskbar-lyrics"), p) })
+	if lyricsPage {
+		card("Lyrics preview", func() { a.taskbarLyricsPreviewOptions(c.Key("taskbar-lyrics-preview"), p) })
+		card("Lyrics placement", func() { a.taskbarLyricsPositionOptions(c.Key("taskbar-lyrics-position"), p) })
+		card("Lyrics style and animation", func() { a.taskbarLyricsStyleOptions(c.Key("taskbar-lyrics-style"), p) })
+		card("Lyrics typography", func() { a.taskbarLyricsTypographyOptions(c.Key("taskbar-lyrics-type"), p) })
 		return
 	}
-	if a.taskbarTab == 0 {
+	if a.taskbarTab == taskbarTabAppearance {
 		card("Widget theme", func() {
 			group := 0
 			if _, ok := taskbarConcept(s.TaskbarTheme); ok {
@@ -325,40 +376,46 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				a.changed()
 			}
 		})
+		card("Corner radius", func() {
+			radius := float64(taskbarAppearanceRadius(s.TaskbarTheme, s.TaskbarRadius))
+			label := l10n.T("Corner radius")
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, label)
+				if ui.Slider(c.Key("taskbar-radius"), &radius, 0, 24).Step(1).Label(label).Grow(1).Changed() {
+					s.TaskbarRadius = &radius
+					a.changed()
+				}
+				ui.Textf(c, "%.0f", radius).Width(28)
+			})
+		})
+
 		return
 	}
-	card("Monitor", func() {
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			choose := func(id, title string) {
-				if s.TaskbarDisplay == id {
-					title += " ✓"
+	if a.taskbarTab == taskbarTabPlacement {
+		card("Monitor", func() {
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				choose := func(id, title string) {
+					if s.TaskbarDisplay == id {
+						title += " ✓"
+					}
+					if motionButton(c.Key("monitor-"+id), title).Clicked() {
+						s.TaskbarDisplay = id
+						a.changed()
+						a.syncTaskbarWidget()
+					}
 				}
-				if motionButton(c.Key("monitor-"+id), title).Clicked() {
-					s.TaskbarDisplay = id
-					a.changed()
-					a.syncTaskbarWidget()
+				choose("", l10n.T("Primary monitor"))
+				for _, display := range secondaryTaskbarDisplays() {
+					choose(display.id, fmt.Sprintf("%s %s", l10n.T("Monitor"), display.id[len(display.id)-min(len(display.id), 8):]))
 				}
-			}
-			choose("", l10n.T("Primary monitor"))
-			for _, display := range secondaryTaskbarDisplays() {
-				choose(display.id, fmt.Sprintf("%s %s", l10n.T("Monitor"), display.id[len(display.id)-min(len(display.id), 8):]))
-			}
+			})
+			ui.Text(c, l10n.T("Turn on Show my taskbar on all displays in Windows to use a secondary monitor.")).TextColor(p.muted)
 		})
-		ui.Text(c, l10n.T("Turn on Show my taskbar on all displays in Windows to use a secondary monitor.")).TextColor(p.muted)
-	})
-	card("Taskbar position", func() {
-		a.taskbarPlacementSettings(c, p)
-		radius := float64(taskbarAppearanceRadius(s.TaskbarTheme, s.TaskbarRadius))
-		label := l10n.T("Corner radius")
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label)
-			if ui.Slider(c.Key("taskbar-radius"), &radius, 0, 24).Step(1).Label(label).Grow(1).Changed() {
-				s.TaskbarRadius = &radius
-				a.changed()
-			}
-			ui.Textf(c, "%.0f", radius).Width(28)
+		card("Taskbar position", func() {
+			a.taskbarPlacementSettings(c, p)
 		})
-	})
+		return
+	}
 	card("Visibility", func() {
 		pauses := []int{0, 1, 5, 10, 15, 30}
 		index := float64(max(0, slices.Index(pauses, s.TaskbarPauseMinutes)))

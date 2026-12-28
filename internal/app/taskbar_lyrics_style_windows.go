@@ -21,6 +21,13 @@ func (a *app) taskbarLyricArtwork(background string) taskbarLyricArtwork {
 }
 
 func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
+	a.taskbarLyricsPositionOptions(c.Key("position"), p)
+	a.taskbarLyricsStyleOptions(c.Key("style"), p)
+	a.taskbarLyricsTypographyOptions(c.Key("type"), p)
+	a.taskbarLyricsPreviewOptions(c.Key("preview"), p)
+}
+
+func (a *app) taskbarLyricsPositionOptions(c *ui.Context, p palette) {
 	a.taskbarLyricsPlacementSettings(c.Key("placement"), p)
 	s := &a.settings
 	if s.TaskbarLyrics {
@@ -40,40 +47,58 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 			}
 		}
 	}
-	choose := func(label string, options []struct{ id, label string }, value *string) {
-		ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(700).TextColor(p.text)
-		ui.Row(c.Key(label)).Gap(6).Wrap().Children(func() {
-			for _, option := range options {
-				button := motionButton(c.Key(option.id), l10n.T(option.label)).AccessSelected(*value == option.id)
-				if label == "Lyrics font" || label == "Classic fonts" {
-					tf := taskbarLyricsTypeface(c, option.id, l10n.T(option.label), 42)
-					button.Font(tf.family).FontWeight(tf.weight)
-				}
-				if *value == option.id {
-					button.TextColor(p.accent)
-				}
-				if button.Clicked() {
-					*value = option.id
-					a.taskbarLyricsPreview = c.Now()
-					a.changed()
-				}
+}
+
+func (a *app) taskbarLyricsChoose(c *ui.Context, p palette, label string, options []struct{ id, label string }, value *string) {
+	ui.Text(c, l10n.T(label)).FontSize(13).FontWeight(700).TextColor(p.text)
+	ui.Row(c.Key(label)).Gap(6).Wrap().Children(func() {
+		for _, option := range options {
+			button := motionButton(c.Key(option.id), l10n.T(option.label)).AccessSelected(*value == option.id)
+			if label == "Lyrics font" || label == "Classic fonts" {
+				tf := taskbarLyricsTypeface(c, option.id, l10n.T(option.label), 42)
+				button.Font(tf.family).FontWeight(tf.weight)
 			}
-		})
+			if *value == option.id {
+				button.TextColor(p.accent)
+			}
+			if button.Clicked() {
+				*value = option.id
+				a.taskbarLyricsPreview = c.Now()
+				a.changed()
+			}
+		}
+	})
+}
+func (a *app) taskbarLyricsStyleOptions(c *ui.Context, p palette) {
+	s := &a.settings
+	a.taskbarLyricsChoose(c, p, "Lyrics background", taskbarLyricBackgrounds, &s.TaskbarLyricsBackground)
+	a.taskbarLyricsChoose(c, p, "Lyrics presentation", taskbarLyricPresentations, &s.TaskbarLyricsPresentation)
+	description := "Word highlight: keep the line visible and emphasize the current word."
+	switch s.TaskbarLyricsPresentation {
+	case "focus":
+		description = "Word focus: show only the current timed word, or the whole line when word timings are unavailable."
+	case "signal":
+		description = "Signal reveal: show a progress trail through the timed words."
 	}
-	choose("Lyrics background", taskbarLyricBackgrounds, &s.TaskbarLyricsBackground)
-	ui.Text(c, l10n.T("Lyric text size")).FontSize(13).FontWeight(700).TextColor(p.text)
-	a.lyricSizeSelect(c.Key("lyric-text-size"))
-	choose("Lyrics presentation", taskbarLyricPresentations, &s.TaskbarLyricsPresentation)
-	choose("Lyric animation", taskbarLyricMotions, &s.TaskbarLyricsMotion)
-	choose("Lyrics font", taskbarLyricFonts[:taskbarLegacyFontsAt], &s.TaskbarLyricsFont)
-	choose("Classic fonts", taskbarLyricFonts[taskbarLegacyFontsAt:], &s.TaskbarLyricsFont)
+	ui.Text(c, l10n.T(description)).FontSize(12).TextColor(p.muted)
+	a.taskbarLyricsChoose(c, p, "Lyric animation", taskbarLyricMotions, &s.TaskbarLyricsMotion)
+	ui.Text(c, l10n.T("Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.")).FontSize(12).TextColor(p.muted)
+}
+
+func (a *app) taskbarLyricsTypographyOptions(c *ui.Context, p palette) {
+	s := &a.settings
+	a.taskbarLyricsSizeSlider(c.Key("lyric-text-size"), p)
+	a.taskbarLyricsChoose(c, p, "Lyrics font", taskbarLyricFonts[:taskbarLegacyFontsAt], &s.TaskbarLyricsFont)
+	a.taskbarLyricsChoose(c, p, "Classic fonts", taskbarLyricFonts[taskbarLegacyFontsAt:], &s.TaskbarLyricsFont)
 	ui.Text(c, l10n.T("Arabic lyrics font")).FontSize(13).FontWeight(700).TextColor(p.text)
 	a.arabicLyricFontPicker(c.Key("strip-arabic-lyrics-font"), p)
 	if s.TaskbarLyricsFont == "doto" {
 		ui.Text(c, l10n.T("Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.")).FontSize(12).TextColor(p.muted)
 	}
-	ui.Text(c, l10n.T("Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.")).FontSize(12).TextColor(p.muted)
-	ui.Text(c, l10n.T("Lyrics preview")).FontSize(12).FontWeight(650).TextColor(p.muted)
+}
+
+func (a *app) taskbarLyricsPreviewOptions(c *ui.Context, p palette) {
+	s := &a.settings
 	sample := l10n.T("Let the music play")
 	// An explicitly chosen Arabic face must be visible even when the
 	// interface language is English. Use the same strip paint path as live.
@@ -91,8 +116,8 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 		}
 		var cache taskbarPhraseCache
 		cache.setArabicFont(s.LyricsArabicFont)
-		cache.setSizeMode(s.LyricsTextSize)
-		wait := drawTaskbarCue(c, &cache, line, pos, 1, min(360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
+		cache.setTaskbarScale(s.taskbarLyricsScaleValue())
+		wait := drawTaskbarCue(c, &cache, line, pos, 1, min(max(float32(100), a.settingsContentWidth(c)-44), 360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
 		if demo {
 			if bound := taskbarWordBoundary(line, pos); bound > 0 && (wait == 0 || bound < wait) {
 				wait = bound

@@ -1872,5 +1872,22 @@
   "Install update": "تثبيت التحديث",
   "Instrumental passage": "مقطع موسيقي بدون غناء",
   "This Connect device handles its own playback. Ending effects are bypassed.": "يتحكم جهاز Connect هذا في تشغيله الخاص. يتم تجاوز مؤثرات النهاية.",
-  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "تُطبّق مؤثرات النهاية على الملفات المحلية عند توفرها؛ ويأخذ الانتقال التكيّفي المُتحقّق منه الأولوية."
+  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "تُطبّق مؤثرات النهاية على الملفات المحلية عند توفرها؛ ويأخذ الانتقال التكيّفي المُتحقّق منه الأولوية.",
+  "Player appearance": "مظهر المشغّل",
+  "Player placement": "موضع المشغّل",
+  "Player behavior": "سلوك المشغّل",
+  "Choose how the taskbar player looks.": "اختر مظهر مشغّل شريط المهام.",
+  "Choose the monitor, position and width of the player.": "اختر الشاشة وموضع المشغّل وعرضه.",
+  "Choose when the player is visible and adjust volume.": "حدّد متى يظهر المشغّل واضبط مستوى الصوت.",
+  "Customize the separate lyrics strip and preview changes.": "خصّص شريط كلمات الأغاني المستقل وعاين التغييرات.",
+  "Show taskbar player": "إظهار مشغّل شريط المهام",
+  "Lyrics placement": "موضع كلمات الأغاني",
+  "Lyrics style and animation": "مظهر كلمات الأغاني وحركتها",
+  "Lyrics typography": "خطوط كلمات الأغاني وحجمها",
+  "Taskbar Arabic lyrics font": "خط كلمات الأغاني العربية على شريط المهام",
+  "Taskbar lyric text size": "حجم نص كلمات الأغاني على شريط المهام",
+  "Word highlight: keep the line visible and emphasize the current word.": "تمييز الكلمات: أبقِ السطر ظاهرًا وأبرز الكلمة الحالية.",
+  "Word focus: show only the current timed word, or the whole line when word timings are unavailable.": "التركيز على الكلمة: اعرض الكلمة الحالية فقط، أو السطر كاملًا عند عدم توفر توقيت الكلمات.",
+  "Signal reveal: show a progress trail through the timed words.": "الكشف التدريجي: اعرض تقدّم الغناء عبر الكلمات الموقّتة.",
+  "Reset taskbar lyric text size": "إعادة ضبط حجم نص كلمات الأغاني على شريط المهام"
 }

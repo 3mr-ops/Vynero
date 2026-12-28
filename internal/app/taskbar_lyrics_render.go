@@ -312,17 +312,18 @@ type taskbarPhraseKey struct {
 	timed, hc        bool
 }
 type taskbarPhraseCache struct {
-	arabicID string
-	sizeMode string
-	timed    bool
-	pulseInk []ui.Span
-	key      taskbarPhraseKey
-	font     taskbarLyricTypeface
-	size     float32
-	pages    []string
-	spans    []ui.Span
-	bucket   int
-	valid    bool
+	arabicID     string
+	sizeMode     string
+	taskbarScale float64
+	timed        bool
+	pulseInk     []ui.Span
+	key          taskbarPhraseKey
+	font         taskbarLyricTypeface
+	size         float32
+	pages        []string
+	spans        []ui.Span
+	bucket       int
+	valid        bool
 }
 
 func (m *taskbarPhraseCache) setArabicFont(id string) {
@@ -332,11 +333,25 @@ func (m *taskbarPhraseCache) setArabicFont(id string) {
 }
 
 func (m *taskbarPhraseCache) setSizeMode(mode string) {
-	if mode != m.sizeMode {
+	if mode != m.sizeMode || m.taskbarScale != 0 {
+		m.taskbarScale = 0
 		m.sizeMode = mode
 		m.valid = false
 	}
 }
+func (m *taskbarPhraseCache) setTaskbarScale(percent float64) {
+	if m.taskbarScale != percent {
+		m.taskbarScale, m.valid = percent, false
+	}
+}
+
+func (m *taskbarPhraseCache) textScale() float32 {
+	if m.taskbarScale > 0 {
+		return float32(m.taskbarScale / 100 * .78)
+	}
+	return lyricTextScale(m.sizeMode)
+}
+
 func (m *taskbarPhraseCache) linePages(c *ui.Context, text string, w float32) []string {
 	// Unicode line-break opportunities preserve joined Arabic words, while
 	// Japanese and Chinese without ASCII spaces can still page naturally.
@@ -378,10 +393,10 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 	}
 	w := max(1, long-26)
 	if !m.valid || m.key != key {
-		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999, sizeMode: m.sizeMode}
+		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999, sizeMode: m.sizeMode, taskbarScale: m.taskbarScale}
 		m.font = taskbarLyricsTypeface(c, font, l.Text, short)
 		m.font.selectArabic(m.arabicID, l.Text)
-		m.size = max(11, min(22, max(12, short*.53))*lyricTextScale(m.sizeMode)) * m.font.scale
+		m.size = max(11, min(22, max(12, short*.53))*m.textScale()) * m.font.scale
 		// Different scripts have different ascenders/descenders. Fit actual glyph
 		// extent, not an arbitrary number of lines estimated from Latin metrics.
 		probe := ui.Span{Font: m.font.family, Text: "Åg", Size: m.size, Weight: m.font.weight}
