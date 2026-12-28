@@ -430,6 +430,12 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 	}
 	rtl := lyricDirection(line.Text) == ui.RightToLeft
 	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || c.Preferences().ReduceMotion)
+	// Sedgwick's hand-drawn p descends to −.551 em (its advertised
+	// descender is only −.312). Keep the original stroke inside the strip.
+	if fontID == "graffiti" && strings.HasPrefix(cache.font.family, "Sedgwick Ave Display,") && !containsArabicTaskbar(line.Text) {
+		pose.y -= cache.size * .18
+	}
+
 	spans := cache.spans
 	if pose.scale > 1 && cache.timed {
 		if cap(cache.pulseInk) < len(spans) {

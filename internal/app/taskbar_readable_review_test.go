@@ -213,6 +213,17 @@ func TestTaskbarDistinctDisplayFamilies(t *testing.T) {
 				if !tt.HasText(strings.Fields(txt)[0]) {
 					t.Fatal("current word hidden: " + opts.id)
 				}
+				if opts.id == "graffiti" && lang == "en" && dim[1] == 42 {
+					im := tt.Image()
+					for _, y := range []int{0, 1, dim[1] - 2, dim[1] - 1} {
+						for x := 15; x < dim[0]-15; x++ {
+							r, g, b, _ := im.At(x, y).RGBA()
+							if r > 0xd800 && g > 0xd800 && b > 0xd800 {
+								t.Fatalf("graffiti ink clips taskbar edge at %d,%d", x, y)
+							}
+						}
+					}
+				}
 				saveTestFrame(t, tt, fmt.Sprintf("display-%s-%s-%dx%d.png", opts.id, lang, dim[0], dim[1]))
 			}
 		}
