@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +41,9 @@ type localTransport interface {
 type localQueue struct {
 	handoff                                                     *localSourceHandoff
 	karaoke                                                     localKaraokeState
-	mixWorkerRunning                                            bool
+	mixWorkerRunning, mixPrepared                               bool
+	mixAttempt                                                  [3]int
+	mixStart, mixDuration                                       float64
 	catalog                                                     localCatalog
 	songs                                                       []localSong
 	current, gen, nextID                                        int
@@ -115,6 +118,7 @@ func (a *app) initializeLocalQueue() {
 
 func (q *localQueue) cancelMix() {
 	q.planSeq++
+	q.mixAttempt = [3]int{}
 	if q.cancel != nil {
 		q.cancel()
 		q.cancel = nil
@@ -126,6 +130,8 @@ func (q *localQueue) clearClip() {
 		q.transport.Remove(q.clipID)
 	}
 	q.clipID = 0
+	q.mixPrepared = false
+	q.mixStart, q.mixDuration = 0, 0
 }
 func (q *localQueue) clearPlan() {
 	q.cancelMix()
@@ -385,14 +391,24 @@ func (a *app) localSeek(t float64) {
 	if q.transport == nil || q.gen == 0 || math.IsNaN(t) || math.IsInf(t, 0) {
 		return
 	}
-	q.cancelMix()
 	t = max(0, min(q.duration, t))
+	// The rendered cue depends on the two files, not on the current playhead.
+	// Keep an in-flight analysis or already buffered cue across seeks within
+	// the eligible timeline. Seeking to the last seconds used to silently
+	// destroy every planned transition, even when it was ready.
+	keep := !q.mixing && (q.planning || (q.clipID != 0 && t < q.mixStart+q.mixDuration-.04))
+	if !keep {
+		q.cancelMix()
+		q.clearClip()
+		q.mixStatus = ""
+	}
 	q.position = t
 	q.observed = time.Now()
-	q.transport.Send("seek", q.gen, t)
+	q.transport.Send("seek", q.gen, t, keep)
 	q.mixing = false
-	q.clearClip()
-	q.mixStatus = ""
+	if !keep {
+		a.planLocalMix()
+	}
 }
 func (a *app) removeLocal(i int) {
 	q := &a.localFiles
@@ -541,7 +557,13 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		a.localSeek(e.Position)
 		return
 
+	case "plan-ready":
+		if q.clipID != 0 {
+			q.mixPrepared = true
+			q.mixStatus = "DJ transition ready for the next track."
+		}
 	case "mixing":
+		q.mixPrepared = true
 		q.mixing = true
 		q.mixStatus = "Playing model-powered DJ transition."
 	case "plan-missed":
@@ -567,6 +589,10 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 	}
 	if q.playing && a.providerPlaying() {
 		q.pauseForProvider()
+	} else if e.Kind == "state" && q.playing {
+		// Metadata/playing can arrive after the initial model-status probe.
+		// A pair is attempted once so periodic state updates cannot spin workers.
+		a.planLocalMix()
 	}
 }
 func runLocalSegment(ctx context.Context, run func(context.Context, ...string) ([]byte, error), a, b string) (localMixPlan, []byte, error) {
@@ -615,7 +641,23 @@ func (a *app) localKeepsAlbumTransition() bool {
 		return false
 	}
 	s, n := q.songs[q.current], q.songs[q.current+1]
-	return strings.TrimSpace(s.meta.Album) != "" && strings.TrimSpace(n.meta.Album) != "" && a.localTrack(s).Album.ID == a.localTrack(n).Album.ID
+	if q.shuffle || strings.TrimSpace(s.meta.Album) == "" || strings.TrimSpace(n.meta.Album) == "" || a.localTrack(s).Album.ID != a.localTrack(n).Album.ID {
+		return false
+	}
+	// Protect an actual consecutive album transition, not arbitrary songs
+	// from the same album selected out of order or in shuffle.
+	number := func(v string) int {
+		first, _, _ := strings.Cut(strings.TrimSpace(v), "/")
+		n, _ := strconv.Atoi(strings.TrimSpace(first))
+		return n
+	}
+	track, nextTrack := number(s.meta.TrackNumber), number(n.meta.TrackNumber)
+	disc, nextDisc := number(s.meta.DiscNumber), number(n.meta.DiscNumber)
+	if track > 0 && nextTrack > 0 {
+		return (disc == nextDisc || disc == 0 || nextDisc == 0) && nextTrack == track+1
+	}
+	// Unknown numbering: preserve the album's original adjacent order.
+	return true
 }
 
 func (a *app) setLocalAdaptiveTransition(enabled bool) {
@@ -639,11 +681,28 @@ func (a *app) setLocalAdaptiveTransition(enabled bool) {
 
 func (a *app) planLocalMix() {
 	q := &a.localFiles
-	if q.karaoke.busy() || q.karaoke.asset != 0 || q.mixWorkerRunning || !q.mixEnabled || q.repeat == player.RepeatOne || q.mixing || !q.playing || q.transport == nil || q.current < 0 || q.current+1 >= q.limit() {
+	if !q.mixEnabled || q.mixing || !q.playing || q.transport == nil || q.current < 0 {
+		return
+	}
+	if q.karaoke.busy() || q.karaoke.asset != 0 {
+		q.mixStatus = "Adaptive Transition paused while Karaoke is active."
+		return
+	}
+	if q.repeat == player.RepeatOne {
+		q.mixStatus = "Keeping the original transition for this track."
+		return
+	}
+	if q.current+1 >= q.limit() {
+		q.mixStatus = "Waiting for the next local track."
+		return
+	}
+	if q.mixWorkerRunning || q.planning || q.clipID != 0 {
 		return
 	}
 	if a.localKeepsAlbumTransition() {
-		q.clearPlan()
+		if q.planning || q.clipID != 0 {
+			q.clearPlan()
+		}
 		q.mixStatus = "Keeping the original transition for this track."
 		return
 	}
@@ -651,19 +710,25 @@ func (a *app) planLocalMix() {
 		q.mixProbeRequested = true
 		a.modelCommand("status", "")
 	}
-	if !a.modelPacks.mixReady || a.modelPacks.operation != "" || a.localModel.processing {
+	if a.modelPacks.operation != "" {
+		q.mixStatus = "Checking Adaptive Transition models…"
+		return
+	}
+	if !a.modelPacks.mixReady || a.localModel.processing {
 		q.mixStatus = "Adaptive Transition model not ready; original tracks will play."
 		return
 	}
-	if q.planning || q.clipID != 0 {
+	old, next := q.songs[q.current], q.songs[q.current+1]
+	attempt := [3]int{q.gen, old.id, next.id}
+	if q.mixAttempt == attempt {
 		return
 	}
 	q.cancelMix()
+	q.mixAttempt = attempt
 	q.planning = true
 	q.mixWorkerRunning = true
 	q.mixStatus = "Analyzing next local transition…"
 	seq, gen := q.planSeq, q.gen
-	old, next := q.songs[q.current], q.songs[q.current+1]
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	q.cancel = cancel
 	run := q.run
@@ -686,7 +751,7 @@ func (a *app) planLocalMix() {
 			q.planning = false
 			q.cancel = nil
 			s, ok := q.selected()
-			if !ok || s.id != old.id || q.current+1 >= q.limit() || q.songs[q.current+1].id != next.id || !q.mixEnabled || !q.playing {
+			if !ok || s.id != old.id || q.current+1 >= q.limit() || q.songs[q.current+1].id != next.id || !q.mixEnabled || q.karaoke.busy() || q.karaoke.asset != 0 {
 				return
 			}
 			if err != nil {
@@ -709,9 +774,12 @@ func (a *app) planLocalMix() {
 				return
 			}
 			q.clipID = clip
-			q.mixStatus = "DJ transition ready for the next track."
+			q.mixStart, q.mixDuration = r.OutgoingStart, r.Transition
+			q.mixPrepared = false
+			q.mixStatus = "Preparing next local transition…"
 			if !a.registerLocalAt(q.current + 1) {
 				q.clearClip()
+				q.mixStatus = "Model transition unavailable; keeping original playback."
 				return
 			}
 			q.transport.Send("prepare", q.gen, old.id, next.id, clip, r.OutgoingStart, r.ResumeIncoming, r.Transition)

@@ -181,3 +181,64 @@ func TestLocalAdaptiveKeepsAlbumContinuity(t *testing.T) {
 		t.Fatal("separate album pair ineligible")
 	}
 }
+
+// A decoder-ready plan is retained across an explicit seek and adopted
+// without spawning a second inference process or falsely reporting readiness.
+func TestLocalAdaptiveSeekPreservesPreparedCue(t *testing.T) {
+	a := newTestApp()
+	q := &a.localFiles
+	q.initialize(.5)
+	q.current, q.gen, q.playing, q.mixEnabled, q.active = 0, 7, true, true, true
+	q.songs = []localSong{{id: 1}, {id: 2}}
+	f := &localFixtureTransport{files: map[int]*os.File{}, clips: map[int][]byte{3: {1}}}
+	q.transport, q.clipID, q.mixStart, q.mixDuration, q.duration = f, 3, 10, 4, 20
+	q.mixAttempt = [3]int{7, 1, 2}
+	q.mixStatus = "Preparing next local transition…"
+	a.modelPacks.known, a.modelPacks.mixReady = true, true
+	a.localDeckEvent(player.LocalDeckEvent{Kind: "plan-ready", Gen: 7, ID: 1, Duration: 20, Playing: true})
+	if !q.mixPrepared || q.mixStatus != "DJ transition ready for the next track." {
+		t.Fatal("renderer readiness not recognized")
+	}
+	for _, seconds := range []float64{8, 11} {
+		a.localSeek(seconds)
+		if q.clipID != 3 || !q.mixPrepared || f.clips[3] == nil || q.mixAttempt != [3]int{7, 1, 2} {
+			t.Fatalf("seek discarded prepared model transition at %.1f", seconds)
+		}
+		last := f.sent[len(f.sent)-1]
+		if last.action != "seek" || len(last.args) != 3 || last.args[2] != true {
+			t.Fatalf("seek did not retain decoder plan: %+v", last)
+		}
+	}
+	// The renderer missed the cue; routine 250ms state events must not
+	// repeatedly run the model for the same pair.
+	a.localDeckEvent(player.LocalDeckEvent{Kind: "plan-missed", Gen: 7, ID: 1, Position: 15, Duration: 20, Playing: true})
+	for i := 0; i < 10; i++ {
+		a.localDeckEvent(player.LocalDeckEvent{Kind: "state", Gen: 7, ID: 1, Position: 15, Duration: 20, Playing: true})
+	}
+	if q.planning || q.clipID != 0 || q.mixPrepared || q.mixStatus != "Transition was not ready; keeping original playback." {
+		t.Fatalf("missed plan retried or lied about status: %q", q.mixStatus)
+	}
+}
+
+func TestLocalAdaptiveAlbumOnlyConsecutiveNotShuffle(t *testing.T) {
+	a := newTestApp()
+	q := &a.localFiles
+	q.initialize(.5)
+	q.current = 0
+	q.songs = []localSong{
+		{id: 1, meta: localmeta.Track{Details: localmeta.Details{Album: "Album", Artist: "Artist", TrackNumber: "3/12", DiscNumber: "1"}}},
+		{id: 2, meta: localmeta.Track{Details: localmeta.Details{Album: "Album", Artist: "Artist", TrackNumber: "4/12", DiscNumber: "1"}}},
+	}
+	if !a.localKeepsAlbumTransition() {
+		t.Fatal("genuine adjacent album tracks not preserved")
+	}
+	q.shuffle = true
+	if a.localKeepsAlbumTransition() {
+		t.Fatal("shuffled tracks incorrectly suppressed")
+	}
+	q.shuffle = false
+	q.songs[1].meta.TrackNumber = "9/12"
+	if a.localKeepsAlbumTransition() {
+		t.Fatal("nonconsecutive album tracks incorrectly suppressed")
+	}
+}

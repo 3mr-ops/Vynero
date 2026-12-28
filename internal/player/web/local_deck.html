@@ -123,8 +123,8 @@ function prepare(g,old,next,clip,start,resume,duration){
  if(g!==gen||id!==old||!base||base._karaoke||karaokePending||mixing||!Number.isFinite(start)||!Number.isFinite(resume)||duration<=0)return;
  clearPlan();resetEnding();
  if(base.currentTime>=start-.12){emit('plan-missed');return}
- const p={nextID:next,clip:audio(clip),next:audio(next),start,resume,duration};plan=p;
- p.next.addEventListener('loadedmetadata',()=>{if(plan===p)setTime(p.next,p.resume)},{once:true});
+ const p={nextID:next,clip:audio(clip),next:audio(next),start,resume,duration,ready:false,seekIntent:false};plan=p;
+ if(p.next.readyState>=1)setTime(p.next,p.resume);else p.next.addEventListener('loadedmetadata',()=>{if(plan===p)setTime(p.next,p.resume)},{once:true});
  p.clip.addEventListener('ended',()=>{
   if(plan!==p||!mixing)return;
   // Incoming decoder is preloaded at the exact planned resume cue. Adopt
@@ -145,11 +145,17 @@ function prepare(g,old,next,clip,start,resume,duration){
 }
 setInterval(()=>{
  tickEnding();
- if(!base||!want||!plan||mixing||base.paused)return;
+ if(!base||!plan||mixing)return;
+ const ready=plan.clip.readyState>=2&&plan.next.readyState>=2&&!plan.next.seeking&&Math.abs(plan.next.currentTime-plan.resume)<.14;
+ if(ready&&!plan.ready){plan.ready=true;emit('plan-ready')}
+ if(!want||base.paused||base.seeking)return;
  const dt=base.currentTime-plan.start;
  if(dt<0)return;
- if(dt>.35||plan.clip.readyState<2||plan.next.readyState<2||plan.next.seeking){
-  if(dt>.35){clearPlan();emit('plan-missed')}
+ // Explicit seeking into an already prepared cue may begin at the exact
+ // offset. Ordinary late scheduler callbacks must not skip the full song.
+ const grace=plan.seekIntent?Math.max(.35,plan.duration-.04):.35;
+ if(dt>grace||!ready){
+  if(dt>grace){clearPlan();emit('plan-missed')}
   return;
  }
  // A late scheduler advances into the rendered clip by the same elapsed
@@ -163,8 +169,10 @@ window.localDeck={
  karaokeOff(g){if(gen===g)restoreOriginal("karaoke-off")},
  play(g){if(gen!==g||!base)return;want=true;attempt(mixing?plan.clip:base);emit('state')},
  pause(g){if(gen!==g||!base)return;want=false;resetEnding();(mixing?plan.clip:base).pause();emit('state')},
- seek(g,t){if(gen!==g||!base)return;resetEnding();
-   if(mixing){clearPlan();if(want)attempt(base)}else clearPlan();
+ seek(g,t,keep=false){if(gen!==g||!base)return;resetEnding();
+   if(mixing){clearPlan();if(want)attempt(base)}
+   else if(!keep)clearPlan();
+   else if(plan){if(t>=plan.start+plan.duration-.04){clearPlan();emit('plan-missed')}else plan.seekIntent=t>=plan.start}
    setTime(base,t);emit('state')
  },
  volume(v){volume=Math.max(0,Math.min(1,v));for(const a of [base,plan?.clip,plan?.next])if(a)a.volume=volume},
