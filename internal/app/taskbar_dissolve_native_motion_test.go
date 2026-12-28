@@ -36,6 +36,16 @@ func TestTaskbarDissolveTailFitsActualHandoff(t *testing.T) {
 	if got := taskbarDeskFade(&taskbarPhraseCache{}, l, nil, l.At, l.At).change; got != l.End+time.Second {
 		t.Fatal("missing final readout fade", got)
 	}
+	pages := taskbarPhraseCache{pages: []string{"Cedar", "stone"}, bucket: 0}
+	if got := taskbarDeskFade(&pages, l, nil, l.At, l.At).change; got != l.At+(l.End-l.At)/2 {
+		t.Fatal("missing long-line page fade", got)
+	}
+	pages.bucket = 1
+	cue := l.At + (l.End-l.At)/2
+	if got := taskbarDeskFade(&pages, l, nil, cue, cue).change; got != l.End+time.Second {
+		t.Fatal("last page loses actual exit", got)
+	}
+
 }
 
 // The selected phrase is measured by a real unwrapped native layout.

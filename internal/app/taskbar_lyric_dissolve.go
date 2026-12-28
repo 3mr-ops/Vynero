@@ -89,8 +89,11 @@ func taskbarDeskFade(cache *taskbarPhraseCache, l lyrics.Line, next *lyrics.Line
 	} else if l.End > cue {
 		f.change = l.End + time.Second
 	}
-	if len(cache.pages) > 1 && cache.bucket >= 0 {
-		f.change = 0 // page turnover is a readout, not a sung-word cue
+	if n := len(cache.pages); n > 1 && cache.bucket >= 0 && cache.bucket < n-1 {
+		// A line-only page is a decorative readout, not word timing. Fade
+		// that page to the existing next-page boundary; the last page
+		// must keep its real replacement/outro tail.
+		f.change = cue + (l.End-l.At)/time.Duration(n)
 	}
 	return f
 }
@@ -170,7 +173,7 @@ func taskbarDissolveWord(f deskFade, i int, sung time.Duration) (in, out float32
 		return
 	}
 	step := deskOutSpan / time.Duration(max(1, f.n-1))
-	from := max(f.change-deskOutFrom+time.Duration(i)*step, sung)
+	from := max(f.change-deskOutFrom+time.Duration(i)*step, sung, f.at+min(350*time.Millisecond, max(0, (f.change-f.at)/2)))
 	if from >= f.change || f.pos <= from {
 		return
 	}
