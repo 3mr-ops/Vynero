@@ -340,8 +340,9 @@ type app struct {
 	carbonScreenArtwork  carbonScreenArt
 	blackoutArtwork      blackoutArtwork
 	carbonLyricMotion    carbonLineMotion
-	npArt                *artwork   // the cover whose colors Now Playing shows
-	npArtSource          string     // the exact effective source, including local artwork
+	npArt                *artwork // the cover whose colors Now Playing shows
+	npArtSource          string   // the exact effective source, including local artwork
+	artworkWash          artworkWashState
 	npCoverState         coverState // the cover of Now Playing, as it is tilted and flicked
 	sig                  playerSig
 	dockSig              string // what the Dock's menu was last set for

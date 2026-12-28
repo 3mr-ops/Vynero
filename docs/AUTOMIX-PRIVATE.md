@@ -132,3 +132,15 @@ cover/title/artist/album and credits changes per selected track in the
 profile, without modifying original media files. Artwork is loaded through
 the standard bounded cover cache; it may be restored or hidden. Credits
 are user-entered or embedded file metadata, not claimed provider credits.
+
+## Artwork Wash stability follow-up
+Artwork Wash keeps its full-height layout, control geometry and prior
+resolved cover/palette while the incoming album metadata or customized
+cover is loading. A partial album acknowledgement cannot display a raw
+provider image before an existing local customization resolves. A new
+ready cover blends into the old one in a 560 ms cubic fast-in/slow-out
+transition; rapid skips retain at most two displayed covers, and reduced
+motion switches immediately. Known same-source quality promotion remains
+instant. Closing the view and changing source/account release retained
+pictures; if a cover remains unavailable, the selected Wash geometry stays
+in place with its ordinary background instead of a square-cover fallback.

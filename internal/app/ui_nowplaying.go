@@ -127,6 +127,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	layer.AnimatePose(pose, motion)
 	if !open && settled || a.playbackPlayer().Current() == nil {
 		a.releaseNowPlayingOriginal()
+		a.artworkWash = artworkWashState{}
 		// Closed: nothing to paint or click. Only let the backdrop's
 		// canvases go once they are no longer needed for the close transition.
 		layer.Invisible()
@@ -163,23 +164,33 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	tr := pl.Current()
 	w, h := c.Size()
 	source := a.trackArtworkSource(tr)
-	var art *artwork
-	if a.jewelCaseActive(w, h) {
-		art = a.jewelNowPlayingCover(c, tr, w, h, false)
+	wash := a.immersiveArtwork()
+	var art, shown *artwork
+	if wash {
+		resolved := a.washArtworkResolved(tr)
+		if resolved {
+			art = a.nowPlayingCover(source)
+		}
+		shown = a.artworkWash.present(c, tr, source, resolved, art, a.accountGen, a.settings.LyricsVisualizer)
+		// The body and ambient palette use exactly the held/resolved
+		// artwork, while its geometry depends only on the chosen mode.
+		art = shown
+		a.npArt, a.npArtSource = shown, a.artworkWash.source
 	} else {
-		art = a.nowPlayingCover(source)
+		a.artworkWash = artworkWashState{}
+		if a.jewelCaseActive(w, h) {
+			art = a.jewelNowPlayingCover(c, tr, w, h, false)
+		} else {
+			art = a.nowPlayingCover(source)
+		}
+		shown = art
+		// Other modes retain their existing ambient-only loading behavior.
+		if art == nil && source != "" && (a.npArtSource == source ||
+			!localAppearanceSource(a.npArtSource) && !localAppearanceSource(source)) {
+			shown = a.npArt
+		}
+		a.npArt, a.npArtSource = shown, source
 	}
-	// The colors stay the last song's while its cover loads, rather than
-	// going gray between the two.
-	shown := art
-	// Legitimate artwork transitions keep the old ambient colours while
-	// loading, but never borrow an old local picture after a custom source
-	// has changed (including reset or switching accounts).
-	if art == nil && source != "" && (a.npArtSource == source ||
-		!localAppearanceSource(a.npArtSource) && !localAppearanceSource(source)) {
-		shown = a.npArt
-	}
-	a.npArt, a.npArtSource = shown, source
 	tint := ui.RGB(120, 120, 130)
 	if shown != nil && !shown.failed {
 		tint = shown.tint
@@ -334,8 +345,8 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				PassThrough().Radius(14).Material(a.liquidGlass(tint))
 		}
-		if a.immersiveArtwork(art) {
-			a.nowPlayingArtworkWash(c, bitmap(art), w)
+		if wash {
+			a.nowPlayingArtworkWash(c, w)
 		}
 		if a.npPane != paneQueue && a.lyricsVisualizerMode() == "bars" {
 			a.spectrumView(c, accent, a.lyricsVisualizerMode(), true)
@@ -350,9 +361,9 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	})
 }
 
-func (a *app) immersiveArtwork(art *artwork) bool {
+func (a *app) immersiveArtwork() bool {
 	return a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" &&
-		bitmap(art) != nil && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
+		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 func artworkWashLayout(width float32) (side, inset, gap float32) {
@@ -361,7 +372,7 @@ func artworkWashLayout(width float32) (side, inset, gap float32) {
 	return
 }
 
-func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float32) {
+func (a *app) nowPlayingArtworkWash(c *ui.Context, width float32) {
 	side, inset, gap := artworkWashLayout(width)
 	artWidth := inset + side + gap + min(86, width*0.07)
 	angle := float32(90)
@@ -376,9 +387,15 @@ func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float
 			{Color: white.Alpha(0.07), At: 0.88},
 			{Color: ui.Transparent, At: 0.98},
 		}}).Children(func() {
-		photo := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-			Fit(ui.Cover).Opacity(0.92).PassThrough()
-		a.nowPlayingHero(c, a.playbackPlayer().Current(), photo, ui.ElementTransition{})
+		photo := ui.Box(c.Key("wash-photo")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+			Opacity(0.92).PassThrough().Draw(a.artworkWash.paint)
+		tr := a.playbackPlayer().Current()
+		if a.artworkWash.shown != nil && a.artworkWash.track == washKey(tr) && a.artworkWash.source == a.trackArtworkSource(tr) {
+			a.nowPlayingHero(c, tr, photo, ui.ElementTransition{})
+		} else {
+			// A held picture is never matched to the incoming track's dock.
+			photo.Bind(&a.npHeroCover)
+		}
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.Hex("#090810").Alpha(0.42), At: 0},
@@ -524,7 +541,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			return
 		}
 
-		immersive, pixel := a.immersiveArtwork(art), a.pixelStandardPlayer()
+		immersive, pixel := a.immersiveArtwork(), a.pixelStandardPlayer()
 		side := min(w*0.36, 440)
 		inset, gap := float32(72), float32(72)
 		if immersive {

@@ -451,6 +451,7 @@ func (a *app) saveAppearanceImages(key string, o collectionAppearance, picture, 
 		// Invalidate the closed player's retained palette/preview too.
 		if a.npArtSource != source && (localAppearanceSource(a.npArtSource) || localAppearanceSource(source)) {
 			a.npArt, a.npArtSource = nil, ""
+			a.artworkWash = artworkWashState{}
 		}
 		if a.art != nil && localAppearanceSource(a.art.original.source) && a.art.original.source != source {
 			a.art.nowPlayingOriginal("")
