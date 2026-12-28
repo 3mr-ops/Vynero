@@ -21,6 +21,12 @@ func TestTaskbarDissolveSingleInkRaster(t *testing.T) {
 		for _, bg := range []string{"clear", ""} {
 			t.Run(lang+"/"+bg, func(t *testing.T) {
 				l := dissolveSmoothFixture(text)
+				// Explicit authored windows, not rune-length weighted demo cues:
+				// the first word has settled, and the next two are still upcoming.
+				for i := range l.Words {
+					l.Words[i].Start = l.At + time.Duration(i)*2*time.Second
+					l.Words[i].End = l.Words[i].Start + 2*time.Second
+				}
 				at := l.At + 1700*time.Millisecond
 				var cache taskbarPhraseCache
 				v := ui.NewTesterWith(func(c *ui.Context) {
