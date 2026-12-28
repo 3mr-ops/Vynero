@@ -449,12 +449,16 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		toolWidth := float32(176)
 		if a.localPresentationActive() {
 			toolWidth += 36
+			if crossfadeHere {
+				toolWidth += 130
+			}
 		}
 		toolsBelow := tabsBelow || wing < right+52+toolWidth
 		tabs := func() {
 			ui.Row(c.Key("tabs")).Gap(6).Children(func() { a.paneTabs(c, tabWidth) })
 		}
 		tools := func() {
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), white.Alpha(.76), accent, false)
 			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.lyricsFindButton(c)
 			a.lyricQuoteButton(c)

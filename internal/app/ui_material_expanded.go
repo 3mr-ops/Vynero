@@ -137,6 +137,7 @@ func (a *app) materialExpandedHeader(c *ui.Context, height float32, pane int) {
 				a.lyricsFindButton(c)
 				a.lyricQuoteButton(c)
 			}
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), white.Alpha(.76), a.pal.accent, false)
 			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.sleepTimerButton(c)
 			a.trackMomentsButton(c)

@@ -383,9 +383,9 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 				// Wide compound controls get their own line inside a half-card.
 				// Toggles and short fields stay inline rather than wasting space.
-				if label == l10n.T("Arabic lyrics font") || label == l10n.T("Local preview ready") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
+				if label == l10n.T("Arabic lyrics font") || query == "" && a.settingsSection == settingsAbout && a.settingsContentWidth(c) < 420 || halfCard && (label == l10n.T("Style") || label == l10n.T("Text size") || label == l10n.T("Second line") ||
 					label == l10n.T("Color of words sung") || label == l10n.T("Highlight color") || label == l10n.T("Translation server") ||
-					label == l10n.T("Optional audio models") || label == l10n.T("Adaptive Transition model pack") || label == l10n.T("Karaoke model pack") ||
+					label == l10n.T("Adaptive Transition model pack") ||
 					label == l10n.T("Progress bar trails") || label == l10n.T("Fog background") ||
 					label == l10n.T("Cache location") || label == l10n.T("Network proxy address")) {
 					ui.Column(c).Padding(11, 14).Gap(7).Children(func() {
@@ -768,11 +768,6 @@ func (a *app) settingsPage(c *ui.Context) {
 				}
 			})
 
-			if crossfadeHere {
-				sectionGroup(settingsAudio, l10n.T("Try a model with your music"), func() {
-					row(l10n.T("Local audio previews"), l10n.T("Choose local songs or use tracks already in your local queue."), func() { ui.Row(c).Gap(5).Wrap().Children(func() { a.modelWorkbenchLinks(c, -1) }) })
-				})
-			}
 			sectionGroup(settingsControls, l10n.T("Window"), func() {
 				row(l10n.T("Quit when closing the window"), l10n.T("Stop playback when the window closes. When off, hide the window and keep playing."), func() {
 					if ui.Switch(c.Key("quit-on-close"), &s.QuitOnClose).Label(l10n.T("Quit when closing the window")).Changed() {
@@ -1018,8 +1013,7 @@ func (a *app) settingsPage(c *ui.Context) {
 			}
 
 			if crossfadeHere {
-				sectionGroup(settingsAudio, l10n.T("Optional audio models"), func() { a.modelPackRows(c, row) })
-				sectionGroup(settingsAudio, l10n.T("Local audio previews"), func() { a.localModelRows(c, row) })
+				sectionGroup(settingsAudio, l10n.T("Local playback"), func() { a.adaptiveSettingsRows(c, row) })
 			}
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {

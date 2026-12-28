@@ -35,6 +35,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 			} else {
 				ui.Box(c).Grow(1)
 			}
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), p.text.Alpha(.76), a.pal.accent, false)
 			a.localKaraokeControl(c.Key("karaoke"), "np", p.text)
 			label := l10n.T("Exit full screen")
 			exit := ui.ButtonBase(c.Key("exit")).MinHeight(34).MinWidth(118).Padding(3, 10).

@@ -345,6 +345,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 				a.nowPlaying = false
 			}
 			a.visualizerSelector(c)
+			a.localAdaptiveStatusView(c.Key("adaptive-status"), white.Alpha(.76), a.pal.accent, false)
 			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.lyricQuoteButton(c)
 			a.sleepTimerButton(c)

@@ -86,18 +86,18 @@ func TestModelPacksPlaybackUI(t *testing.T) {
 	if !a.modelPacks.mixReady || a.modelPacks.karaokeReady {
 		t.Fatal("wrong pack marked ready")
 	}
-	click(t, v, "Test Adaptive Transition models")
-	req = call("test", "automix")
-	req.reply <- modelReport{OK: true, Action: "test", Pack: "automix", AutoMixReady: true, Results: &modelMetrics{BPM: 121.3, BeatCount: 16, DownbeatCount: 4, SecondsAnalyzed: 8, ElapsedMs: 314}}
-	finish()
-	if t1 := a.modelPacks.mixTest; t1 == nil || t1.BPM != 121.3 {
-		t.Fatal("test result lost")
+	// The developer test and old preview entry points must not appear
+	// in the actual player settings, even when both models are installed.
+	for _, hidden := range []string{"Optional audio models", "Try a model with your music", "Local audio previews", "Test Adaptive Transition models", "Download karaoke models"} {
+		if v.HasText(hidden) {
+			t.Fatalf("developer panel still visible: %s", hidden)
+		}
 	}
-	// Save the genuine UI with fixture data explicitly distinguished from
-	// a real runtime result by the screenshot filename.
-	saveTestFrame(t, v, "AutoMix-models-fixture-status.png")
-	click(t, v, "Download karaoke models")
-	req = call("install", "karaoke")
+	// Keep cancellation behavior covered via the actual model-install row.
+	a.modelPacks.mixReady = false
+	v.Frame()
+	click(t, v, "Download Adaptive Transition models")
+	req = call("install", "automix")
 	click(t, v, "Cancel")
 	select {
 	case <-req.ctx.Done():
@@ -105,7 +105,7 @@ func TestModelPacksPlaybackUI(t *testing.T) {
 		t.Fatal("cancel didn't reach worker")
 	}
 	finish()
-	if a.modelPacks.karaokeReady || a.modelPacks.operation != "" || a.modelPacks.known || a.modelPacks.notice == "" {
+	if a.modelPacks.mixReady || a.modelPacks.operation != "" || a.modelPacks.known || a.modelPacks.notice == "" {
 		t.Fatal("cancel promoted unverified pack")
 	}
 }

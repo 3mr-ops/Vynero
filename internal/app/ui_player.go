@@ -736,6 +736,7 @@ func (a *app) playerBar(c *ui.Context) {
 						ui.Text(c, pl.Err()).FontSize(12).TextColor(p.accent).SingleLine()
 					default:
 						a.artistLinks(c.Key("by"), tr.Artists, 12, p.muted, p.text)
+						a.localAdaptiveStatusView(c.Key("adaptive-status"), p.muted, p.accent, true)
 					}
 				})
 			})
