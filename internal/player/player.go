@@ -94,6 +94,9 @@ type Player struct {
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
 	crossfade float64
+	autoMix   AutoMixMode
+	mixOutput *webOut
+	mixSent   AutoMixMode
 	crossing  time.Duration
 	overlap   float64
 	rate      float64 // how fast episodes play, 0 as 1; songs play at their own pace
@@ -209,6 +212,7 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	p.syncAutoMix()
 	p.updateIdle()
 	if p.media != nil && p.out != nil && !p.showsVideo {
 		p.mediaAhead()

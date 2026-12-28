@@ -50,6 +50,7 @@ const context = vm.createContext({
   } },
 });
 const source = fs.readFileSync(__dirname + '/player.html', 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+vm.runInContext(fs.readFileSync(__dirname + '/automix.js', 'utf8'), context);
 vm.runInContext(source, context);
 context.vinyl = context.window.vinyl;
 const player = context.vinyl;

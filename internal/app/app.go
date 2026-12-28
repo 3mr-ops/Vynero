@@ -59,6 +59,7 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	autoMixNotice    string
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -646,6 +647,7 @@ func Run(translationAssets fs.FS) error {
 		a.applyEqualizer()
 		if crossfadeHere {
 			a.pl.SetCrossfade(a.settings.Crossfade)
+			a.pl.SetAutoMix(player.AutoMixMode(a.settings.AutoMix))
 		}
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         appName,

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/l10n"
+	"vinyl/internal/player"
 	"vinyl/internal/spotify"
 )
 
@@ -875,6 +876,56 @@ func (a *app) settingsPage(c *ui.Context) {
 
 			if crossfadeHere {
 				sectionGroup(settingsAudio, l10n.T("Playback"), func() {
+					row(l10n.T("AutoMix ending"), l10n.T("Automatic chooses by track length and available effects. Tracks from the same album keep their original transition."), func() {
+						modes := []struct {
+							id    player.AutoMixMode
+							label string
+						}{{player.MixOff, "Off"}, {player.MixAutomatic, "Automatic"}, {player.MixReverb, "Reverb Tail"}, {player.MixHit, "Stop + Hit"}, {player.MixTape, "Tape Stop"}, {player.MixEcho, "Echo Out"}, {player.MixFilter, "Filter Out"}}
+						labels := make([]string, len(modes))
+						chosen := l10n.T("Off")
+						for i, m := range modes {
+							labels[i] = l10n.T(m.label)
+							if m.id == player.AutoMixMode(s.AutoMix) {
+								chosen = labels[i]
+							}
+						}
+						if a.namedPresetSelect(c.Key("mix-ending"), &chosen, labels, l10n.T("Choose ending")) {
+							for i, m := range modes {
+								if chosen == labels[i] {
+									a.autoMixNotice = ""
+									s.AutoMix = string(m.id)
+									a.pl.SetAutoMix(m.id)
+									a.changed()
+									break
+								}
+							}
+						}
+					})
+					if player.AutoMixMode(s.AutoMix).Valid() != player.MixOff {
+						hint := "Pause playback to audition a short test sound. Echo, reverb and filtering need an available effects path. Connect devices keep their own sound."
+						switch a.pl.AutoMixRoute() {
+						case "remote":
+							hint = "This Connect device handles its own playback. AutoMix is bypassed."
+						case "original":
+							hint = "Keeping the original transition for this track."
+						case "transport":
+							hint = "This output supports Stop + Hit and Tape Stop. Other endings keep the original sound; no alternate stream is used."
+						case "effects":
+							hint = "This output has a local effects path. Pause playback to audition a test sound."
+						}
+						if a.autoMixNotice != "" {
+							hint = a.autoMixNotice
+						}
+						row(l10n.T("Audition ending"), l10n.T(hint), func() {
+							if motionButton(c.Key("mix-preview"), l10n.T("Play test sound")).Disabled(a.pl.Playing() || a.pl.IsRemote()).Clicked() {
+								if !a.pl.PreviewAutoMix() {
+									a.autoMixNotice = "The test player could not start."
+								} else {
+									a.autoMixNotice = ""
+								}
+							}
+						})
+					}
 					row(l10n.T("Crossfade between songs"), l10n.T("The end of a song overlaps the start of the next; songs that follow each other on an album don't overlap"), func() {
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
