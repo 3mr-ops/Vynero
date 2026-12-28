@@ -126,6 +126,9 @@ func TestLocalModelPreviewSettings(t *testing.T) {
 	if _, err := os.Stat(rendered); !os.IsNotExist(err) {
 		t.Fatal("worker temporary preview survived")
 	}
+	if label, ok := v.Find("Local preview ready"); !ok || label.H > 55 {
+		t.Fatalf("preview result label squeezed instead of using stacked controls: %v", label)
+	}
 	click(t, v, "Listen to preview")
 	if heard != 1 || !p.auditioning || a.pl.Playing() {
 		t.Fatal("preview was not separate from ordinary player")

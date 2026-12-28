@@ -433,21 +433,19 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 			hint = fmt.Sprintf(l10n.T("%s · %.1f seconds · %.1f to %.1f BPM · %.1f s overlap"), mode, p.duration.Seconds(), p.result.Results.OutgoingBPM, p.result.Results.IncomingBPM, p.result.Results.OverlapSeconds)
 		}
 		row(l10n.T("Local preview ready"), hint, func() {
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				if p.auditioning {
-					if motionButton(c.Key("local-stop"), l10n.T("Stop preview")).Clicked() {
-						p.stopAudition()
-					}
-				} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked).Clicked() {
-					a.auditionModelPreview()
+			if p.auditioning {
+				if motionButton(c.Key("local-stop"), l10n.T("Stop preview")).Clicked() {
+					p.stopAudition()
 				}
-				if motionButton(c.Key("local-save"), l10n.T("Save preview WAV")).Disabled(p.busy()).Clicked() {
-					a.saveModelPreview()
-				}
-				if motionButton(c.Key("local-clear"), l10n.T("Clear preview")).Disabled(p.busy()).Clicked() {
-					p.clear()
-				}
-			})
+			} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked).Clicked() {
+				a.auditionModelPreview()
+			}
+			if motionButton(c.Key("local-save"), l10n.T("Save preview WAV")).Disabled(p.busy()).Clicked() {
+				a.saveModelPreview()
+			}
+			if motionButton(c.Key("local-clear"), l10n.T("Clear preview")).Disabled(p.busy()).Clicked() {
+				p.clear()
+			}
 		})
 	}
 	if p.notice != "" {
