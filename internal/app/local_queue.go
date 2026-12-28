@@ -44,7 +44,7 @@ type localQueue struct {
 	current, gen, nextID                                        int
 	position, duration, volume                                  float64
 	initialized, playing, mixing, picking, mixEnabled, planning bool
-	active                                                      bool
+	active, mixProbeRequested                                   bool
 	presentation                                                *player.LocalPresentation
 	presentationTracks                                          []spotify.Track
 	presentationRev, revision                                   uint64
@@ -100,6 +100,17 @@ func (q *localQueue) initialize(volume float64) {
 		q.volume = volume
 	}
 }
+
+// Local-only, enabled by default for this user-requested feature. Do not
+// probe or load the optional model merely because the application started.
+func (a *app) initializeLocalQueue() {
+	q := &a.localFiles
+	if !q.initialized {
+		q.initialize(a.pl.Volume())
+		q.mixEnabled = !a.settings.LocalAdaptiveTransitionOff
+	}
+}
+
 func (q *localQueue) cancelMix() {
 	q.planSeq++
 	if q.cancel != nil {
@@ -156,7 +167,7 @@ func chooseLocalSongs(a *app, got func([]string, error)) {
 }
 func (a *app) addLocalSongs() {
 	q := &a.localFiles
-	q.initialize(a.pl.Volume())
+	a.initializeLocalQueue()
 	if q.picking {
 		return
 	}
@@ -282,7 +293,7 @@ func (a *app) ensureLocalRenderer() bool {
 func (a *app) providerPlaying() bool { return a.pl.Playing() || a.pl.OutputPlaying() }
 func (a *app) loadLocal(i int) {
 	q := &a.localFiles
-	q.initialize(a.pl.Volume())
+	a.initializeLocalQueue()
 	if i < 0 || i >= q.limit() {
 		return
 	}
@@ -568,6 +579,8 @@ func (a *app) localKeepsAlbumTransition() bool {
 func (a *app) setLocalAdaptiveTransition(enabled bool) {
 	q := &a.localFiles
 	q.mixEnabled = enabled
+	a.settings.LocalAdaptiveTransitionOff = !enabled
+	a.settings.save()
 	if !enabled {
 		q.clearPlan()
 		q.mixStatus = ""
@@ -576,6 +589,7 @@ func (a *app) setLocalAdaptiveTransition(enabled bool) {
 	// The listener explicitly enabled the optional feature. Checking cached
 	// pack integrity is offline; do not download or load a model at startup.
 	if !a.modelPacks.known && a.modelPacks.operation == "" {
+		q.mixProbeRequested = true
 		a.modelCommand("status", "")
 	}
 	a.planLocalMix()
@@ -590,6 +604,10 @@ func (a *app) planLocalMix() {
 		q.clearPlan()
 		q.mixStatus = "Keeping the original transition for this track."
 		return
+	}
+	if !q.mixProbeRequested && !a.modelPacks.known && !a.modelPacks.mixReady && a.modelPacks.operation == "" && !a.localModel.processing && (a.win != nil || a.modelPacks.run != nil) {
+		q.mixProbeRequested = true
+		a.modelCommand("status", "")
 	}
 	if !a.modelPacks.mixReady || a.modelPacks.operation != "" || a.localModel.processing {
 		q.mixStatus = "Adaptive Transition model not ready; original tracks will play."
@@ -658,7 +676,7 @@ func (a *app) planLocalMix() {
 
 func (a *app) localFilesPage(c *ui.Context) {
 	q := &a.localFiles
-	q.initialize(a.pl.Volume())
+	a.initializeLocalQueue()
 	a.restoreLocalCatalog()
 	list := a.localPageList()
 	p := a.pal
