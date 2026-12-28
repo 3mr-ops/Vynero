@@ -29,7 +29,7 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 				carbonDisplay(c, head, title, 30)
 			}
 		})
-		add := a.localToolButton(c.Key("add"), "Add music", iconPlus, true, a.localContentWidth(c) >= 305).Disabled(q.picking).Description(l10n.T("Your music stays on this device. Add WAV, MP3 or FLAC files, or choose a folder."))
+		add := a.localToolButton(c.Key("add"), "Add music", iconPlus, true, a.localContentWidth(c) >= 405).Disabled(q.picking).Description(l10n.T("Your music stays on this device. Add WAV, MP3 or FLAC files, or choose a folder."))
 		add.PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item(l10n.T("Add local songs")).Icon(a.menuIcon(iconNote)).Chosen() {
 				a.addLocalSongs()
