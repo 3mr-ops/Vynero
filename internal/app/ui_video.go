@@ -392,7 +392,17 @@ func timed(lines []lyrics.Line) bool {
 // or after the last.
 func (a *app) mvLyrics(c *ui.Context, controls bool) {
 	pl := a.pl
-	lines, _ := pl.Lyrics()
+	lines, loaded := pl.Lyrics()
+	if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
+		bottom := float32(48)
+		if controls {
+			bottom += 64
+		}
+		ui.Row(c.Key("mv-rest")).Absolute().Left(48).Right(48).Bottom(bottom).Center().PassThrough().Children(func() {
+			ui.Box(c).Padding(3, 10).Radius(8).Background(black.Alpha(.55)).Children(func() { a.instrumentalNotes(c, gap, 23, white) })
+		})
+		return
+	}
 	if !timed(lines) {
 		return
 	}

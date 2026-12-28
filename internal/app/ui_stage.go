@@ -117,32 +117,32 @@ func (a *app) stage(c *ui.Context, tr *spotify.Track, accent ui.Color) {
 	}
 	pos := pl.SongPosition()
 	cur := lyrics.Index(lines, pos)
-	if pl.Playing() {
+	gap, rest := a.instrumentalGap(c, lines, loaded)
+	if !rest && pl.Playing() {
 		stageNextFrame(c, lines, cur, pos, pl.Rate())
 	}
 
 	box.Children(func() {
 		ui.Box(c.Key("sung")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Children(func() {
 			// The line before goes as the new one comes.
-			if cur > 0 && !c.Preferences().ReduceMotion {
+			if !rest && cur > 0 && !c.Preferences().ReduceMotion {
 				gone := float32(pos-lines[cur].At) / float32(stageLineFade)
 				if gone < 1 {
 					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
 			}
 			switch {
-			case cur < 0:
-				a.interlude(c, pos, 0, lines[0].At)
-			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
-				// A long break before the next line.
-				a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
-			default:
+			case rest:
+				ui.Column(c.Key("stage-rest")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
+					a.instrumentalNotes(c, gap, min(43, f*.8), white)
+				})
+			case cur >= 0:
 				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
 			}
 
 			// The translation, and the line coming next, along the foot.
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).PaddingX(w * 0.1).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
-				if cur >= 0 && lines[cur].Translation != "" {
+				if !rest && cur >= 0 && lines[cur].Translation != "" {
 					ui.Text(c.Key("translation"), lines[cur].Translation).Direction(lyricDirection(lines[cur].Translation)).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
 				if cur+1 < len(lines) {
@@ -300,25 +300,6 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 			// The glow: the word again, in light, blurred around it.
 			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).Font(font).FontSize(f).FontWeight(800).NoWrap().
 				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
-		}
-	})
-}
-
-// interlude shows three dots breathing through a break, filling as the
-// next line nears.
-func (a *app) interlude(c *ui.Context, pos, from, to time.Duration) {
-	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
-	breath := float32(1)
-	if !c.Preferences().ReduceMotion {
-		breath += 0.12 * float32(math.Sin(float64(c.Now().UnixMilli())/420))
-	}
-	ui.Row(c.Key("interlude")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(18).PassThrough().Children(func() {
-		for i := range 3 {
-			lit := clamp01(progress*3 - float32(i))
-			if c.Preferences().ReduceMotion {
-				lit = 0.5
-			}
-			ui.Box(c.Key(i)).Size(16, 16).Radius(8).Background(white.Alpha(0.2+0.7*lit)).Scale(breath, breath)
 		}
 	})
 }

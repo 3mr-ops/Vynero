@@ -1013,6 +1013,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		translationSize = lyricSize * .52
 		activeAnchor = .34
 	}
+	gap, rest := a.instrumentalGap(c, lines, loaded)
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
 	}
@@ -1072,10 +1073,16 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 			if lo > 0 {
 				ui.Box(c.Key("above")).Height(rows.top(lo) - lyricGap)
 			}
+			if rest && cur < 0 {
+				a.instrumentalNotes(c, gap, lyricSize*.73, white)
+			}
 			for i := lo; i < hi; i++ {
 				l := lines[i]
 				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
+				if on && rest {
+					line.Label(l10n.T("Instrumental passage"))
+				}
 				alpha := float32(0.28)
 				if !tr.Episode && cur >= 0 && i > cur+2 {
 					alpha = max(0.11, 0.28-0.045*float32(i-cur-2))
@@ -1122,6 +1129,20 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 					text := ui.Column(c).FillWidth().AlignItems(ui.Start).Gap(6)
 					text.AnimatePose(ui.Pose{Fade: 1 - alpha}, ui.Animation{Duration: 380 * time.Millisecond, PacedFPS: activePaintFPS})
 					text.Children(func() {
+						if rest && on {
+							// Preserve the sung row's wrap and translation height;
+							// replacing a long line must not bump the surrounding list.
+							ui.Box(c.Key("rest-place")).FillWidth().MinHeight(lyricSize * 1.25).Children(func() {
+								ui.Column(c).FillWidth().Gap(6).Opacity(0).AccessHidden(true).Children(func() {
+									ui.Text(c, l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-.4)
+									if l.Translation != "" {
+										ui.Text(c, l.Translation).Direction(lyricDirection(l.Translation)).FillWidth().FontSize(translationSize).FontWeight(600)
+									}
+								})
+								ui.Row(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).AlignItems(ui.Center).Children(func() { a.instrumentalNotes(c, gap, lyricSize*.73, white) })
+							})
+							return
+						}
 						showWords := on
 						var nextLine time.Duration
 						if i+1 < len(lines) {

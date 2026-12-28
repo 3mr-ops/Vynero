@@ -22,7 +22,7 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, h float32) {
 	pl, p := a.playbackPlayer(), a.pal
 	padding := min(100, w*.09)
-	lines, _ := pl.Lyrics()
+	lines, loaded := pl.Lyrics()
 	mode := carbonScreenLayout(a.settings.CarbonFullscreen)
 	if len(lines) > 0 && !lines[0].Unsynced && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast {
 		prepareCarbonDiagonal()
@@ -56,6 +56,10 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 		a.carbonScreenPicker(c.Key("looks"))
 		wideArt := backdrop(art) != nil && w >= 900 && h >= 550 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency
 		reader := func(c *ui.Context, w float32) {
+			if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
+				ui.Column(c.Key("focus-rest")).Grow(1).FillWidth().Center().Children(func() { a.instrumentalNotes(c, gap, min(42, max(23, w*.052)), p.text) })
+				return
+			}
 			contextInk, unsungInk := carbonFocusSecondaryInk(p.text, p.muted, p.identity.nowPlaying, c.Preferences().HighContrast)
 			if len(lines) == 0 || lines[0].Unsynced {
 				a.lyricsPane(c.Key("focus-unsynced"), tr, h)

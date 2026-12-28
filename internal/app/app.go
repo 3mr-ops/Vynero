@@ -261,6 +261,7 @@ type app struct {
 	materialLyricLayout bool
 	lyricRows           lyricRows
 	lyricEstimate       lyricEstimate
+	instrumentalCue     instrumentalCueCache
 	queueList           ui.ListState
 	queueCovers         queueCoverState
 	coverCarousel       carouselMotionState

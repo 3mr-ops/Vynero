@@ -1267,6 +1267,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 		}
 		pos := a.playbackPlayer().SongPosition()
 		cur := lyrics.Index(lines, pos)
+		gap, rest := a.instrumentalGap(c, lines, loaded)
 		quiet, until := carouselQuiet(lines, cur, pos, a.playbackPlayer().Duration())
 		if a.playbackPlayer().Playing() {
 			wait := time.Duration(-1)
@@ -1288,12 +1289,13 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				c.After(max(time.Millisecond, time.Duration(float64(wait)/max(.1, a.playbackPlayer().Rate()))))
 			}
 		}
-		if quiet {
-			ui.Row(c.Key("carousel-rest")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Center().Gap(13).Children(func() {
-				for i := range 3 {
-					ui.Box(c.Key(i)).Size(12, 12).Radius(6).Background(white.Alpha(.40 + float32(i)*.07))
-				}
+		if rest {
+			ui.Row(c.Key("carousel-rest")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Center().Children(func() {
+				a.instrumentalNotes(c, gap, min(43, max(22, h*.075)), white)
 			})
+			return
+		}
+		if cur < 0 {
 			return
 		}
 		l := lines[cur]

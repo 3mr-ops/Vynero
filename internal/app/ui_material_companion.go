@@ -322,8 +322,17 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 		}
 	}
 	s.activeLine = at
+	gap, rest := a.instrumentalGap(c, lines, loaded)
+	if rest && at < 0 {
+		a.instrumentalNotes(c, gap, 16, p.text)
+	}
 	// List supplies the one accessible list item for each virtual row.
-	s.lyrics.Label = func(i int) string { return lines[i].Text }
+	s.lyrics.Label = func(i int) string {
+		if rest && i == at {
+			return l10n.T("Instrumental passage")
+		}
+		return lines[i].Text
+	}
 	ui.List(c.Key("material-companion-lyrics"), &s.lyrics, len(lines), func(i int) {
 		line := lines[i]
 		fill := a.materialTone(materialRail)
@@ -335,6 +344,10 @@ func (a *app) materialCompanionLyricList(c *ui.Context) {
 			ink = p.text
 		}
 		row.Radius(12).Background(fill).Children(func() {
+			if rest && i == at {
+				a.instrumentalNotes(c, gap, 16, ink)
+				return
+			}
 			original := ui.Text(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).
 				FontSize(16).FontWeight(680).TextColor(ink).Description(line.Translation)
 			if i == at {

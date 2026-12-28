@@ -303,7 +303,11 @@ func (a *app) miniLyricsView(c *ui.Context, pal palette) {
 		ui.Text(c, label).TextColor(pal.muted).Margin(12, 0)
 		return
 	}
+	gap, rest := a.instrumentalGap(c, lines, loaded)
 	cur := lyrics.Index(lines, a.playbackPlayer().SongPosition())
+	if rest && cur < 0 {
+		a.instrumentalNotes(c, gap, 15, pal.text)
+	}
 	if !lines[0].Unsynced && a.playbackPlayer().Playing() && cur+1 < len(lines) {
 		wait := secs((lines[cur+1].At - a.playbackPlayer().SongPosition()).Seconds() / max(a.playbackPlayer().Rate(), 0.1))
 		c.After(max(time.Millisecond, wait))
@@ -337,6 +341,10 @@ func (a *app) miniLyricsView(c *ui.Context, pal palette) {
 		item := ui.Column(c.Key(i)).Gap(2).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Y: 9}, Exit: &ui.Motion{Y: -10, Collapse: true}})
 		item.Children(func() {
+			if rest && i == cur {
+				a.instrumentalNotes(c, gap, 15, pal.text)
+				return
+			}
 			ui.Text(c, line.Text).FontSize(15).FontWeight(650).TextColor(item.AnimateColor("lyric-highlight", color, ui.Snappy))
 			if line.Translation != "" {
 				ui.Text(c, line.Translation).FontSize(13).TextColor(pal.muted)

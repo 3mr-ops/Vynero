@@ -44,11 +44,9 @@ func lyricsLRC(raw []byte) (string, error) {
 		if err != nil {
 			continue
 		}
-		// A lone note marks music without words.
+		// Keep explicit instrumental cues: timed lyrics consume them as a
+		// break, not a sung word. An ordinary blank timestamp stays blank.
 		words := strings.TrimSpace(l.Words)
-		if words == "♪" {
-			words = ""
-		}
 		fmt.Fprintf(&b, "[%02d:%02d.%02d]%s\n", ms/60000, ms/1000%60, ms%1000/10, words)
 	}
 	return b.String(), nil

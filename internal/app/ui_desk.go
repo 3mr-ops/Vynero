@@ -370,7 +370,17 @@ func (d *desk) lyrics(c *ui.Context) {
 	a := d.a
 	pl := a.pl
 	tr := pl.Current()
-	lines, _ := pl.Lyrics()
+	lines, loaded := pl.Lyrics()
+	if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
+		col := ui.Column(c.Key("desk-rest")).Absolute().Top(14).Left(32).Right(32).Bottom(23).AlignItems(ui.Center)
+		if d.topDock {
+			col.Justify(ui.Start)
+		} else {
+			col.Justify(ui.Center)
+		}
+		col.Children(func() { a.instrumentalNotes(c, gap, 26*a.settings.deskScale(), white) })
+		return
+	}
 	pos := pl.SongPosition()
 	playing := pl.Playing()
 	cur, resting := -1, false
