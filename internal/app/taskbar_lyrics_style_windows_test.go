@@ -35,8 +35,8 @@ func TestTaskbarLyricsRealWordsAndFallback(t *testing.T) {
 		for i, s := range spans {
 			all += s.Text
 			if i == active {
-				if s.Color != ui.Hex("#FFFFFF") {
-					t.Fatal("current word not white")
+				if s.Color == spans[0].Color || s.Color.R < 225 || s.Background.A == 0 {
+					t.Fatal("current word not visibly emphasized")
 				}
 			} else if s.Color.R >= spans[active].Color.R {
 				t.Fatalf("nonactive word as bright as sung word: %v", s)
@@ -86,7 +86,7 @@ func TestTaskbarLyricsStyleMatrix(t *testing.T) {
 				for y := 0; y < 42; y++ {
 					for x := 0; x < 360; x++ {
 						px := im.RGBAAt(x, y)
-						if px.R > 230 && px.G > 230 && px.B > 230 {
+						if px.R > 225 && px.G > 200 && px.B > 145 {
 							bright++
 						}
 					}
@@ -198,5 +198,33 @@ func TestTaskbarLyricsPauseAndSilence(t *testing.T) {
 	tt.Frame()
 	if tt.FramePending() {
 		t.Fatal("post-lyrics silence requested frames")
+	}
+}
+
+// Exercise the actual overlay entry point with the real app player clock, not the
+// settings preview. Use an authored silent gap to reject any guessed highlight.
+func TestTaskbarOverlayWordContrastAndRewind(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]spotify.Track{{ID: "overlay-word-contrast-fixture"}})
+	l := lyrics.Line{Text: "Cedar amber stone", At: time.Second, End: 8 * time.Second, Timed: true, Words: []lyrics.Word{
+		{Text: "Cedar", Start: time.Second, End: 2 * time.Second}, {Text: "amber", Start: 3 * time.Second, End: 5 * time.Second}, {Text: "stone", Start: 5 * time.Second, End: 8 * time.Second},
+	}}
+	a.pl.SetLyrics([]lyrics.Line{l})
+	a.settings.TaskbarLyricsPresentation = "focus"
+	a.settings.TaskbarLyricsBackground = "frost"
+	a.settings.TaskbarLyricsMotion = "still"
+	v := ui.NewTester(a.taskbarLyricsView, 360, 42)
+	v.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for _, tc := range []struct {
+		at     time.Duration
+		text   string
+		active bool
+	}{{6 * time.Second, "stone", true}, {1500 * time.Millisecond, "Cedar", true}, {2500 * time.Millisecond, "Cedar", false}, {4 * time.Second, "amber", true}} {
+		a.pl.Hold(tc.at)
+		v.Frame()
+		n, _ := visibleAmber(v.Image())
+		if !v.HasText(tc.text) || (n > 2) != tc.active || len(a.taskbarLyricsPaint.spans) != 1 {
+			t.Fatalf("seek to %s: got text %q, %d amber pixels (%v), %d spans", tc.at, v.Texts(), n, tc.active, len(a.taskbarLyricsPaint.spans))
+		}
 	}
 }

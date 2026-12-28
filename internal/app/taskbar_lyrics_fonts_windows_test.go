@@ -89,7 +89,7 @@ func TestTaskbarLyricsFontRenderedMatrix(t *testing.T) {
 		for y := 0; y < 42; y++ {
 			for x := 0; x < 360; x++ {
 				p := im.RGBAAt(x, y)
-				if p.R > 200 && p.G > 200 && p.B > 200 {
+				if p.R > 215 && p.G > 185 && p.B > 140 {
 					bright++
 				}
 			}

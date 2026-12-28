@@ -20,10 +20,19 @@ func TestTaskbarArabicPrimaryAndPixels(t *testing.T) {
 				if timed {
 					line.Words = lyrics.SpreadWords(text, line.At, line.End)
 				}
+				// Focus now deliberately isolates a single timed word. Select
+				// a genuinely Arabic cue when comparing Arabic glyph pixels.
+				at := 900 * time.Millisecond
+				for _, w := range line.Words {
+					if containsArabicTaskbar(w.Text) {
+						at = w.Start + (w.End-w.Start)/2
+						break
+					}
+				}
 				var cache taskbarPhraseCache
 				v := ui.NewTesterWith(func(c *ui.Context) {
 					c.Root().Background(ui.Hex("#182031"))
-					drawTaskbarCue(c, &cache, line, 900*time.Millisecond, 1, float32(width), 32, "velvet", "focus", "slab", "still", taskbarLyricArtwork{}, false)
+					drawTaskbarCue(c, &cache, line, at, 1, float32(width), 32, "velvet", "focus", "slab", "still", taskbarLyricArtwork{}, false)
 				}, width, 32, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: true}})
 				got := map[[32]byte]string{}
 				for _, opt := range arabicLyricFaces[1:] {

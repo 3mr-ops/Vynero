@@ -118,7 +118,7 @@ func (a *app) taskbarLyricsPreviewOptions(c *ui.Context, p palette) {
 		var cache taskbarPhraseCache
 		cache.setArabicFont(s.LyricsArabicFont)
 		cache.setTaskbarScale(s.taskbarLyricsScaleValue())
-		wait := drawTaskbarCue(c, &cache, line, pos, 1, min(max(float32(100), a.settingsContentWidth(c)-44), 360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
+		wait := drawTaskbarReadout(c, &cache, line, nil, pos, 1, min(max(float32(100), a.settingsContentWidth(c)-44), 360, float32(taskbarLyricsWidthValue(s.TaskbarLyricsWidth))), 42, s.TaskbarLyricsBackground, s.TaskbarLyricsPresentation, s.TaskbarLyricsFont, s.TaskbarLyricsMotion, a.taskbarLyricArtwork(s.TaskbarLyricsBackground), demo)
 		if demo {
 			if bound := taskbarWordBoundary(line, pos); bound > 0 && (wait == 0 || bound < wait) {
 				wait = bound

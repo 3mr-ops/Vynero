@@ -324,7 +324,11 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		}
 		a.taskbarLyricsPaint.setArabicFont(a.settings.LyricsArabicFont)
 		a.taskbarLyricsPaint.setTaskbarScale(a.settings.taskbarLyricsScaleValue())
-		wait := drawTaskbarCue(c, &a.taskbarLyricsPaint, line, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing)
+		var next *lyrics.Line
+		if f.index+1 < len(lines) {
+			next = &lines[f.index+1]
+		}
+		wait := drawTaskbarReadout(c, &a.taskbarLyricsPaint, line, next, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing)
 		if wait > 0 && (f.wait == 0 || wait < f.wait) {
 			f.wait = wait
 		}

@@ -48,7 +48,7 @@ func TestTaskbarUntimedPagesAndReducedMotion(t *testing.T) {
 		}, 160, 40)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.Frame()
-		if len(cache.pages) < 2 || wait <= taskbarCueMotion {
+		if len(cache.pages) < 2 || wait <= taskbarCueDuration("glide") {
 			t.Fatalf("did not paginate long line: %v %v", cache.pages, wait)
 		}
 		if strings.Join(strings.Fields(strings.Join(cache.pages, "")), "") != strings.Join(strings.Fields(txt), "") {
@@ -87,7 +87,7 @@ func TestTaskbarMotionBoundaries(t *testing.T) {
 			elapsed += p.wait
 			count++
 		}
-		if count > 8 || motion.id != "still" && count < 2 || motion.id == "still" && count != 0 {
+		if count > 24 || motion.id != "still" && (count < 12 || elapsed < 500*time.Millisecond) || motion.id == "still" && count != 0 {
 			t.Fatalf("%s scheduled %d poses", motion.id, count)
 		}
 		p := taskbarCueAt(motion.id, 20*time.Millisecond, true, true)
@@ -110,7 +110,7 @@ func TestTaskbarMotionBoundaries(t *testing.T) {
 func TestTaskbarJoinedCueFallback(t *testing.T) {
 	l := lyrics.Line{At: time.Second, End: 3 * time.Second, Text: "نور المساء", Timed: true, Words: []lyrics.Word{{Text: "ن", Start: time.Second, End: 2 * time.Second}, {Text: "ور", Start: 2 * time.Second, End: 3 * time.Second}}}
 	p, i := taskbarWordPieces(l, 1500*time.Millisecond)
-	if i != -1 || len(p) != 1 || p[0].text != l.Text {
+	if i != 0 || len(p) != 2 || p[0].text != "نور" || p[0].state != 2 || p[1].state != 0 {
 		t.Fatalf("broke original Arabic into %+v", p)
 	}
 }

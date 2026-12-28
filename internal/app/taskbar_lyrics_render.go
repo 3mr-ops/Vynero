@@ -48,12 +48,23 @@ type taskbarWordPiece struct {
 // Preserve original text, whitespace, punctuation and bidi shaping. Only actual
 // provider word timings (Timed) produce per-word highlights; never interpolate.
 func taskbarWordPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece, int) {
-	fallback := []taskbarWordPiece{{line.Text, 2}}
+	p, i, _ := taskbarAlignedPieces(line, pos)
+	return p, i
+}
+
+// Keep one shape for syllables belonging to a connected word. A recognized
+// timing inside that word still lights the whole word; a silent gap between
+// its syllables lights nothing. Do not lose later words on the same line.
+func taskbarAlignedPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece, int, bool) {
+	fallback := func() ([]taskbarWordPiece, int, bool) {
+		return []taskbarWordPiece{{line.Text, 2}}, -1, false
+	}
 	if !line.Timed || len(line.Words) == 0 {
-		return fallback, -1
+		return fallback()
 	}
 	pieces := make([]taskbarWordPiece, 0, len(line.Words)*2+1)
 	cursor, active := 0, -1
+	openJoin := false
 	for _, word := range line.Words {
 		token := strings.TrimSpace(word.Text)
 		if token == "" {
@@ -61,14 +72,13 @@ func taskbarWordPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece,
 		}
 		offset := strings.Index(line.Text[cursor:], token)
 		if offset < 0 || word.End <= word.Start {
-			return fallback, -1
+			return fallback()
 		}
 		start := cursor + offset
 		end := start + len(token)
-		// Do not divide a single connected Arabic word or a combining cluster
-		// into separately colored/positioned runs when a provider sends syllables.
-		if unsafeCueSplit(line.Text, start) || unsafeCueSplit(line.Text, end) {
-			return fallback, -1
+		join := unsafeCueSplit(line.Text, start)
+		if join != openJoin || join && start != cursor {
+			return fallback()
 		}
 		if start > cursor {
 			pieces = append(pieces, taskbarWordPiece{line.Text[cursor:start], 0})
@@ -76,20 +86,31 @@ func taskbarWordPieces(line lyrics.Line, pos time.Duration) ([]taskbarWordPiece,
 		state := 0
 		if pos >= word.End {
 			state = 1
-		} else if pos >= word.Start {
+		} else if pos >= word.Start && active < 0 {
 			state = 2
-			active = len(pieces)
 		}
-		pieces = append(pieces, taskbarWordPiece{line.Text[start:end], state})
-		cursor = end
+		if join {
+			i := len(pieces) - 1
+			pieces[i].text += line.Text[start:end]
+			pieces[i].state = max(pieces[i].state, state)
+			if state == 2 {
+				active = i
+			}
+		} else {
+			if state == 2 {
+				active = len(pieces)
+			}
+			pieces = append(pieces, taskbarWordPiece{line.Text[start:end], state})
+		}
+		cursor, openJoin = end, unsafeCueSplit(line.Text, end)
 	}
-	if cursor == 0 {
-		return fallback, -1
+	if cursor == 0 || openJoin {
+		return fallback()
 	}
 	if cursor < len(line.Text) {
 		pieces = append(pieces, taskbarWordPiece{line.Text[cursor:], 0})
 	}
-	return pieces, active
+	return pieces, active, true
 }
 
 func unsafeCueSplit(s string, at int) bool {
@@ -107,19 +128,22 @@ func unsafeCueSplit(s string, at int) bool {
 func taskbarLyricColors(pieces []taskbarWordPiece, active int, presentation string, alpha float32) []ui.Span {
 	spans := make([]ui.Span, 0, len(pieces))
 	for _, piece := range pieces {
-		color := ui.Hex("#ACB3BF")
+		color := ui.Hex("#8592A3")
 		switch piece.state {
 		case 1:
-			color = ui.Hex("#929AA9")
+			color = ui.Hex("#A4AFBE")
 		case 2:
 			color = ui.Hex("#FFFFFF")
 		}
 		if presentation == "focus" && piece.state != 2 {
-			color = ui.Hex("#9D9FAA")
+			color = ui.Hex("#8592A3")
 		}
 		span := ui.Span{Text: piece.text, Color: color.Alpha(alpha)}
 		if piece.state == 2 && active >= 0 {
-			span.Background = ui.Hex("#135769")
+			// Separate timing states by hue and shape, not just two grays.
+			span.Color = ui.Hex("#FFEBB8").Alpha(alpha)
+			span.Background = ui.Hex("#633C13").Alpha(alpha)
+			span.DecorationColor = ui.Hex("#FFD36F").Alpha(alpha)
 			span.Underline = true
 			span.DecorationThickness = 1.5
 			span.UnderlineOffset = 2
@@ -157,13 +181,6 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 			s.Weight = min(900, font.weight+100)
 		}
 		s.LetterSpacing = font.tracking * size
-		if mode == "focus" && active >= 0 && i != active {
-			s.Size = size * .81
-			s.Weight = max(400, font.weight-120)
-		}
-		if mode == "focus" && i == active {
-			s.Weight = min(900, font.weight+100)
-		}
 	}
 	if len(spans) <= 1 {
 		return spans
@@ -176,6 +193,16 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 				anchor = i
 			}
 		}
+	}
+	if mode == "focus" {
+		// Isolate the actual cue. In the gap between cues keep the last
+		// word in place, unlit; never flash back to the whole phrase.
+		return spans[anchor : anchor+1]
+	}
+	if mode == "signal" {
+		// Reveal a short trail only as its cues actually arrive. A future
+		// word never looks as if it has already been sung.
+		spans, pieces = spans[:anchor+1], pieces[:anchor+1]
 	}
 	// Start at the sung word and expand outwards. No long prefix is ever
 	// measured merely to throw it away; word timing, shaping and order survive.
@@ -205,9 +232,6 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 		} else if l < left && fit(l, right) {
 			left = l
 		} else {
-			break
-		}
-		if mode == "focus" && step >= 1 {
 			break
 		}
 	}
@@ -268,8 +292,22 @@ var taskbarLyricMotions = []struct{ id, label string }{
 	{"", "Line lift"}, {"glide", "Side glide"}, {"pulse", "Word pulse"}, {"sweep", "Signal sweep"}, {"still", "Still"},
 }
 
-const taskbarCueMotion = 192 * time.Millisecond
-const taskbarCueTick = 25 * time.Millisecond
+const taskbarCueTick = time.Second / 30
+
+func taskbarCueDuration(mode string) time.Duration {
+	switch mode {
+	case "glide":
+		return 680 * time.Millisecond
+	case "pulse":
+		return 560 * time.Millisecond
+	case "sweep":
+		return 760 * time.Millisecond
+	case "still":
+		return 0
+	default:
+		return 520 * time.Millisecond
+	}
+}
 
 // Four short, distinct movements. Word pulse follows real word cues only;
 // other movements introduce a line or a line-only page, never cover its text.
@@ -280,15 +318,16 @@ type taskbarCuePose struct {
 
 func taskbarCueAt(mode string, since time.Duration, rtl, reduced bool) taskbarCuePose {
 	pose := taskbarCuePose{scale: 1}
-	if reduced || since < 0 || since >= taskbarCueMotion || mode == "still" {
+	duration := taskbarCueDuration(mode)
+	if reduced || since < 0 || since >= duration {
 		return pose
 	}
-	t := float32(since) / float32(taskbarCueMotion)
+	t := float32(since) / float32(duration)
 	left := 1 - t
 	eased := left * left
 	switch mode {
 	case "glide":
-		pose.x = -9 * eased
+		pose.x = -12 * eased
 		if rtl {
 			pose.x = -pose.x
 		}
@@ -297,9 +336,9 @@ func taskbarCueAt(mode string, since time.Duration, rtl, reduced bool) taskbarCu
 	case "sweep":
 		pose.rail = 1 - eased
 	default:
-		pose.y = 4 * eased
+		pose.y = 5 * eased
 	}
-	pose.wait = min(taskbarCueTick, taskbarCueMotion-since)
+	pose.wait = min(taskbarCueTick, duration-since)
 	return pose
 }
 
@@ -397,6 +436,9 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 		m.font = taskbarLyricsTypeface(c, font, l.Text, short)
 		m.font.selectArabic(m.arabicID, l.Text)
 		m.size = max(11, min(22, max(12, short*.53))*m.textScale()) * m.font.scale
+		if mode == "focus" {
+			m.size *= 1.18
+		}
 		// Different scripts have different ascenders/descenders. Fit actual glyph
 		// extent, not an arbitrary number of lines estimated from Latin metrics.
 		probe := ui.Span{Font: m.font.family, Text: "Åg", Size: m.size, Weight: m.font.weight}
@@ -411,8 +453,7 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 		if h > short-5 && h > 0 {
 			m.size = max(10, m.size*(short-5)/h)
 		}
-		mark, _ := taskbarWordPieces(l, l.At)
-		m.timed = l.Timed && len(l.Words) > 0 && (len(mark) > 1 || len(l.Words) == 1 && strings.TrimSpace(l.Words[0].Text) == strings.TrimSpace(l.Text))
+		_, _, m.timed = taskbarAlignedPieces(l, l.At)
 		if !m.timed {
 			m.pages = m.linePages(c, l.Text, w)
 		}
@@ -465,12 +506,21 @@ func drawTaskbarLyric(c *ui.Context, line lyrics.Line, pos time.Duration, alpha,
 	drawTaskbarCue(c, &cache, line, pos, alpha, long, short, background, presentation, fontID, "still", cover, false)
 }
 func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation, fontID, motion string, cover taskbarLyricArtwork, animate bool) time.Duration {
+	return drawTaskbarReadout(c, cache, line, nil, pos, alpha, long, short, background, presentation, fontID, motion, cover, animate)
+}
+
+func drawTaskbarReadout(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, next *lyrics.Line, pos time.Duration, alpha, long, short float32, background, presentation, fontID, motion string, cover taskbarLyricArtwork, animate bool) time.Duration {
 	cue, pageWait := cache.prepare(c, line, pos, long, short, presentation, fontID)
+	// On a line-timed song, show the current line in full ink and the next
+	// real line more quietly, like the main panel. Never guess word positions.
+	context := !cache.timed && presentation == "" && short >= 38 && next != nil &&
+		pos < next.At && next.At-line.End <= 4*time.Second && !next.RestOnly && strings.TrimSpace(next.Text) != ""
+	reduced, hc := c.Preferences().ReduceMotion, c.Preferences().HighContrast
 	if motion != "pulse" && len(cache.pages) < 2 {
 		cue = line.At
 	}
 	rtl := lyricDirection(line.Text) == ui.RightToLeft
-	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || c.Preferences().ReduceMotion)
+	pose := taskbarCueAt(motion, pos-cue, rtl, !animate || reduced)
 	// Sedgwick's hand-drawn p descends to −.551 em (its advertised
 	// descender is only −.312). Keep the original stroke inside the strip.
 	if fontID == "graffiti" && strings.HasPrefix(cache.font.family, "Sedgwick Ave Display,") && !containsArabicTaskbar(line.Text) {
@@ -486,14 +536,78 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 		copy(cache.pulseInk, spans)
 		for i, s := range spans {
 			if s.Background.A != 0 {
-				cache.pulseInk[i].Background = s.Background.Mix(ui.Hex("#7691AA"), min(1, (pose.scale-1)/.09))
+				cache.pulseInk[i].Background = s.Background.Mix(ui.Hex("#88501F"), min(1, (pose.scale-1)/.09))
 			}
 		}
 		spans = cache.pulseInk
 		pose.scale = 1
 	}
-	ui.Box(c).Size(long, short).Center().Clip().Padding(1, 7).Draw(func(p *ui.Painter, r ui.Rect) {
+	// Signal uses a persistent cue ruler. Its authored-word segments advance
+	// only at real boundaries. For a line-only source use one continuous
+	// line-duration indicator, not pseudo-word segments.
+	segments, step, sounding := 0, 0, false
+	if presentation == "signal" {
+		if cache.timed && len(line.Words) > 0 {
+			segments = min(16, len(line.Words))
+			if cache.bucket >= 0 {
+				i := cache.bucket / 2
+				sounding = cache.bucket%2 == 0
+				if !sounding {
+					i++
+				}
+				step = min(segments, i*segments/len(line.Words))
+			}
+		} else if next != nil && next.At > line.At && pos < next.At {
+			// A solid (not segmented) track is intentionally distinct
+			// from a sequence of synchronized word cues.
+			segments = -1
+			const stops = 18
+			elapsed, total := max(time.Duration(0), pos-line.At), next.At-line.At
+			step = int(elapsed * stops / total)
+			if animate && !reduced && motion != "still" && step < stops {
+				w := max(time.Millisecond, time.Duration(step+1)*total/stops-elapsed)
+				if pageWait == 0 || w < pageWait {
+					pageWait = w
+				}
+			}
+		} else {
+			segments = -1
+		}
+	}
+	ui.Column(c).Size(long, short).Justify(ui.Center).AlignItems(ui.Center).Clip().Padding(1, 7).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawTaskbarLyricSurface(p, r, background, alpha, cover)
+		if segments != 0 {
+			barW := min(float32(120), r.W*.60)
+			left, y := r.X+(r.W-barW)/2, r.Y+r.H-3
+			ink := ui.Hex("#FFD36F").Alpha(alpha)
+			if hc {
+				ink = ui.Hex("#FFFFFF").Alpha(alpha)
+			}
+			if segments < 0 {
+				p.Fill(ui.Rect{X: left, Y: y, W: barW, H: 2}, ui.Hex("#697586").Alpha(alpha), 1)
+				width := max(float32(3), barW*float32(step)/18)
+				if rtl {
+					left += barW - width
+				}
+				p.Fill(ui.Rect{X: left, Y: y, W: width, H: 2}, ink, 1)
+			} else {
+				d := barW / float32(segments)
+				for i := 0; i < segments; i++ {
+					x := i
+					if rtl {
+						x = segments - 1 - i
+					}
+					h, fill := float32(1), ui.Hex("#647080").Alpha(alpha)
+					if i < step {
+						fill = ui.Hex("#B5BECA").Alpha(alpha)
+					}
+					if i == step && sounding {
+						fill, h = ink, 3
+					}
+					p.Fill(ui.Rect{X: left + float32(x)*d, Y: y + 1 - h, W: max(1, d-2), H: h}, fill, 1)
+				}
+			}
+		}
 		if pose.rail > 0 {
 			w := (r.W - 16) * pose.rail
 			x := r.X + 8
@@ -520,6 +634,15 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 		}
 		if background == "" {
 			text.Background(ui.Hex("#101014").Alpha(.8)).Radius(5).Padding(1, 5)
+		}
+		if context {
+			sz := min(float32(11), short*.24)
+			nextFont := taskbarLyricsTypeface(c, fontID, next.Text, short)
+			nextFont.selectArabic(cache.arabicID, next.Text)
+			label := ui.Text(c.Key("up-next"), next.Text).Font(nextFont.fontForText(next.Text)).FontSize(sz).FontWeight(500).TextColor(ui.Hex("#A3AFBD")).TextAlign(ui.Center).MaxWidth(max(1, long-18)).SingleLine().Direction(lyricDirection(next.Text))
+			if background == "" || background == "clear" {
+				label.TextShadow(0, 1, 1, ui.Hex("#000000"))
+			}
 		}
 	})
 	if pose.wait > 0 && (pageWait <= 0 || pose.wait < pageWait) {
