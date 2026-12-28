@@ -273,11 +273,12 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 	if a.pl.Current() == nil || (a.taskbarLyricsWindow != nil && a.taskbarLyricsStatus != "" && a.taskbarLyricsStatus != "Ready for synchronized lyrics.") {
 		return
 	}
-	lines, _ := a.pl.Lyrics()
+	lines, loaded := a.pl.Lyrics()
+	gap, notes := a.instrumentalGap(c, lines, loaded)
 	pos := a.pl.SongPosition()
 	f := taskbarLyricAt(lines, pos)
 	var line lyrics.Line
-	if f.text != "" {
+	if f.text != "" && !notes {
 		line = lines[f.index]
 		if next := taskbarWordBoundary(line, pos); next > 0 {
 			f.wait = min(f.wait, next)
@@ -289,7 +290,7 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 			c.After(real)
 		}
 	}
-	if f.text == "" {
+	if f.text == "" && !notes {
 		schedule(f.wait)
 		return
 	}
@@ -307,6 +308,20 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 		box.FillWidth().Height(h).Left(0).Top(0)
 	}
 	box.Clip().Children(func() {
+		if notes {
+			bg := a.settings.TaskbarLyricsBackground
+			ui.Box(c.Key("taskbar-instrumental-frame")).Size(long, short).Center().PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+				if bg == "" {
+					p.Fill(r, ui.Hex("#111823").Alpha(.86), min(float32(10), r.H*.25))
+				} else {
+					drawTaskbarLyricSurface(p, r, bg, 1, cover)
+				}
+			}).Children(func() {
+				a.instrumentalNotes(c, gap, min(short*.58, float32(22)), ui.Hex("#FFFFFF"))
+			})
+			// The shared gap clock schedules its own end; no pending vocal animation.
+			return
+		}
 		wait := drawTaskbarCue(c, &a.taskbarLyricsPaint, line, pos, 1, long, short, a.settings.TaskbarLyricsBackground, a.settings.TaskbarLyricsPresentation, a.settings.TaskbarLyricsFont, a.settings.TaskbarLyricsMotion, cover, playing)
 		if wait > 0 && (f.wait == 0 || wait < f.wait) {
 			f.wait = wait
