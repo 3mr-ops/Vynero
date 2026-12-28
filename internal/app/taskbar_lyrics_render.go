@@ -150,7 +150,7 @@ func taskbarLyricPhrase(c *ui.Context, pieces []taskbarWordPiece, active int, mo
 	}
 	for i := range spans {
 		s := &spans[i]
-		s.Font = font.family
+		s.Font = font.fontForText(s.Text)
 		s.Size = size
 		s.Weight = font.weight
 		if p := pieces[i]; p.state == 2 && active >= 0 {
@@ -343,6 +343,7 @@ func (m *taskbarPhraseCache) linePages(c *ui.Context, text string, w float32) []
 	probe := ui.Span{Font: m.font.family, Size: m.size, Weight: m.font.weight, LetterSpacing: m.font.tracking * m.size}
 	fits := func(s string) bool {
 		probe.Text = strings.TrimSpace(s)
+		probe.Font = m.font.fontForText(probe.Text)
 		wid, _ := c.MeasureText(0, probe)
 		return wid <= w
 	}
@@ -379,7 +380,7 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 	if !m.valid || m.key != key {
 		*m = taskbarPhraseCache{arabicID: m.arabicID, key: key, valid: true, bucket: -9999, sizeMode: m.sizeMode}
 		m.font = taskbarLyricsTypeface(c, font, l.Text, short)
-		m.font.family = arabicLyricStack(m.arabicID, l.Text, m.font.family)
+		m.font.selectArabic(m.arabicID, l.Text)
 		m.size = max(11, min(22, max(12, short*.53))*lyricTextScale(m.sizeMode)) * m.font.scale
 		// Different scripts have different ascenders/descenders. Fit actual glyph
 		// extent, not an arbitrary number of lines estimated from Latin metrics.
@@ -390,6 +391,7 @@ func (m *taskbarPhraseCache) prepare(c *ui.Context, l lyrics.Line, pos time.Dura
 				break
 			}
 		}
+		probe.Font = m.font.fontForText(probe.Text)
 		_, h := c.MeasureText(0, probe)
 		if h > short-5 && h > 0 {
 			m.size = max(10, m.size*(short-5)/h)
@@ -487,6 +489,11 @@ func drawTaskbarCue(c *ui.Context, cache *taskbarPhraseCache, line lyrics.Line, 
 		}
 	}).Children(func() {
 		text := ui.RichText(c, spans...).Direction(lyricDirection(line.Text)).TextAlign(ui.Center).MaxWidth(max(1, long-14)).MaxLines(1).FontSize(cache.size).TextShadow(0, 1, 1, ui.Hex("#000000").Alpha(.9)).Opacity(alpha)
+		// The native RichText layout needs this as its paragraph fallback;
+		// a Font on the spans alone cannot set DirectWrite fallback.
+		if cache.font.arabicPrimary != "" {
+			text.Font(cache.font.fontForText(line.Text))
+		}
 		if pose.x != 0 || pose.y != 0 {
 			text.Translate(pose.x, pose.y)
 		}

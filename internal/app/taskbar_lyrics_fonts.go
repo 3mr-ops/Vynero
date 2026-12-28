@@ -20,10 +20,11 @@ var taskbarLyricFonts = []struct{ id, label string }{
 const taskbarLegacyFontsAt = 8
 
 type taskbarLyricTypeface struct {
-	family   string
-	scale    float32
-	weight   int
-	tracking float32
+	family        string
+	arabicPrimary string
+	scale         float32
+	weight        int
+	tracking      float32
 }
 
 // Font registration is lazy and uses the same embedded OFL fonts already
@@ -133,4 +134,32 @@ func containsArabicTaskbar(text string) bool {
 		}
 	}
 	return false
+}
+
+// DirectWrite uses only the first family of a rich-text span; the paragraph
+// provides the fallback collection. Choose the selected face explicitly for
+// whole Arabic spans (never split joined letters). Keep the Latin-first
+// stack on mixed runs, with the paragraph's matching fallback.
+func (f taskbarLyricTypeface) fontForText(content string) string {
+	if f.arabicPrimary == "" || !containsArabicTaskbar(content) {
+		return f.family
+	}
+	for _, r := range content {
+		if unicode.IsLetter(r) && !unicode.Is(unicode.Arabic, r) {
+			return f.family
+		}
+	}
+	return f.arabicPrimary
+}
+
+func (f *taskbarLyricTypeface) selectArabic(id, content string) {
+	if id == "" || !containsArabicTaskbar(content) {
+		return
+	}
+	face := registeredArabicLyricFace(id)
+	if face == "" {
+		return
+	}
+	f.family = arabicLyricStack(id, content, f.family)
+	f.arabicPrimary = face + ", " + f.family
 }

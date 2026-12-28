@@ -74,7 +74,13 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	}
 	ui.Text(c, l10n.T("Word highlighting uses synchronized word timings when available; otherwise the whole line is highlighted.")).FontSize(12).TextColor(p.muted)
 	ui.Text(c, l10n.T("Lyrics preview")).FontSize(12).FontWeight(650).TextColor(p.muted)
-	line := lyrics.Line{Text: l10n.T("Let the music play"), At: 0, End: 4 * time.Second, Timed: true}
+	sample := l10n.T("Let the music play")
+	// An explicitly chosen Arabic face must be visible even when the
+	// interface language is English. Use the same strip paint path as live.
+	if s.LyricsArabicFont != "" {
+		sample = arabicLyricSpecimen
+	}
+	line := lyrics.Line{Text: sample, At: 0, End: 4 * time.Second, Timed: true}
 	line.Words = lyrics.SpreadWords(line.Text, line.At, line.End) // static demo fixture only; not used for real lyrics
 	ui.Box(c.Key("lyrics-preview")).FillWidth().Height(62).Radius(10).Clip().Background(ui.Hex("#292B34")).Center().Children(func() {
 		pos := 1750 * time.Millisecond
