@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"vinyl/internal/localmeta"
 	"vinyl/internal/player"
 )
 
@@ -134,5 +135,25 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	click(t, v, "Clear local queue")
 	if len(q.songs) != 0 || q.playing || len(f.files) != 0 {
 		t.Fatal("queue clear leaked registered files")
+	}
+}
+
+// A known consecutive album pair keeps its original transition even while
+// adaptive analysis is enabled; distinct album tracks remain eligible.
+func TestLocalAdaptiveKeepsAlbumContinuity(t *testing.T) {
+	a := newTestApp()
+	q := &a.localFiles
+	q.initialize(.5)
+	q.current, q.playing, q.mixEnabled = 0, true, true
+	q.transport = &localFixtureTransport{files: map[int]*os.File{}, clips: map[int][]byte{}}
+	q.songs = []localSong{{id: 1, name: "First", meta: localmeta.Track{Details: localmeta.Details{Album: "Original Album", AlbumArtist: "Album Artist", Artist: "Singer One"}}}, {id: 2, name: "Second", meta: localmeta.Track{Details: localmeta.Details{Album: "Original Album", AlbumArtist: "Album Artist", Artist: "Singer Two"}}}}
+	a.modelPacks.known, a.modelPacks.mixReady = true, true
+	a.planLocalMix()
+	if q.planning || q.mixStatus != "Keeping the original transition for this track." || !a.localKeepsAlbumTransition() {
+		t.Fatal("adaptive analysis attempted to replace an album transition")
+	}
+	q.songs[1].meta.Album = "Another Album"
+	if a.localKeepsAlbumTransition() {
+		t.Fatal("separate album pair ineligible")
 	}
 }

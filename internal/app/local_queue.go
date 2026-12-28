@@ -539,9 +539,39 @@ func runLocalSegment(ctx context.Context, run func(context.Context, ...string) (
 	}
 	return plan, bytes, nil
 }
+func (a *app) localKeepsAlbumTransition() bool {
+	q := &a.localFiles
+	if q.current < 0 || q.current+1 >= len(q.songs) {
+		return false
+	}
+	s, n := q.songs[q.current], q.songs[q.current+1]
+	return strings.TrimSpace(s.meta.Album) != "" && strings.TrimSpace(n.meta.Album) != "" && a.localTrack(s).Album.ID == a.localTrack(n).Album.ID
+}
+
+func (a *app) setLocalAdaptiveTransition(enabled bool) {
+	q := &a.localFiles
+	q.mixEnabled = enabled
+	if !enabled {
+		q.clearPlan()
+		q.mixStatus = ""
+		return
+	}
+	// The listener explicitly enabled the optional feature. Checking cached
+	// pack integrity is offline; do not download or load a model at startup.
+	if !a.modelPacks.known && a.modelPacks.operation == "" {
+		a.modelCommand("status", "")
+	}
+	a.planLocalMix()
+}
+
 func (a *app) planLocalMix() {
 	q := &a.localFiles
 	if !q.mixEnabled || q.repeat == player.RepeatOne || q.mixing || !q.playing || q.transport == nil || q.current < 0 || q.current+1 >= len(q.songs) {
+		return
+	}
+	if a.localKeepsAlbumTransition() {
+		q.clearPlan()
+		q.mixStatus = "Keeping the original transition for this track."
 		return
 	}
 	if !a.modelPacks.mixReady || a.modelPacks.operation != "" || a.localModel.processing {
@@ -643,12 +673,7 @@ func (a *app) localFilesPage(c *ui.Context) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, l10n.T("Adaptive Transition")).FontSize(16).FontWeight(700).Grow(1)
 				if ui.Switch(c.Key("local-model-on"), &q.mixEnabled).Label(l10n.T("Adaptive Transition")).Disabled(q.mixing).Changed() {
-					if q.mixEnabled {
-						a.planLocalMix()
-					} else {
-						q.clearPlan()
-						q.mixStatus = ""
-					}
+					a.setLocalAdaptiveTransition(q.mixEnabled)
 				}
 			})
 			ui.Text(c, l10n.T("Models prepare an actual beat-aligned transition on selected local tracks. If alignment is unreliable, original tracks play normally.")).FontSize(13).TextColor(p.muted)
@@ -733,10 +758,11 @@ func (a *app) syncLocalDeckPresentation() {
 	tr := a.localTrack(s)
 	q.transport.Send("meta", q.gen, tr.Name, tr.ArtistNames(), tr.Album.Name)
 	mode := player.AutoMixMode(a.settings.AutoMix).Valid()
-	if q.current+1 < len(q.songs) {
-		n := q.songs[q.current+1]
-		if s.meta.Album != "" && n.meta.Album != "" && tr.Album.ID == a.localTrack(n).Album.ID {
-			mode = player.MixOff
+	if a.localKeepsAlbumTransition() {
+		mode = player.MixOff
+		if q.mixEnabled && !q.mixing && (q.planning || q.clipID != 0) {
+			q.clearPlan()
+			q.mixStatus = "Keeping the original transition for this track."
 		}
 	}
 	if q.repeat == player.RepeatOne {

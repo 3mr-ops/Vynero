@@ -62,7 +62,11 @@ func (a *app) localTrack(s localSong) spotify.Track {
 	id := localID(s.id)
 	albumID := "vynero:local:album:" + id
 	if d.Album != "" {
-		h := sha256.Sum256([]byte(strings.ToLower(d.Album + "\x00" + d.AlbumArtist + "\x00" + d.Artist)))
+		albumArtist := strings.TrimSpace(d.AlbumArtist)
+		if albumArtist == "" {
+			albumArtist = strings.TrimSpace(d.Artist)
+		}
+		h := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(d.Album) + "\x00" + albumArtist)))
 		albumID = "vynero:local:album:" + hex.EncodeToString(h[:12])
 	}
 	dur := s.meta.DurationMS

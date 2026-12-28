@@ -197,12 +197,7 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 			label = l10n.T("Disable Adaptive Transition")
 		}
 		if !a.localFiles.mixing && b.item(label, iconShuffle) {
-			a.localFiles.mixEnabled = !a.localFiles.mixEnabled
-			if a.localFiles.mixEnabled {
-				a.planLocalMix()
-			} else {
-				a.localFiles.clearPlan()
-			}
+			a.setLocalAdaptiveTransition(!a.localFiles.mixEnabled)
 		}
 		if b.item(l10n.T("Edit details and artwork"), iconUser) {
 			a.openLocalDetails(tr.ID)

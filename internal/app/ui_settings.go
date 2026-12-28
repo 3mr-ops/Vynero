@@ -931,13 +931,19 @@ func (a *app) settingsPage(c *ui.Context) {
 						hint := "Pause playback to audition a short test sound. Echo, reverb and filtering need an available effects path. Connect devices keep their own sound."
 						switch a.pl.AutoMixRoute() {
 						case "remote":
-							hint = "This Connect device handles its own playback. AutoMix is bypassed."
+							hint = "This Connect device handles its own playback. Ending effects are bypassed."
 						case "original":
 							hint = "Keeping the original transition for this track."
 						case "transport":
 							hint = "This output supports Stop + Hit and Tape Stop. Other endings keep the original sound; no alternate stream is used."
 						case "effects":
 							hint = "This output has a local effects path. Pause playback to audition a test sound."
+						}
+						if a.localPresentationActive() {
+							hint = "Local files apply endings when available; a verified Adaptive Transition takes precedence."
+							if a.localKeepsAlbumTransition() || a.localFiles.repeat == player.RepeatOne {
+								hint = "Keeping the original transition for this track."
+							}
 						}
 						if a.autoMixNotice != "" {
 							hint = a.autoMixNotice

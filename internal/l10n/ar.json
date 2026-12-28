@@ -1840,5 +1840,7 @@
   "No release notes were provided.": "لم يتم توفير ملاحظات لهذا الإصدار.",
   "The available update changed. Review its release notes, then choose the update again.": "تغيّر التحديث المتاح. راجع ملاحظات الإصدار، ثم اختر التحديث مرة أخرى.",
   "Install update": "تثبيت التحديث",
-  "Instrumental passage": "مقطع موسيقي بدون غناء"
+  "Instrumental passage": "مقطع موسيقي بدون غناء",
+  "This Connect device handles its own playback. Ending effects are bypassed.": "يتحكم جهاز Connect هذا في تشغيله الخاص. يتم تجاوز مؤثرات النهاية.",
+  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "تُطبّق مؤثرات النهاية على الملفات المحلية عند توفرها؛ ويأخذ الانتقال التكيّفي المُتحقّق منه الأولوية."
 }

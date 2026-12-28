@@ -1523,5 +1523,7 @@
   "No release notes were provided.": "No release notes were provided.",
   "The available update changed. Review its release notes, then choose the update again.": "The available update changed. Review its release notes, then choose the update again.",
   "Install update": "Install update",
-  "Instrumental passage": "Instrumental passage"
+  "Instrumental passage": "Instrumental passage",
+  "This Connect device handles its own playback. Ending effects are bypassed.": "This Connect device handles its own playback. Ending effects are bypassed.",
+  "Local files apply endings when available; a verified Adaptive Transition takes precedence.": "Local files apply endings when available; a verified Adaptive Transition takes precedence."
 }
