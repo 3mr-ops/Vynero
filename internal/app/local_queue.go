@@ -822,10 +822,17 @@ func (a *app) localFilesPage(c *ui.Context) {
 			return
 		}
 		shape := a.localShape()
+		// Right-click actions may reorder the active playback snapshot while
+		// this frame is building. Render the original row identities instead
+		// of reading later indices from the mutated queue.
+		rows := make([]localSong, len(view))
 		for rowNum, i := range view {
-			s := q.songs[i]
+			rows[rowNum] = q.songs[i]
+		}
+		selected, hasCurrent := q.selected()
+		for rowNum, s := range rows {
 			tr := a.localTrack(s)
-			current := q.active && i == q.current
+			current := q.active && hasCurrent && s.id == selected.id
 			ui.Row(c.Key(s.id)).Gap(6).Height(shape.row).PaddingX(shape.inset).Radius(shape.edge).AlignItems(ui.Center).Children(func() {
 				row := ui.ButtonBase(c.Key("local-play-row")).Grow(1).MinWidth(0).Height(shape.row).Gap(shape.gap).PaddingX(4).Radius(shape.edge).AlignItems(ui.Center).FocusRing(true).Label(tr.Name).
 					PopoverMenu(a.songItems(&tr, ""), a.frostedContextMenu())
@@ -865,7 +872,9 @@ func (a *app) localFilesPage(c *ui.Context) {
 					}
 				})
 				if row.Clicked() {
-					a.playLocalView(list, i, false)
+					if i := localIndex(q, localID(s.id)); i >= 0 {
+						a.playLocalView(list, i, false)
+					}
 				}
 				a.songMenu(c.Key("local-more"), &tr, 14, p.muted)
 			})

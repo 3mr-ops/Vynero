@@ -192,6 +192,15 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 		return
 	}
 	if tr.Local {
+		if localIndex(&a.localFiles, tr.ID) >= 0 {
+			if b.item(l10n.T("Play next"), iconNext) {
+				a.addLocalQueueSong(tr.ID, true)
+			}
+			if b.item(l10n.T("Add to queue"), iconQueue) {
+				a.addLocalQueueSong(tr.ID, false)
+			}
+			b.separator()
+		}
 		if i := localIndex(&a.localFiles, tr.ID); i >= 0 && b.submenu != nil {
 			song := a.localFiles.songs[i]
 			q := &a.localFiles

@@ -76,6 +76,12 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 				}
 				m.Separator()
 			}
+			if !q.active && q.catalog.scoped && q.limit() > 0 {
+				if m.Item(l10n.T("Play local queue")).Icon(a.menuIcon(iconPlay)).Chosen() {
+					a.playPendingLocalQueue()
+				}
+				m.Separator()
+			}
 			if m.Item(l10n.T("Playback options")).Icon(a.menuIcon(iconSettings)).Chosen() {
 				q.catalog.dialog = "tools"
 			}

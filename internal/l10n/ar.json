@@ -616,6 +616,8 @@
   "Could not load the artist": "تعذّر تحميل صفحة الفنان",
   "This section is no longer on your home page": "لم يعد هذا القسم موجودًا في صفحتك الرئيسية",
   "Add to queue": "إضافة إلى قائمة الانتظار",
+  "Added to local queue": "تمت الإضافة إلى قائمة الانتظار المحلية",
+  "Play local queue": "تشغيل قائمة الانتظار المحلية",
   "Added to queue": "تمت الإضافة إلى قائمة الانتظار",
   "Copy link": "نسخ الرابط",
   "Contributors": "المساهمون",
