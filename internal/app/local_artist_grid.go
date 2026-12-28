@@ -162,15 +162,15 @@ func (a *app) localCollectionGrid(c *ui.Context, groups []*localPlaylist, artist
 	viewport := ui.Rect{W: w, H: h}
 	ui.Grid(c.Key("local-collection-grid")).Columns(cols).GapX(18).GapY(24).Children(func() {
 		for _, g := range groups {
-			card := ui.ButtonBase(c.Key(g.ID)).Column().Padding(8).Gap(8).Radius(12).MinWidth(0).AlignItems(ui.Stretch).
+			card := ui.ButtonBase(c.Key(g.ID)).Column().Padding(8).Gap(8).Radius(8).MinWidth(0).AlignItems(ui.Stretch).Border(1, p.hairline).Background(p.text.Alpha(.035)).
 				Label(g.Name).FocusRing(true).PopoverMenu(func(m *ui.Menu) { a.localCollectionIconMenu(m, g.ID) }, a.frostedContextMenu())
 			if card.Hovered() {
 				a.glassHighlight(card, p.hover)
 			}
 			card.Children(func() {
-				radius, glyph := float32(10), iconNote
+				radius, glyph := float32(6), iconNote
 				if artist {
-					radius, glyph = 999, iconUser
+					glyph = iconUser
 				}
 				art := ui.Box(c.Key("artist-art")).AspectRatio(1).Radius(radius).Background(p.hover).Center().Clip()
 				art.Children(func() {

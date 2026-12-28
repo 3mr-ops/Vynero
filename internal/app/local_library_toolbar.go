@@ -23,12 +23,12 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 			source := a.localCollectionArt(list)
 			radius := float32(8)
 			if localArtistIconKey(list.ID) != "" {
-				radius = 999
+				radius = 6
 			}
 			if source != "" {
 				a.cover(c.Key("group-art"), source, 192, 60, radius)
 			} else if localArtistIconKey(list.ID) != "" {
-				ui.Box(c.Key("group-icon")).Size(60, 60).Radius(999).Background(p.hover).Center().Children(func() {
+				ui.Box(c.Key("group-icon")).Size(60, 60).Radius(6).Background(p.hover).Center().Children(func() {
 					identityIconAt(c, iconUser, 26).TextColor(p.muted)
 				})
 			}

@@ -126,6 +126,8 @@ func TestLocalPlaylistCoverGrid(t *testing.T) {
 	t.Cleanup(func() { crossfadeHere = oldCross })
 	a := newTestApp()
 	a.settings = defaultSettings()
+	callbacks := make(chan func(), 64)
+	a.art.post = func(f func()) { callbacks <- f }
 	a.settings.path = filepath.Join(t.TempDir(), "profile", "settings.json")
 	a.settings.OnboardingTourCompleted = true
 	a.localFiles.catalog.loaded = true
@@ -136,8 +138,12 @@ func TestLocalPlaylistCoverGrid(t *testing.T) {
 	if l == nil || a.localCollectionArt(l) != "localmeta-art:1:123" {
 		t.Fatal("missing default playlist cover")
 	}
-	a.route = route{page: pageLocalFiles, section: localPlaylistsTab}
 	id := l.ID
+	if a.createLocalPlaylist("Night drive", "") == nil {
+		t.Fatal("second playlist missing")
+	}
+	l = a.localFiles.localList(id)
+	a.route = route{page: pageLocalFiles, section: localPlaylistsTab}
 	key := localPlaylistIconKey(id)
 	if key == "" || key == localArtistIconKey(id) || localPlaylistIconKey("spotify:playlist:foo") != "" {
 		t.Fatal("bad local playlist key")
@@ -165,6 +171,33 @@ func TestLocalPlaylistCoverGrid(t *testing.T) {
 	if err != nil || index[key].Picture == "" {
 		t.Fatalf("cover not persisted %v", err)
 	}
+	source := a.localCollectionArt(l)
+	click(t, v, "Local playlists")
+	ready := false
+	deadline := time.Now().Add(4 * time.Second)
+	for !ready && time.Now().Before(deadline) {
+		v.Frame()
+		select {
+		case f := <-callbacks:
+			f()
+		case <-time.After(5 * time.Millisecond):
+		}
+		for k, art := range a.art.art {
+			suffix := strings.TrimPrefix(k, source+"#")
+			px, _ := strconv.Atoi(suffix)
+			if strings.HasPrefix(k, source+"#") && px > 128 && art.bmp != nil && !art.failed {
+				ready = true
+				break
+			}
+		}
+	}
+	if !ready {
+		t.Fatal("playlist grid did not load selected artwork")
+	}
+	v.Advance(500 * time.Millisecond)
+	v.Frame()
+	saveTestFrame(t, v, "local-playlist-grid-custom-en.png")
+	click(t, v, "Local Mix")
 	click(t, v, "Library options")
 	click(t, v, "Reset playlist cover")
 	if a.localCollectionArt(l) != "localmeta-art:1:123" {
