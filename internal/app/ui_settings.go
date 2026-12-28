@@ -928,7 +928,7 @@ func (a *app) settingsPage(c *ui.Context) {
 							hint = a.autoMixNotice
 						}
 						row(l10n.T("Audition ending"), l10n.T(hint), func() {
-							if motionButton(c.Key("mix-preview"), l10n.T("Play test sound")).Disabled(a.pl.Playing() || a.pl.IsRemote()).Clicked() {
+							if motionButton(c.Key("mix-preview"), l10n.T("Play test sound")).Disabled(a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing).Clicked() {
 								a.localModel.stopAudition()
 								if !a.pl.PreviewAutoMix() {
 									a.autoMixNotice = "The test player could not start."

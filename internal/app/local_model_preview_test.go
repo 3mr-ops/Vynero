@@ -83,7 +83,7 @@ func TestLocalModelPreviewSettings(t *testing.T) {
 			return nil, err
 		}
 		if args[0] == "mix-preview" {
-			return []byte(`{"ok":true,"action":"mix-preview","pack":"automix","automixReady":true,"results":{"secondsRendered":3,"overlapSeconds":1,"outgoingBpm":120,"incomingBpm":119,"mode":"beat-aligned, vocal-aware"}}`), nil
+			return []byte(`{"ok":true,"action":"mix-preview","pack":"automix","automixReady":true,"results":{"secondsRendered":3,"overlapSeconds":1,"outgoingBpm":120,"incomingBpm":119,"mode":"Beat-aligned DJ blend (bass exchange)","modeId":"beat-blend","confidence":0.9,"planVersion":2}}`), nil
 		}
 		return []byte(`{"ok":true,"action":"karaoke-preview","pack":"karaoke","karaokeReady":true,"results":{"secondsAnalyzed":3,"stems":4}}`), nil
 	}

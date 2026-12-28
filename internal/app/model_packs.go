@@ -98,7 +98,7 @@ func (m *modelPackState) abort() {
 }
 func (a *app) modelCommand(action, pack string) {
 	m := &a.modelPacks
-	if m.operation != "" || a.localModel.processing {
+	if m.operation != "" || a.localModel.processing || a.localFiles.planning {
 		return
 	}
 	if action != "status" && ((pack != "automix" && pack != "karaoke") || (action != "install" && action != "test")) {
@@ -163,6 +163,7 @@ func (a *app) modelCommand(action, pack string) {
 				}
 			}
 			m.notice = ""
+			a.planLocalMix()
 		})
 	}()
 }
@@ -211,7 +212,7 @@ func (a *app) modelPackDescription(pack string) string {
 func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 	m := &a.modelPacks
 	row(l10n.T("Optional audio models"), l10n.T("Download CPU models for local beat analysis and four-stem separation tests. No provider songs are accessed. These tests are separate from Automatic endings and do not enable streaming karaoke."), func() {
-		if motionButton(c.Key("models-check"), l10n.T("Check model status")).Disabled(m.operation != "" || a.localModel.processing).Clicked() {
+		if motionButton(c.Key("models-check"), l10n.T("Check model status")).Disabled(m.operation != "" || a.localModel.processing || a.localFiles.planning).Clicked() {
 			a.modelCommand("status", "")
 		}
 	})
@@ -225,11 +226,11 @@ func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 					}
 				} else {
 					if m.ready(id) {
-						if motionButton(c.Key("models-test-"+id), l10n.T(p.test)).Disabled(m.operation != "" || a.localModel.processing).Clicked() {
+						if motionButton(c.Key("models-test-"+id), l10n.T(p.test)).Disabled(m.operation != "" || a.localModel.processing || a.localFiles.planning).Clicked() {
 							a.modelCommand("test", id)
 						}
 					} else {
-						if motionButton(c.Key("models-install-"+id), l10n.T(p.download)).Disabled(m.operation != "" || a.localModel.processing).Clicked() {
+						if motionButton(c.Key("models-install-"+id), l10n.T(p.download)).Disabled(m.operation != "" || a.localModel.processing || a.localFiles.planning).Clicked() {
 							a.modelCommand("install", id)
 						}
 					}

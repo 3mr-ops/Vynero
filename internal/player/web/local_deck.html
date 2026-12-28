@@ -1,0 +1,82 @@
+<!doctype html><meta charset="utf-8"><title>Vynero Local Audio</title>
+<script>
+'use strict';
+let gen=0,id=0,base=null,plan=null,mixing=false,want=false,volume=.6;
+const emit=(kind,more={})=>{
+ const active=mixing?plan?.clip:base;
+ fetch('./event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,gen,id,position:mixing?(plan.start+active.currentTime):(active?.currentTime||0),duration:base&&Number.isFinite(base.duration)?base.duration:0,playing:want,...more})}).catch(()=>{});
+};
+function release(a){if(a){a.pause();a.removeAttribute('src');a.load()}}
+function audio(i){const a=new Audio();a.preload='auto';a.volume=volume;a.src='./audio/'+i;return a}
+function clearPlan(){
+ if(plan){release(plan.clip);release(plan.next);plan=null}
+ mixing=false;
+}
+function stop(){want=false;clearPlan();release(base);base=null;id=0;emit('state')}
+function setTime(a,t){if(!a)return;t=Math.max(0,Number.isFinite(t)?t:0);try{a.currentTime=t}catch{}}
+function bind(a,g,i){
+ a.addEventListener('loadedmetadata',()=>{if(a===base&&g===gen&&i===id)emit('state')});
+ a.addEventListener('ended',()=>{if(a===base&&g===gen&&i===id&&!mixing){want=false;emit('ended')}});
+ a.addEventListener('error',()=>{if(a===base&&g===gen&&i===id){want=false;emit('error')}});
+ a.addEventListener('playing',()=>{if(a===base&&g===gen&&i===id&&!mixing)emit('state')});
+}
+function attempt(a){a.play().catch(()=>{if(a===(mixing?plan?.clip:base)){want=false;emit('error')}})}
+function load(g,i,t=0,play=true){
+ stop();gen=g;id=i;base=audio(i);want=!!play;
+ bind(base,g,i);
+ if(t>0){const target=base;target.addEventListener('loadedmetadata',()=>{if(target===base)setTime(target,t)},{once:true})}
+ if(want)attempt(base);emit('state');
+}
+function prepare(g,old,next,clip,start,resume,duration){
+ if(g!==gen||id!==old||!base||mixing||!Number.isFinite(start)||!Number.isFinite(resume)||duration<=0)return;
+ clearPlan();
+ if(base.currentTime>=start-.12){emit('plan-missed');return}
+ const p={nextID:next,clip:audio(clip),next:audio(next),start,resume,duration};plan=p;
+ p.next.addEventListener('loadedmetadata',()=>{if(plan===p)setTime(p.next,p.resume)},{once:true});
+ p.clip.addEventListener('ended',()=>{
+  if(plan!==p||!mixing)return;
+  // Incoming decoder is preloaded at the exact planned resume cue. Adopt
+  // it without replaying the rendered phrase.
+  release(base);release(p.clip);base=p.next;id=p.nextID;plan=null;mixing=false;
+  setTime(base,p.resume);bind(base,gen,id);
+  if(want)attempt(base);
+  emit('advanced');
+ });
+ p.clip.addEventListener('error',()=>{
+  if(plan!==p)return;
+  if(mixing){
+   // The outgoing original is still at its transition boundary. Resume
+   // it with no alternate source if the rendered clip failed.
+   clearPlan();if(want&&base)attempt(base);emit('plan-missed');
+  }else{clearPlan();emit('plan-missed')}
+ });
+}
+setInterval(()=>{
+ if(!base||!want||!plan||mixing||base.paused)return;
+ const dt=base.currentTime-plan.start;
+ if(dt<0)return;
+ if(dt>.35||plan.clip.readyState<2||plan.next.readyState<2||plan.next.seeking){
+  if(dt>.35){clearPlan();emit('plan-missed')}
+  return;
+ }
+ // A late scheduler advances into the rendered clip by the same elapsed
+ // outgoing time, never replays the already heard lead.
+ const p=plan;setTime(p.clip,Math.max(0,dt));base.pause();mixing=true;
+ attempt(p.clip);emit('mixing',{next:p.nextID});
+},25);
+setInterval(()=>{if(base&&want)emit('state')},250);
+window.localDeck={
+ load,
+ play(g){if(gen!==g||!base)return;want=true;attempt(mixing?plan.clip:base);emit('state')},
+ pause(g){if(gen!==g||!base)return;want=false;(mixing?plan.clip:base).pause();emit('state')},
+ seek(g,t){if(gen!==g||!base)return;
+   if(mixing){clearPlan();if(want)attempt(base)}else clearPlan();
+   setTime(base,t);emit('state')
+ },
+ volume(v){volume=Math.max(0,Math.min(1,v));for(const a of [base,plan?.clip,plan?.next])if(a)a.volume=volume},
+ prepare,
+ clearPlan(g){if(g===gen&&!mixing)clearPlan()},
+ stop(g){if(g===gen)stop()},
+};
+emit('ready');
+</script>

@@ -986,6 +986,9 @@ func (p *Player) Queue() []spotify.Track { return p.queue }
 // Playing reports what the listener wants: false while paused.
 func (p *Player) Playing() bool { return p.playing }
 
+// OutputPlaying includes the fade-out interval while the underlying output is still playing.
+func (p *Player) OutputPlaying() bool { return p.out != nil && p.out.Playing() }
+
 // Loading reports whether the current track is still loading.
 func (p *Player) Loading() bool { return p.loading || p.awaiting }
 

@@ -33,6 +33,9 @@ type localPreviewResult struct {
 		IncomingBPM     float64 `json:"incomingBpm"`
 		IncomingSpeed   float64 `json:"incomingSpeed"`
 		Mode            string  `json:"mode"`
+		ModeID          string  `json:"modeId"`
+		Confidence      float64 `json:"confidence"`
+		PlanVersion     int     `json:"planVersion"`
 		Stems           int     `json:"stems"`
 	} `json:"results"`
 	AutoMixReady bool `json:"automixReady"`
@@ -182,7 +185,7 @@ func parseLocalPreview(raw []byte, action string, b []byte) (localPreviewResult,
 	if action == "mix-preview" {
 		sec = r.Results.SecondsRendered
 		if r.Pack != "automix" || !r.AutoMixReady || r.Results.OverlapSeconds <= 0 || r.Results.OverlapSeconds > sec ||
-			(r.Results.Mode != "beat-aligned, vocal-aware" && r.Results.Mode != "equal-power fallback (no reliable shared grid)") {
+			(r.Results.PlanVersion != 2 || (r.Results.ModeID != "beat-blend" && r.Results.ModeID != "phrase-cut" && r.Results.ModeID != "clean-cut")) {
 			return r, 0, errors.New("invalid model transition result")
 		}
 	} else if action == "karaoke-preview" {
@@ -260,7 +263,7 @@ func (a *app) chooseModelFile(slot *string, title string) {
 }
 func (a *app) generateModelPreview(action string) {
 	p := &a.localModel
-	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.modelPacks.operation != "" {
+	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || a.modelPacks.operation != "" {
 		return
 	}
 	var paths []string
@@ -323,7 +326,7 @@ func (a *app) generateModelPreview(action string) {
 }
 func (a *app) auditionModelPreview() {
 	p := &a.localModel
-	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || len(p.data) == 0 {
+	if p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || len(p.data) == 0 {
 		return
 	}
 	p.stopAudition()
@@ -373,9 +376,9 @@ func (a *app) saveModelPreview() {
 
 func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	p := &a.localModel
-	blocked := p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.modelPacks.operation != ""
+	blocked := p.busy() || a.pl.Playing() || a.pl.IsRemote() || a.localFiles.playing || a.modelPacks.operation != ""
 	row(l10n.T("Local audio previews"), l10n.T("Select audio you have permission to edit. Local WAV, MP3 or FLAC (mono or stereo, 8–192 kHz). Pause ordinary playback to process or audition. Your sources, streaming queue and account remain unchanged; nothing is uploaded."), func() {})
-	row(l10n.T("Model-powered AutoMix"), l10n.T("Analyzes the outgoing last 20 seconds and incoming first 20 seconds; renders a short beat-aware, vocal-aware transition, or crossfades if a reliable beat grid is unavailable."), func() {})
+	row(l10n.T("Model-powered AutoMix"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
 	for _, item := range []struct {
 		id, label, button string
 		slot              *string
@@ -426,9 +429,12 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	if len(p.data) > 0 {
 		hint := fmt.Sprintf(l10n.T("Instrumental preview · %.1f seconds · 4 stems"), p.duration.Seconds())
 		if p.result.Action == "mix-preview" {
-			mode := l10n.T("Beat-aligned, vocal-aware")
-			if p.result.Results.Mode != "beat-aligned, vocal-aware" {
-				mode = l10n.T("Crossfade fallback")
+			mode := l10n.T("Beat-aligned DJ blend (bass exchange)")
+			switch p.result.Results.ModeID {
+			case "phrase-cut":
+				mode = l10n.T("Phrase-aligned cut (tempo differs)")
+			case "clean-cut":
+				mode = l10n.T("Clean cut (weak grid)")
 			}
 			hint = fmt.Sprintf(l10n.T("%s · %.1f seconds · %.1f to %.1f BPM · %.1f s overlap"), mode, p.duration.Seconds(), p.result.Results.OutgoingBPM, p.result.Results.IncomingBPM, p.result.Results.OverlapSeconds)
 		}

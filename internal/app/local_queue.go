@@ -1,0 +1,676 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"vinyl/internal/l10n"
+	"vinyl/internal/player"
+)
+
+const maxLocalSongs = 400
+
+type localSong struct {
+	id         int
+	path, name string
+}
+type localTransport interface {
+	RegisterFile(int, *os.File) error
+	RegisterClip(int, []byte) error
+	Remove(int)
+	Send(string, ...any)
+	Close()
+}
+type localQueue struct {
+	songs                                                       []localSong
+	current, gen, nextID                                        int
+	position, duration, volume                                  float64
+	initialized, playing, mixing, picking, mixEnabled, planning bool
+	active                                                      bool
+	notice, mixStatus                                           string
+	transport                                                   localTransport
+	cancel                                                      context.CancelFunc
+	planSeq, clipID                                             int
+	newTransport                                                func(func(player.LocalDeckEvent)) (localTransport, error)
+	post                                                        func(func())
+	run                                                         func(context.Context, ...string) ([]byte, error)
+	choose                                                      func(*app, func([]string, error))
+}
+type localMixPlan struct {
+	OK           bool   `json:"ok"`
+	Action       string `json:"action"`
+	Pack         string `json:"pack"`
+	AutoMixReady bool   `json:"automixReady"`
+	Results      struct {
+		PlanVersion     int     `json:"planVersion"`
+		ModeID          string  `json:"modeId"`
+		BeatMatched     bool    `json:"beatMatched"`
+		Confidence      float64 `json:"confidence"`
+		OutgoingStart   float64 `json:"clipStartOutgoingSeconds"`
+		ResumeIncoming  float64 `json:"clipResumeIncomingSeconds"`
+		Transition      float64 `json:"transitionSeconds"`
+		EndSpeed        float64 `json:"endSpeed"`
+		PreviewLead     float64 `json:"previewLeadSeconds"`
+		PreviewTail     float64 `json:"previewTailSeconds"`
+		SecondsRendered float64 `json:"secondsRendered"`
+	} `json:"results"`
+}
+
+func (q *localQueue) selected() (localSong, bool) {
+	if q.current < 0 || q.current >= len(q.songs) {
+		return localSong{}, false
+	}
+	return q.songs[q.current], true
+}
+func (q *localQueue) initialize(volume float64) {
+	if !q.initialized {
+		q.initialized = true
+		q.current = -1
+		q.volume = volume
+	}
+}
+func (q *localQueue) cancelMix() {
+	q.planSeq++
+	if q.cancel != nil {
+		q.cancel()
+		q.cancel = nil
+	}
+	q.planning = false
+}
+func (q *localQueue) clearClip() {
+	if q.transport != nil && q.clipID != 0 {
+		q.transport.Remove(q.clipID)
+	}
+	q.clipID = 0
+}
+func (q *localQueue) clearPlan() {
+	q.cancelMix()
+	if q.transport != nil {
+		q.transport.Send("clearPlan", q.gen)
+	}
+	if !q.mixing {
+		q.clearClip()
+	}
+}
+func (q *localQueue) pauseForProvider() {
+	q.active = false
+	if !q.playing {
+		return
+	}
+	q.playing = false
+	q.cancelMix()
+	if q.transport != nil {
+		q.transport.Send("pause", q.gen)
+	}
+	q.notice = "Streaming playback started; local listening paused."
+}
+func (q *localQueue) close() {
+	q.cancelMix()
+	if q.transport != nil {
+		q.transport.Close()
+		q.transport = nil
+	}
+	q.clearClip()
+	q.playing, q.mixing, q.active = false, false, false
+}
+func chooseLocalSongs(a *app, got func([]string, error)) {
+	parent := a.win
+	title := l10n.T("Add local songs")
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Multiple: true, Filters: []mygo.FileFilter{{Name: "Audio (WAV, MP3, FLAC)", Extensions: []string{"wav", "mp3", "flac"}}}})
+		a.post(func() { got(paths, err) })
+	}()
+}
+func (a *app) addLocalSongs() {
+	q := &a.localFiles
+	q.initialize(a.pl.Volume())
+	if q.picking {
+		return
+	}
+	q.picking = true
+	choose := q.choose
+	if choose == nil {
+		choose = chooseLocalSongs
+	}
+	choose(a, func(paths []string, err error) {
+		q.picking = false
+		if err != nil {
+			q.notice = "Could not open the file chooser."
+			return
+		}
+		if len(paths) == 0 {
+			return
+		}
+		bad := 0
+		for _, path := range paths {
+			if len(q.songs) >= maxLocalSongs {
+				bad++
+				continue
+			}
+			if !localFileAllowed(path) || !localPreviewDisk(path) {
+				bad++
+				continue
+			}
+			duplicate := false
+			for _, s := range q.songs {
+				if strings.EqualFold(s.path, path) {
+					duplicate = true
+					break
+				}
+			}
+			if duplicate {
+				continue
+			}
+			st, err := os.Stat(path)
+			if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 {
+				bad++
+				continue
+			}
+			q.nextID++
+			s := localSong{q.nextID, path, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))}
+			if q.transport != nil {
+				if err := registerLocalSong(q.transport, s); err != nil {
+					bad++
+					continue
+				}
+			}
+			q.songs = append(q.songs, s)
+		}
+		if q.current < 0 && len(q.songs) > 0 {
+			q.current = 0
+		}
+		q.notice = ""
+		if bad > 0 {
+			q.notice = "Some files could not be added. Select local WAV, MP3 or FLAC audio (up to 400 songs)."
+		}
+		if q.playing && !q.planning && !q.mixing && q.clipID == 0 {
+			a.planLocalMix()
+		}
+	})
+}
+func registerLocalSong(t localTransport, s localSong) error {
+	if !localFileAllowed(s.path) || !localPreviewDisk(s.path) {
+		return fmt.Errorf("not a local audio file")
+	}
+	f, err := os.Open(s.path)
+	if err != nil {
+		return err
+	}
+	if err = t.RegisterFile(s.id, f); err != nil {
+		f.Close()
+		return err
+	}
+	return nil
+}
+func (a *app) ensureLocalRenderer() bool {
+	q := &a.localFiles
+	if q.transport != nil {
+		return true
+	}
+	make := q.newTransport
+	if make == nil {
+		make = func(cb func(player.LocalDeckEvent)) (localTransport, error) { return player.NewLocalDeck(cb) }
+	}
+	post := q.post
+	if post == nil {
+		post = a.post
+	}
+	t, err := make(func(e player.LocalDeckEvent) { post(func() { a.localDeckEvent(e) }) })
+	if err != nil {
+		q.notice = "Local player could not start."
+		return false
+	}
+	for _, song := range q.songs {
+		if err := registerLocalSong(t, song); err != nil {
+			t.Close()
+			q.notice = "Could not open a selected audio file."
+			return false
+		}
+	}
+	q.transport = t
+	t.Send("volume", q.volume)
+	return true
+}
+func (a *app) providerPlaying() bool { return a.pl.Playing() || a.pl.OutputPlaying() }
+func (a *app) loadLocal(i int) {
+	q := &a.localFiles
+	q.initialize(a.pl.Volume())
+	if i < 0 || i >= len(q.songs) {
+		return
+	}
+	if a.providerPlaying() {
+		q.notice = "Pause streaming playback before starting local music."
+		return
+	}
+	if a.localModel.processing {
+		q.notice = "Wait for the local audio preview to finish or cancel it."
+		return
+	}
+	if !a.ensureLocalRenderer() {
+		return
+	}
+	a.localModel.stopAudition()
+	a.pl.StopAutoMixPreview()
+	q.cancelMix()
+	q.clearClip()
+	q.gen++
+	q.current = i
+	q.position, q.duration = 0, 0
+	q.playing, q.mixing, q.active = true, false, true
+	q.notice, q.mixStatus = "", ""
+	q.transport.Send("load", q.gen, q.songs[i].id, 0, true)
+	a.planLocalMix()
+}
+func (a *app) toggleLocal() {
+	q := &a.localFiles
+	if q.playing {
+		q.playing = false
+		q.transport.Send("pause", q.gen)
+		return
+	}
+	if a.providerPlaying() {
+		q.notice = "Pause streaming playback before starting local music."
+		return
+	}
+	if q.transport == nil || q.gen == 0 {
+		a.loadLocal(q.current)
+		return
+	}
+	if _, ok := q.selected(); !ok {
+		return
+	}
+	if a.localModel.processing {
+		return
+	}
+	a.localModel.stopAudition()
+	a.pl.StopAutoMixPreview()
+	if q.duration > 0 && q.position >= q.duration-.15 {
+		a.loadLocal(q.current)
+		return
+	}
+	q.playing, q.active = true, true
+	q.notice = ""
+	q.transport.Send("play", q.gen)
+	if !q.mixing && q.clipID == 0 {
+		a.planLocalMix()
+	}
+}
+func (a *app) localSkip(delta int) {
+	q := &a.localFiles
+	i := q.current + delta
+	if i >= 0 && i < len(q.songs) {
+		a.loadLocal(i)
+	}
+}
+func (a *app) localSeek(t float64) {
+	q := &a.localFiles
+	if q.transport == nil || q.gen == 0 || math.IsNaN(t) || math.IsInf(t, 0) {
+		return
+	}
+	q.cancelMix()
+	t = max(0, min(q.duration, t))
+	q.position = t
+	q.transport.Send("seek", q.gen, t)
+	q.mixing = false
+	q.clearClip()
+	q.mixStatus = ""
+}
+func (a *app) removeLocal(i int) {
+	q := &a.localFiles
+	if q.mixing || i < 0 || i >= len(q.songs) {
+		return
+	}
+	old := q.songs[i]
+	wasCurrent := q.current == i
+	wasPlaying := q.playing
+	if wasCurrent {
+		if q.transport != nil {
+			q.transport.Send("stop", q.gen)
+		}
+		q.gen = 0
+		q.playing, q.mixing, q.active = false, false, false
+		q.position, q.duration = 0, 0
+	}
+	q.clearPlan()
+	q.songs = append(q.songs[:i], q.songs[i+1:]...)
+	if q.transport != nil {
+		q.transport.Remove(old.id)
+	}
+	if len(q.songs) == 0 {
+		q.current = -1
+		return
+	}
+	if i < q.current {
+		q.current--
+	}
+	q.current = min(q.current, len(q.songs)-1)
+	if wasCurrent && wasPlaying {
+		a.loadLocal(q.current)
+	} else if q.playing && !q.mixing {
+		a.planLocalMix()
+	}
+}
+func (a *app) clearLocalQueue() {
+	q := &a.localFiles
+	q.close()
+	q.songs = nil
+	q.current = -1
+	q.gen = 0
+	q.position, q.duration = 0, 0
+	q.notice, q.mixStatus = "", ""
+}
+func (a *app) localDeckEvent(e player.LocalDeckEvent) {
+	q := &a.localFiles
+	if e.Kind == "renderer-error" {
+		q.notice = "Local player did not respond."
+		q.playing = false
+		q.close()
+		q.gen = 0
+		return
+	}
+	s, ok := q.selected()
+	if !ok || e.Gen != q.gen {
+		return
+	}
+	if e.Kind == "advanced" && q.current+1 < len(q.songs) && e.ID == q.songs[q.current+1].id && q.mixing {
+		q.current++
+		q.mixing = false
+		q.clearClip()
+		q.position, q.duration = e.Position, e.Duration
+		q.playing = e.Playing
+		q.mixStatus = "Model transition completed."
+		a.planLocalMix()
+		return
+	}
+	if e.ID != s.id {
+		return
+	}
+	if math.IsNaN(e.Position) || math.IsNaN(e.Duration) || math.IsInf(e.Position, 0) || math.IsInf(e.Duration, 0) {
+		return
+	}
+	q.position, q.duration = max(0, e.Position), max(0, e.Duration)
+	q.playing = e.Playing
+	switch e.Kind {
+	case "mixing":
+		q.mixing = true
+		q.mixStatus = "Playing model-powered DJ transition."
+	case "plan-missed":
+		q.mixing = false
+		q.clearClip()
+		q.mixStatus = "Transition was not ready; keeping original playback."
+	case "ended":
+		q.playing, q.mixing = false, false
+		q.cancelMix()
+		q.clearClip()
+		if q.current+1 < len(q.songs) {
+			a.loadLocal(q.current + 1)
+		}
+	case "error":
+		q.playing, q.mixing = false, false
+		q.clearPlan()
+		q.notice = "This local file could not be played."
+	}
+	if q.playing && a.providerPlaying() {
+		q.pauseForProvider()
+	}
+}
+func runLocalSegment(ctx context.Context, run func(context.Context, ...string) ([]byte, error), a, b string) (localMixPlan, []byte, error) {
+	var plan localMixPlan
+	dir, err := os.MkdirTemp("", "vynero-local-transition-")
+	if err != nil {
+		return plan, nil, err
+	}
+	dst := filepath.Join(dir, "segment.wav")
+	defer func() { os.Remove(dst); os.Remove(dir) }()
+	raw, err := run(ctx, "mix-segment", a, b, dst)
+	if err != nil {
+		return plan, nil, err
+	}
+	if err = json.Unmarshal(raw, &plan); err != nil {
+		return plan, nil, err
+	}
+	if !plan.OK || plan.Action != "mix-segment" || plan.Pack != "automix" || !plan.AutoMixReady || plan.Results.PlanVersion != 2 {
+		return plan, nil, fmt.Errorf("unknown transition plan")
+	}
+	r := plan.Results
+	if !r.BeatMatched || r.Confidence < .55 || r.ModeID != "beat-blend" {
+		return plan, nil, nil
+	}
+	if r.OutgoingStart < 0 || r.ResumeIncoming <= 0 || r.Transition <= 0 || r.Transition > 16 || r.EndSpeed != 1 || r.PreviewLead != 0 || r.PreviewTail != 0 || math.Abs(r.SecondsRendered-r.Transition) > .0001 {
+		return plan, nil, fmt.Errorf("invalid transition cue")
+	}
+	f, err := os.Open(dst)
+	if err != nil {
+		return plan, nil, err
+	}
+	bytes, err := io.ReadAll(io.LimitReader(f, maxLocalPreviewBytes+1))
+	f.Close()
+	if err != nil {
+		return plan, nil, err
+	}
+	dur, err := checkLocalPreviewWAV(bytes)
+	if err != nil || math.Abs(dur.Seconds()-r.Transition) > .025 {
+		return plan, nil, fmt.Errorf("invalid transition output")
+	}
+	return plan, bytes, nil
+}
+func (a *app) planLocalMix() {
+	q := &a.localFiles
+	if !q.mixEnabled || q.mixing || !q.playing || q.transport == nil || q.current < 0 || q.current+1 >= len(q.songs) {
+		return
+	}
+	if !a.modelPacks.mixReady || a.modelPacks.operation != "" || a.localModel.processing {
+		q.mixStatus = "AutoMix model not ready; original tracks will play."
+		return
+	}
+	if q.planning || q.clipID != 0 {
+		return
+	}
+	q.cancelMix()
+	q.planning = true
+	q.mixStatus = "Analyzing next local transition…"
+	seq, gen := q.planSeq, q.gen
+	old, next := q.songs[q.current], q.songs[q.current+1]
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	q.cancel = cancel
+	run := q.run
+	if run == nil {
+		run = invokeModelWorker
+	}
+	post := q.post
+	if post == nil {
+		post = a.post
+	}
+	go func() {
+		plan, b, err := runLocalSegment(ctx, run, old.path, next.path)
+		cancel()
+		post(func() {
+			if q.planSeq != seq || q.gen != gen {
+				return
+			}
+			q.planning = false
+			q.cancel = nil
+			s, ok := q.selected()
+			if !ok || s.id != old.id || q.current+1 >= len(q.songs) || q.songs[q.current+1].id != next.id || !q.mixEnabled || !q.playing {
+				return
+			}
+			if err != nil {
+				q.mixStatus = "Model transition unavailable; keeping original playback."
+				return
+			}
+			if len(b) == 0 {
+				q.mixStatus = "No reliable shared beat grid; keeping original tracks."
+				return
+			}
+			r := plan.Results
+			if q.position >= r.OutgoingStart-.5 || (q.duration > 0 && r.OutgoingStart >= q.duration) {
+				q.mixStatus = "Transition was not ready; keeping original playback."
+				return
+			}
+			q.nextID++
+			clip := q.nextID
+			if err := q.transport.RegisterClip(clip, b); err != nil {
+				q.mixStatus = "Model transition unavailable; keeping original playback."
+				return
+			}
+			q.clipID = clip
+			q.mixStatus = "DJ transition ready for the next track."
+			q.transport.Send("prepare", q.gen, old.id, next.id, clip, r.OutgoingStart, r.ResumeIncoming, r.Transition)
+		})
+	}()
+}
+
+func (a *app) localFilesPage(c *ui.Context) {
+	q := &a.localFiles
+	q.initialize(a.pl.Volume())
+	p := a.pal
+	a.scrollPage(c, "local-files", func() {
+		a.heading(c, l10n.T("Local files"), l10n.T("YOUR MUSIC · THIS SESSION"))
+		ui.Text(c, l10n.T("Play the WAV, MP3 and FLAC files you choose. This local queue is separate from streaming and never uploads audio.")).FontSize(14).TextColor(p.muted)
+		ui.Row(c.Key("local-top")).Gap(8).Wrap().Children(func() {
+			if motionPrimaryButton(c.Key("local-add"), l10n.T("Add local songs")).Disabled(q.picking).Clicked() {
+				a.addLocalSongs()
+			}
+			if motionButton(c.Key("local-clear"), l10n.T("Clear local queue")).Disabled(len(q.songs) == 0).Clicked() {
+				a.clearLocalQueue()
+			}
+			if a.providerPlaying() && !a.pl.IsRemote() {
+				if motionButton(c.Key("local-pause-sp"), l10n.T("Pause streaming")).Clicked() {
+					if a.pl.Playing() {
+						a.pl.TogglePlay()
+					}
+				}
+			}
+		})
+		if s, ok := q.selected(); ok {
+			ui.Column(c.Key("local-playing")).FillWidth().Padding(18).Radius(14).Background(p.press).Gap(8).Children(func() {
+				ui.Text(c, l10n.T("Local playback")).FontSize(12).TextColor(p.muted)
+				ui.Text(c, s.name).FontSize(24).FontWeight(700).SingleLine()
+				if q.mixing {
+					ui.Text(c, l10n.T("Playing model-powered DJ transition.")).TextColor(p.accent)
+				}
+				if ui.Slider(c.Key("local-seek"), &q.position, 0, max(1, q.duration)).FillWidth().Label(l10n.T("Local playback position")).Disabled(q.duration <= 0 || q.transport == nil).Changed() {
+					a.localSeek(q.position)
+				}
+				ui.Text(c, localTime(q.position)+" / "+localTime(q.duration)).FontSize(12).TextColor(p.muted)
+				ui.Row(c.Key("local-controls")).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+					if motionButton(c.Key("local-prev"), l10n.T("Previous local song")).Disabled(q.current <= 0).Clicked() {
+						a.localSkip(-1)
+					}
+					title := l10n.T("Play local song")
+					if q.playing {
+						title = l10n.T("Pause local song")
+					}
+					if motionPrimaryButton(c.Key("local-play"), title).Clicked() {
+						a.toggleLocal()
+					}
+					if motionButton(c.Key("local-next"), l10n.T("Next local song")).Disabled(q.current+1 >= len(q.songs)).Clicked() {
+						a.localSkip(1)
+					}
+					ui.Text(c, l10n.T("Volume")).FontSize(12).TextColor(p.muted)
+					if ui.Slider(c.Key("local-volume"), &q.volume, 0, 1).Width(120).Step(.05).Label(l10n.T("Local volume")).Changed() && q.transport != nil {
+						q.transport.Send("volume", q.volume)
+					}
+				})
+			})
+		}
+		ui.Column(c.Key("local-automix")).Padding(16).Radius(12).Background(p.press).Gap(6).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, l10n.T("AI AutoMix for local queue")).FontSize(16).FontWeight(700).Grow(1)
+				if ui.Switch(c.Key("local-model-on"), &q.mixEnabled).Label(l10n.T("AI AutoMix for local queue")).Disabled(q.mixing).Changed() {
+					if q.mixEnabled {
+						a.planLocalMix()
+					} else {
+						q.clearPlan()
+						q.mixStatus = ""
+					}
+				}
+			})
+			ui.Text(c, l10n.T("Models prepare an actual beat-aligned transition on selected local tracks. If alignment is unreliable, original tracks play normally.")).FontSize(13).TextColor(p.muted)
+			if q.mixStatus != "" {
+				ui.Text(c, l10n.T(q.mixStatus)).FontSize(13).TextColor(p.text)
+			}
+			if !a.modelPacks.mixReady {
+				if motionButton(c.Key("local-check-models"), l10n.T("Check model status")).Disabled(a.modelPacks.operation != "" || q.planning).Clicked() {
+					a.modelCommand("status", "")
+				}
+			}
+		})
+		if q.notice != "" {
+			ui.Text(c, l10n.T(q.notice)).TextColor(p.text).FontSize(13)
+		}
+		if a.providerPlaying() {
+			ui.Text(c, l10n.T("Pause streaming playback before starting local music.")).TextColor(p.muted)
+		}
+		a.section(c, l10n.T("Local queue"))
+		if len(q.songs) == 0 {
+			ui.Text(c, l10n.T("Choose local songs to get started.")).TextColor(p.muted)
+			return
+		}
+		for i, s := range q.songs {
+			ui.Row(c.Key(s.id)).Gap(10).Padding(12).Radius(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprint(i+1)).Width(25).TextColor(p.muted)
+				title := s.name
+				if i == q.current && q.playing {
+					title = "▶ " + title
+				}
+				if motionButton(c.Key("choose"), title).Grow(1).MinWidth(0).Clicked() {
+					a.loadLocal(i)
+				}
+				if motionButton(c.Key("remove"), l10n.T("Remove local song")).Disabled(q.mixing).Clicked() {
+					a.removeLocal(i)
+				}
+			})
+		}
+	})
+}
+func localTime(sec float64) string { n := int(max(0, sec)); return fmt.Sprintf("%d:%02d", n/60, n%60) }
+
+// The local mini-player replaces only the visible app footer while this
+// independent source is active. The user's provider queue is retained.
+func (a *app) localPlayerBar(c *ui.Context) {
+	q := &a.localFiles
+	p := a.pal
+	s, ok := q.selected()
+	if !ok {
+		return
+	}
+	ui.Box(c.Key("local-player-bar")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).Radius(12).Background(p.bg.Mix(p.press, .55)).Border(1, p.hairline).Children(func() {
+		ui.Row(c).Fill().Gap(8).Padding(12).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, l10n.T("Local playback")).FontSize(11).TextColor(p.muted)
+				ui.Text(c, s.name).SingleLine().FontSize(14).FontWeight(700)
+				ui.Text(c, localTime(q.position)+" / "+localTime(q.duration)).FontSize(11).TextColor(p.muted)
+			})
+			if motionButton(c.Key("local-foot-prev"), l10n.T("Previous")).Disabled(q.current <= 0).Clicked() {
+				a.localSkip(-1)
+			}
+			title := l10n.T("Play")
+			if q.playing {
+				title = l10n.T("Pause")
+			}
+			if motionPrimaryButton(c.Key("local-foot-play"), title).Clicked() {
+				a.toggleLocal()
+			}
+			if motionButton(c.Key("local-foot-next"), l10n.T("Next")).Disabled(q.current+1 >= len(q.songs)).Clicked() {
+				a.localSkip(1)
+			}
+			if motionButton(c.Key("local-foot-queue"), l10n.T("Local files")).Clicked() {
+				a.open(route{page: pageLocalFiles})
+			}
+			if motionButton(c.Key("local-foot-provider"), l10n.T("Back to streaming")).Clicked() {
+				q.pauseForProvider()
+				q.notice = ""
+			}
+		})
+	})
+}

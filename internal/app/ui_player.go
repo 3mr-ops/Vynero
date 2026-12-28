@@ -573,6 +573,10 @@ func (a *app) setRate(r float64) {
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
 func (a *app) playerBar(c *ui.Context) {
+	if a.localFiles.active && !a.providerPlaying() {
+		a.localPlayerBar(c)
+		return
+	}
 	p := a.pal
 	pl := a.pl
 	tr := pl.Current()

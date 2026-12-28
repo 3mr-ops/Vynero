@@ -42,6 +42,7 @@ const (
 	pageFriends
 	pagePlaylistAudit
 	pagePlaylistFolders
+	pageLocalFiles
 )
 
 type route struct {
@@ -62,6 +63,7 @@ type app struct {
 	autoMixNotice    string
 	modelPacks       modelPackState
 	localModel       localModelPreview
+	localFiles       localQueue
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -385,6 +387,9 @@ type app struct {
 
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
+	if a.pl.Playing() || a.pl.OutputPlaying() {
+		a.localFiles.pauseForProvider()
+	}
 	if a.pl.Playing() || a.pl.IsRemote() {
 		a.localModel.stopAudition()
 		a.localModel.abort()
@@ -572,6 +577,7 @@ func Run(translationAssets fs.FS) error {
 	defer a.closeCastResources()
 	defer a.modelPacks.abort()
 	defer a.localModel.close()
+	defer a.localFiles.close()
 	defer func() {
 		a.fogSpectrum.reset()
 		a.syncSpectrum(false)

@@ -136,10 +136,14 @@ func (a *app) view(c *ui.Context) {
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
 		// window, it would come after.
-		root.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+		toggle := a.pl.TogglePlay
+		if (a.route.page == pageLocalFiles || a.localFiles.active) && !a.nowPlaying {
+			toggle = a.toggleLocal
+		}
+		root.OnShortcut(0, ui.KeySpace, toggle)
 		// And where nothing has the focus, as once Now Playing covers the
 		// button that had it.
-		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+		c.OnShortcut(0, ui.KeySpace, toggle)
 	}
 	npOpen, npSettled := a.npState(c)
 	a.appThemeBackdrop.sync(c.Now(), p, customTheme != nil && p.identity != nil &&
@@ -674,6 +678,9 @@ func (a *app) browseDestinations(c *ui.Context) {
 	a.navItem(c, iconSpectrum, l10n.T("Listening stats"), route{page: pageStats})
 	a.navItem(c, iconUser, l10n.T("Friends"), route{page: pageFriends})
 	a.navItem(c, folderIcon, l10n.T("Playlist folders"), route{page: pagePlaylistFolders})
+	if crossfadeHere {
+		a.navItem(c, folderIcon, l10n.T("Local files"), route{page: pageLocalFiles})
+	}
 	if a.searched != "" {
 		a.navItem(c, iconSearch, l10n.T("Search results"), route{page: pageSearch})
 	}
@@ -957,6 +964,8 @@ func (a *app) content(c *ui.Context) {
 		a.friendsPage(c)
 	case pagePlaylistFolders:
 		a.playlistFoldersPage(c)
+	case pageLocalFiles:
+		a.localFilesPage(c)
 	}
 }
 

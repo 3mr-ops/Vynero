@@ -71,7 +71,7 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	click(t, v, "Choose incoming audio")
 	click(t, v, "Generate AutoMix preview")
 	finish()
-	if p.result.Results.Mode != "beat-aligned, vocal-aware" || p.result.Results.OutgoingBPM < 115 || p.result.Results.OutgoingBPM > 125 || p.duration < 2*time.Second || len(p.data) == 0 {
+	if p.result.Results.ModeID != "beat-blend" || p.result.Results.OutgoingBPM < 115 || p.result.Results.OutgoingBPM > 125 || p.duration < 2*time.Second || len(p.data) == 0 {
 		t.Fatalf("genuine transition missing: %+v, %s", p.result, p.notice)
 	}
 	t.Logf("Real model preview: %s, tempo %.1f to %.1f BPM, %v clip, %.1fs overlap", p.result.Results.Mode, p.result.Results.OutgoingBPM, p.result.Results.IncomingBPM, p.duration, p.result.Results.OverlapSeconds)
