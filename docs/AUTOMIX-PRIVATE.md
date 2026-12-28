@@ -53,3 +53,26 @@ VYNERO_MODEL_DIR override is honored for isolated testing.
 
 Arabic lyric timing now uses one joined glyph ink mask through color changes,
 reusing the already positioned glyph masks on warm frames.
+
+## Third private test candidate: local model-powered listening
+In Playback & controls, open **Local audio previews**. Choose local WAV, MP3
+or FLAC files you have permission to edit (mono/stereo, 8–192 kHz; no URLs,
+DRM, provider audio or recording). Open native file choosers to select only
+the intended source; nothing is scanned or uploaded.
+- AutoMix analyzes the outgoing final 20 seconds and incoming first 20
+  seconds, uses the pinned beat/vocal models to select a transition and
+  renders a short local preview. If the beat grids are incompatible or
+  unreliable it reports that it used an equal-power crossfade.
+- Karaoke analyzes up to the first 7.8 seconds and renders accompaniment
+  reconstructed from the four-stem separator. It is not complete-song
+  streaming karaoke.
+- Both generate a PCM16 WAV preview. The worker writes to a private temporary
+  path, the app verifies bounded output and then deletes the temp file, keeping
+  its short preview bytes in memory until cleared or closed. Listen/Stop
+  uses the default Windows audio device at the listener's selected volume
+  and never changes the regular playback queue. Save preview WAV opens a
+  local destination picker and never overwrites an existing file.
+- Pause ordinary playback before generating or auditioning; starting music
+  again cancels processing and stops the separate preview. Original files
+  and provider playback remain unchanged. Models still load only on explicit
+  local generation/test, never normal playback or startup.
