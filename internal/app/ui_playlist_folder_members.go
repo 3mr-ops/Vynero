@@ -86,7 +86,7 @@ func (a *app) folderMembers(c *ui.Context, f playlistFolder, known map[string]*s
 	for _, e := range f.Playlists {
 		memberNames[strings.ToLower(nameFor(e))]++
 	}
-	preferred := a.folders.covers[f.ID]
+	preferred := a.folderPreferred(f.ID)
 	owner := a.folders.account
 	ui.Grid(c.Key("tiles").Key(f.ID)).Width(width).MaxWidthPercent(100).AlignSelf(ui.Start).Columns(cols).
 		Gap(folderMemberGap).AlignItems(ui.Start).Children(func() {
@@ -94,6 +94,9 @@ func (a *app) folderMembers(c *ui.Context, f playlistFolder, known map[string]*s
 			name, ref := nameFor(entry), ""
 			if memberNames[strings.ToLower(name)] > 1 {
 				ref = strings.TrimPrefix(entry.URI, "spotify:playlist:")
+				if mid := deviceFolderID(entry.URI); mid != "" {
+					ref = l10n.T("Local files") + " · " + mid[len(mid)-6:]
+				}
 			}
 			index := first + i
 			a.folderMemberCard(c.Key(entry.URI), f.ID, owner, entry.URI, name, ref,
@@ -120,14 +123,27 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 			open.Focus(ui.FocusOptions{})
 			members.first, members.focusURI = index, ""
 		}
-		art := a.folderMemberArtwork(c, open, id, owner, uri, pl)
+		device := deviceFolderID(uri)
+		var art *ui.Bitmap
+		if device != "" {
+			b := open.Bounds()
+			w, h := c.Size()
+			top, bottom := a.insets(c)
+			demand := !c.WindowHidden() && !a.nowPlaying && a.folderMemberAvailable(owner, id, uri) && folderCoverVisible(b, w, h, top, bottom)
+			if b.W <= 0 && !c.WindowHidden() {
+				c.AnimationFrame()
+			}
+			art = bitmap(a.deviceFolderArt(uri, 320, demand))
+		} else {
+			art = a.folderMemberArtwork(c, open, id, owner, uri, pl)
+		}
 		clicked := open.Clicked() && a.folderMemberAvailable(owner, id, uri)
 		handled := false
 		if art != nil && pl != nil && clicked {
 			// This may be a larger authorized folder-member rendition that
 			// the ordinary cover cache has never requested.
 			handled = a.collectionOpenFromArtwork(c, pl, open, 10, true, &artwork{bmp: art}, true, false)
-		} else if a.collectionMotion != nil {
+		} else if device == "" && a.collectionMotion != nil {
 			handled = a.collectionOpenFromArtwork(c, pl, open, 10, false, nil, true, false)
 		}
 		open.Children(func() {
@@ -142,7 +158,10 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 		})
 		if clicked {
 			members.focusURI = uri
-			if !handled {
+			if device != "" {
+				a.clearLocalSearch()
+				a.open(route{page: pageLocalFiles, section: device})
+			} else if !handled {
 				a.open(route{page: pagePlaylist, playlist: uri})
 			}
 		}
@@ -171,8 +190,8 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 						action = l10n.T("Use automatic folder cover")
 					}
 					if menu.item(action, iconCoverMode) && a.folderMemberAvailable(owner, id, uri) &&
-						(a.folders.covers[id] == uri) == selected {
-						a.setPlaylistFolderCover(id, uri)
+						(a.folderPreferred(id) == uri) == selected {
+						a.changeFolderMemberCover(owner, id, uri)
 					}
 					menu.separator()
 				}
@@ -188,13 +207,42 @@ func (a *app) folderMemberCard(c *ui.Context, id int, owner, uri, name, ref stri
 // account or route change.
 func (a *app) folderMemberAvailable(owner string, id int, uri string) bool {
 	v := &a.folders
-	return owner != "" && v.account == owner && a.playlistFolderAccount() == owner &&
-		a.route.page == pagePlaylistFolders && v.current == id && folderHasMember(v.store.folder(id), uri)
+	if owner == "" || v.account != owner || a.playlistFolderAccount() != owner || a.route.page != pagePlaylistFolders || v.current != id || v.store.folder(id) == nil {
+		return false
+	}
+	if mid := deviceFolderID(uri); mid != "" {
+		return slices.Contains(v.device[id].Members, mid) && a.deviceFolderList(uri) != nil
+	}
+	return folderHasMember(v.store.folder(id), uri)
 }
 
 func (a *app) removeFolderMember(id int, uri string) {
 	v := &a.folders
 	index := -1
+	if mid := deviceFolderID(uri); mid != "" {
+		if !a.folderMemberAvailable(v.account, id, uri) {
+			return
+		}
+		if a.changeDeviceFolder(v.account, id, func(_ *playlistFolder, g *deviceFolderGroup) error {
+			index = slices.Index(g.Members, mid)
+			if index < 0 {
+				return errFolderData
+			}
+			g.Members = slices.Delete(g.Members, index, index+1)
+			if g.Cover == mid {
+				g.Cover = ""
+			}
+			return nil
+		}) {
+			f := a.folderWithDevice(*v.store.folder(id))
+			if len(f.Playlists) == 0 {
+				v.members = folderMemberBrowser{focusAdd: true}
+			} else {
+				v.members.focusURI = f.Playlists[min(len(v.store.folder(id).Playlists)+index, len(f.Playlists)-1)].URI
+			}
+		}
+		return
+	}
 	if a.editPlaylistFolder(id, func(next *playlistFolder) error {
 		index = slices.IndexFunc(next.Playlists, func(item folderEntry) bool { return item.URI == uri })
 		if index < 0 {
@@ -203,7 +251,7 @@ func (a *app) removeFolderMember(id int, uri string) {
 		next.Playlists = slices.Delete(next.Playlists, index, index+1)
 		return nil
 	}) {
-		f := v.store.folder(id)
+		f := a.folderWithDevice(*v.store.folder(id))
 		if len(f.Playlists) == 0 {
 			v.members = folderMemberBrowser{focusAdd: true}
 		} else {

@@ -56,6 +56,7 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 				m.Separator()
 			}
 			if list != nil && q.localList(list.ID) != nil {
+				a.localPlaylistFolderMenu(m, list.ID)
 				if m.Item(l10n.T("Rename playlist")).Icon(a.menuIcon(iconEdit)).Chosen() {
 					q.catalog.dialog, q.catalog.draft = "rename", list.Name
 				}

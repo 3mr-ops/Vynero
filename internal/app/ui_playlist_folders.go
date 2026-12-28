@@ -18,6 +18,10 @@ type playlistFolderView struct {
 	store                             playlistFolderStore
 	covers                            map[int]string
 	index                             folderPlaylistIndex
+	device                            deviceFolderStore
+	deviceFailed                      bool
+	deviceRows                        map[int][]folderEntry
+	deviceRevision                    uint64
 	loadFailed, loaded                bool
 	current, pickerPage               int
 	pinToggle                         ui.Handle
@@ -59,7 +63,7 @@ func (a *app) loadPlaylistFolders() {
 	}
 	v.setup, v.setupReturnFocus = folderSetupDraft{}, false
 	v.loaded, v.loadFailed, v.path = true, false, ""
-	v.covers = nil
+	v.covers, v.device, v.deviceFailed, v.deviceRows = nil, nil, false, nil
 	if account == "" {
 		return
 	}
@@ -69,6 +73,8 @@ func (a *app) loadPlaylistFolders() {
 		store, err = readPlaylistFolderStore(path)
 		if err == nil {
 			v.store, v.path = store, path
+			v.device, err = readDeviceFolderStore(path)
+			v.deviceFailed = err != nil
 			if choices, coverErr := readFolderCoverChoices(path); coverErr == nil {
 				pruneFolderCoverChoices(choices, &v.store)
 				v.covers = choices
@@ -99,7 +105,7 @@ func (a *app) changePlaylistFolders(mutate func(*playlistFolderStore) error) boo
 		a.redraw()
 		return false
 	}
-	v.store, v.notice = s, ""
+	v.store, v.notice, v.deviceRows = s, "", nil
 	a.redraw()
 	return true
 }
@@ -110,7 +116,14 @@ func (a *app) editPlaylistFolder(id int, mutate func(*playlistFolder) error) boo
 		if f == nil {
 			return errFolderData
 		}
-		return mutate(f)
+		before := len(f.Playlists)
+		if err := mutate(f); err != nil {
+			return err
+		}
+		if len(f.Playlists) > before && len(f.Playlists)+a.liveDeviceMemberCount(id) > maxFolderPlaylists {
+			return errFolderFull
+		}
+		return nil
 	})
 }
 
@@ -160,7 +173,7 @@ func (a *app) playlistFoldersPage(c *ui.Context) {
 		}
 		if v.current != 0 {
 			if f := v.store.folder(v.current); f != nil {
-				a.playlistFolderDetail(c, *f)
+				a.playlistFolderDetail(c, a.folderWithDevice(*f))
 				return
 			}
 		}
@@ -269,8 +282,11 @@ func (a *app) playlistFolderDetail(c *ui.Context, f playlistFolder) {
 		ui.Text(c.Key("empty"), l10n.T("No playlists in this folder.")).FontSize(13).TextColor(p.muted)
 		return
 	}
-	preferred := v.covers[f.ID]
+	preferred := a.folderPreferred(f.ID)
 	preferredCover := a.folderCoverBitmap(known[preferred])
+	if deviceFolderID(preferred) != "" {
+		preferredCover = bitmap(a.deviceFolderArt(preferred, 320, false))
+	}
 	if preferred != "" && preferredCover == nil {
 		ui.Text(c.Key("folder-cover-fallback"), l10n.T("Using an automatic cover until the selected artwork is available.")).
 			FontSize(12).TextColor(p.muted).Margin(0, 0, 8, 0)

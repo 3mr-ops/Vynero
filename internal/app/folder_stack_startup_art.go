@@ -94,7 +94,7 @@ func (a *app) requestMissingFolderStackCover(c *ui.Context, bed ui.Element, f pl
 	}
 	var uris [7]string
 	count := 0
-	preferred := a.folders.covers[f.ID]
+	preferred := a.folderPreferred(f.ID)
 	if folderHasMember(&f, preferred) {
 		uris[count] = preferred
 		count++
@@ -108,6 +108,21 @@ func (a *app) requestMissingFolderStackCover(c *ui.Context, bed ui.Element, f pl
 	var seen [7]string
 	unique := 0
 	for _, uri := range uris[:count] {
+		if deviceFolderID(uri) != "" {
+			if bounds.W <= 0 {
+				if w > 0 && h > top+bottom {
+					c.AnimationFrame()
+				}
+				return
+			}
+			if a.deviceFolderArt(uri, 128, false) == nil {
+				a.deviceFolderArt(uri, 128, true)
+				if len(a.art.busy) != 0 {
+					return
+				}
+			}
+			continue
+		}
 		pl := known[uri]
 		if pl == nil || pl.ID != uri || !validFolderPlaylist(uri) {
 			continue
