@@ -1629,5 +1629,7 @@
   "Word highlight: keep the line visible and emphasize the current word.": "Word highlight: keep the line visible and emphasize the current word.",
   "Word focus: show only the current timed word, or the whole line when word timings are unavailable.": "Word focus: show only the current timed word, or the whole line when word timings are unavailable.",
   "Signal reveal: show a progress trail through the timed words.": "Signal reveal: show a progress trail through the timed words.",
-  "Reset taskbar lyric text size": "Reset taskbar lyric text size"
+  "Reset taskbar lyric text size": "Reset taskbar lyric text size",
+  "Customize artist icon": "Customize artist icon",
+  "Reset artist icon": "Reset artist icon"
 }

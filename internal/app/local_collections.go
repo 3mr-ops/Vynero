@@ -42,6 +42,7 @@ type localCatalog struct {
 	lists                      []localPlaylist
 	sort                       string
 	loaded, readFailed         bool
+	artistIconPicking          bool
 	dialog, draft, pendingPath string
 	editing                    string
 	playCount                  int // number of songs at the front of the active playback snapshot

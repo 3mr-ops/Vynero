@@ -1946,5 +1946,7 @@
   "Word highlight: keep the line visible and emphasize the current word.": "تمييز الكلمات: أبقِ السطر ظاهرًا وأبرز الكلمة الحالية.",
   "Word focus: show only the current timed word, or the whole line when word timings are unavailable.": "التركيز على الكلمة: اعرض الكلمة الحالية فقط، أو السطر كاملًا عند عدم توفر توقيت الكلمات.",
   "Signal reveal: show a progress trail through the timed words.": "الكشف التدريجي: اعرض تقدّم الغناء عبر الكلمات الموقّتة.",
-  "Reset taskbar lyric text size": "إعادة ضبط حجم نص كلمات الأغاني على شريط المهام"
+  "Reset taskbar lyric text size": "إعادة ضبط حجم نص كلمات الأغاني على شريط المهام",
+  "Customize artist icon": "تخصيص صورة الفنان",
+  "Reset artist icon": "إعادة تعيين صورة الفنان"
 }

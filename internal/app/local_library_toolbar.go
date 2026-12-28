@@ -19,8 +19,19 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 		title = list.Name
 	}
 	ui.Row(c.Key("library-header")).FillWidth().AlignItems(ui.Center).Gap(12).Margin(0, 0, 16, 0).Children(func() {
-		if list != nil && list.artwork != "" && a.localContentWidth(c) >= 500 {
-			a.cover(c.Key("group-art"), list.artwork, 128, 60, 8)
+		if list != nil && a.localContentWidth(c) >= 500 {
+			source := a.localArtistIcon(list)
+			radius := float32(8)
+			if localArtistIconKey(list.ID) != "" {
+				radius = 999
+			}
+			if source != "" {
+				a.cover(c.Key("group-art"), source, 192, 60, radius)
+			} else if localArtistIconKey(list.ID) != "" {
+				ui.Box(c.Key("group-icon")).Size(60, 60).Radius(999).Background(p.hover).Center().Children(func() {
+					identityIconAt(c, iconUser, 26).TextColor(p.muted)
+				})
+			}
 		}
 		ui.Column(c.Key("heading")).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, l10n.T("ON THIS DEVICE")).FontSize(11).FontWeight(650).LetterSpacing(.5).TextColor(p.muted).SingleLine()
@@ -40,6 +51,10 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 		}, a.localMenuStyle(c))
 		more := a.localToolButton(c.Key("more"), "Library options", iconMore, false, false)
 		more.PopoverMenuButton(func(m *ui.Menu) {
+			if list != nil && localArtistIconKey(list.ID) != "" {
+				a.localArtistIconMenu(m, list.ID)
+				m.Separator()
+			}
 			if list != nil && q.localList(list.ID) != nil {
 				if m.Item(l10n.T("Edit playlist songs")).Icon(a.menuIcon(iconNote)).Chosen() {
 					if q.catalog.editing == list.ID {

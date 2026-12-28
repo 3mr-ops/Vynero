@@ -135,6 +135,11 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 		ui.Text(c, l10n.T(msg)).TextColor(a.pal.muted)
 		return true
 	}
+	if a.route.section == localArtistsTab {
+		a.localArtistGrid(c, groups)
+		return true
+	}
+
 	for _, g := range groups {
 		row := ui.ButtonBase(c.Key(g.ID)).FillWidth().Height(44).Gap(12).PaddingX(10).Radius(8).AlignItems(ui.Center).Label(g.Name)
 		if row.Hovered() {
