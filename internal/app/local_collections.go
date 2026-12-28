@@ -514,38 +514,19 @@ func scanLocalFolder(root string, known map[string]bool, room int) ([]string, bo
 func (a *app) localCatalogControls(c *ui.Context, list *localPlaylist) {
 	q := &a.localFiles
 	st := &q.catalog
+	if list == nil {
+		return
+	}
+	play, shuffle := "Play songs", "Shuffle songs"
+	if q.localList(list.ID) != nil {
+		play, shuffle = "Play playlist", "Shuffle playlist"
+	}
 	ui.Row(c.Key("catalog-actions")).Wrap().Gap(8).Children(func() {
-		if list == nil {
-			if motionButton(c.Key("new-list"), l10n.T("New local playlist")).Clicked() {
-				st.dialog, st.draft, st.pendingPath = "new", "", ""
-			}
-		} else {
-			editable := q.localList(list.ID) != nil
-			play, shuffle := "Play songs", "Shuffle songs"
-			if editable {
-				play, shuffle = "Play playlist", "Shuffle playlist"
-			}
-			if motionPrimaryButton(c.Key("play-list"), l10n.T(play)).Disabled(len(list.Paths) == 0 || q.mixing).Clicked() {
-				a.playLocalView(list, -1, false)
-			}
-			if motionButton(c.Key("shuffle-list"), l10n.T(shuffle)).Disabled(len(list.Paths) == 0 || q.mixing).Clicked() {
-				a.playLocalView(list, -1, true)
-			}
-			if editable {
-				if motionButton(c.Key("edit-tracks"), l10n.T("Edit playlist songs")).Clicked() {
-					if st.editing == list.ID {
-						st.editing = ""
-					} else {
-						st.editing = list.ID
-					}
-				}
-				if motionButton(c.Key("rename-list"), l10n.T("Rename playlist")).Clicked() {
-					st.dialog, st.draft = "rename", list.Name
-				}
-				if motionButton(c.Key("delete-list"), l10n.T("Delete playlist")).Clicked() {
-					st.dialog = "delete"
-				}
-			}
+		if motionPrimaryButton(c.Key("play-list"), l10n.T(play)).Disabled(len(list.Paths) == 0 || q.mixing).Clicked() {
+			a.playLocalView(list, -1, false)
+		}
+		if motionButton(c.Key("shuffle-list"), l10n.T(shuffle)).Disabled(len(list.Paths) == 0 || q.mixing).Clicked() {
+			a.playLocalView(list, -1, true)
 		}
 	})
 	if list != nil && st.editing == list.ID {
@@ -567,24 +548,6 @@ func (a *app) localCatalogControls(c *ui.Context, list *localPlaylist) {
 			}
 		})
 	}
-	labels := make([]string, len(localSortIDs))
-	chosen := ""
-	for i, id := range localSortIDs {
-		labels[i] = l10n.T(localSortLabels[i])
-		if id == st.sort {
-			chosen = labels[i]
-		}
-	}
-	ui.Row(c.Key("local-sort")).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, l10n.T("Sort by")).FontWeight(600)
-		if ui.Select(c, &chosen, labels).Label(l10n.T("Sort local songs")).Width(185).Changed() {
-			i := slices.Index(labels, chosen)
-			if i >= 0 {
-				st.sort = localSortIDs[i]
-				a.saveLocalCatalog()
-			}
-		}
-	})
 }
 func (a *app) localCatalogDialog(c *ui.Context) {
 	q := &a.localFiles
@@ -598,6 +561,24 @@ func (a *app) localCatalogDialog(c *ui.Context) {
 		back.Background(ui.RGBA(0, 0, 0, .4))
 		w, _ := c.Size()
 		panel.Background(a.pal.bg).Width(min(400, w-32)).Padding(18).Gap(12).Radius(12)
+		if action == "tools" {
+			a.localPlaybackOptions(c, &open)
+			return
+		}
+		if action == "clear-queue" {
+			ui.Text(c, l10n.T("Clear local queue?")).FontSize(20).FontWeight(700)
+			ui.Text(c, l10n.T("Playback will stop. Your songs and playlists will stay in your library.")).TextColor(a.pal.muted)
+			ui.Row(c).Gap(8).Children(func() {
+				if motionButton(c, l10n.T("Cancel")).Clicked() {
+					open = false
+				}
+				if motionPrimaryButton(c, l10n.T("Clear queue")).Clicked() {
+					a.clearLocalQueue()
+					open = false
+				}
+			})
+			return
+		}
 		list := q.localList(a.route.section)
 		label := "New local playlist"
 		if action == "rename" {

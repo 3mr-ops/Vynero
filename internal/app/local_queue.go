@@ -659,44 +659,8 @@ func (a *app) localFilesPage(c *ui.Context) {
 	list := a.localPageList()
 	p := a.pal
 	a.scrollPage(c, "local-files-"+a.route.section, func() {
-		title := l10n.T("Local files")
-		if list != nil {
-			title = list.Name
-		}
-		if list != nil {
-			ui.Row(c.Key("local-collection-header")).Gap(14).AlignItems(ui.Center).Children(func() {
-				if list.artwork != "" {
-					a.cover(c.Key("group-art"), list.artwork, 128, 64, 8)
-				}
-				a.heading(c, title, l10n.T("ON THIS DEVICE"))
-			})
-		} else {
-			a.heading(c, title, l10n.T("ON THIS DEVICE"))
-		}
-		ui.Text(c, l10n.T("Your music stays on this device. Add WAV, MP3 or FLAC files, or choose a folder.")).FontSize(13).TextColor(p.muted)
-		a.localBrowseTabs(c)
-		ui.Row(c.Key("local-top")).Gap(8).Wrap().Children(func() {
-			if motionPrimaryButton(c.Key("local-add"), l10n.T("Add local songs")).Disabled(q.picking).Clicked() {
-				a.addLocalSongs()
-			}
-			if motionButton(c.Key("local-add-folder"), l10n.T("Add music folder")).Disabled(q.picking).Clicked() {
-				a.addLocalFolder(a.route.section)
-			}
-
-			if a.route.section == "" {
-				a.modelWorkbenchLinks(c, -1)
-				if motionButton(c.Key("local-clear"), l10n.T("Clear local queue")).Disabled(len(q.songs) == 0).Clicked() {
-					a.clearLocalQueue()
-				}
-				if a.providerPlaying() && !a.pl.IsRemote() {
-					if motionButton(c.Key("local-pause-sp"), l10n.T("Pause streaming")).Clicked() {
-						if a.pl.Playing() {
-							a.pl.TogglePlay()
-						}
-					}
-				}
-			}
-		})
+		a.localLibraryHeader(c, list)
+		a.localLibraryNav(c, list)
 		if q.notice != "" {
 			ui.Text(c, l10n.T(q.notice)).TextColor(p.text).FontSize(13)
 		}
@@ -709,42 +673,11 @@ func (a *app) localFilesPage(c *ui.Context) {
 		}
 		a.localCatalogControls(c, list)
 
-		if s, ok := q.selected(); ok && q.active {
-			ui.Row(c.Key("local-active-heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, a.localTrack(s).Name).FontSize(18).FontWeight(700).Grow(1).MinWidth(0).SingleLine()
-				if motionButton(c.Key("local-open-np"), l10n.T("Open Now Playing")).Clicked() {
-					a.nowPlaying = true
-				}
-				if motionButton(c.Key("local-return-stream"), l10n.T("Back to streaming")).Clicked() {
-					a.leaveLocalPresentation()
-				}
-			})
-		}
-
-		if a.route.section == "" {
-			ui.Column(c.Key("local-automix")).Padding(16).Radius(12).Background(p.press).Gap(6).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, l10n.T("Adaptive Transition")).FontSize(16).FontWeight(700).Grow(1)
-					if ui.Switch(c.Key("local-model-on"), &q.mixEnabled).Label(l10n.T("Adaptive Transition")).Disabled(q.mixing).Changed() {
-						a.setLocalAdaptiveTransition(q.mixEnabled)
-					}
-				})
-				ui.Text(c, l10n.T("Models prepare an actual beat-aligned transition on selected local tracks. If alignment is unreliable, original tracks play normally.")).FontSize(13).TextColor(p.muted)
-				if q.mixStatus != "" {
-					ui.Text(c, l10n.T(q.mixStatus)).FontSize(13).TextColor(p.text)
-				}
-				if !a.modelPacks.mixReady {
-					if motionButton(c.Key("local-check-models"), l10n.T("Check model status")).Disabled(a.modelPacks.operation != "" || q.planning).Clicked() {
-						a.modelCommand("status", "")
-					}
-				}
-			})
-		}
 		if a.providerPlaying() {
 			ui.Text(c, l10n.T("Pause streaming playback before starting local music.")).TextColor(p.muted)
 		}
-		a.section(c, l10n.T("Songs"))
 		view := a.localViewIndexes(list)
+		ui.Text(c, l10n.Count("songCount", len(view))).Margin(12, 0, 6, 0).FontSize(12).TextColor(p.muted)
 		if len(view) == 0 {
 			ui.Text(c, l10n.T("Choose local songs to get started.")).TextColor(p.muted)
 			return

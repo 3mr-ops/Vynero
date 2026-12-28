@@ -91,10 +91,13 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if a.route.page != pageLocalFiles {
 		t.Fatal("not navigated to local files")
 	}
+	click(t, v, "Add music")
 	click(t, v, "Add local songs")
 	if len(q.songs) != 2 {
 		t.Fatal("local songs not registered")
 	}
+	click(t, v, "Library options")
+	click(t, v, "Playback options")
 	sw, ok := v.AccessByRole(ui.RoleSwitch, "Adaptive Transition")
 	if !ok {
 		t.Fatal("no local model toggle")
@@ -104,6 +107,7 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if !q.mixEnabled {
 		t.Fatal("local model toggle did not enable")
 	}
+	click(t, v, "Done")
 	click(t, v, "generated-1")
 	if !q.playing || a.pl.Playing() || len(a.pl.Queue()) != 0 || f.count("load") != 1 {
 		t.Fatal("local playback changed provider or failed")
@@ -132,7 +136,15 @@ func TestLocalFilesQueueUI(t *testing.T) {
 	if q.playing || f.count("pause") < 1 {
 		t.Fatal("local pause failed")
 	}
+	click(t, v, "Library options")
 	click(t, v, "Clear local queue")
+	click(t, v, "Cancel")
+	if !q.active || q.current != 1 {
+		t.Fatal("cancelling clear stopped the queue")
+	}
+	click(t, v, "Library options")
+	click(t, v, "Clear local queue")
+	click(t, v, "Clear queue")
 	if len(q.songs) != 2 || q.current != -1 || q.active || q.playing || len(f.files) != 0 {
 		t.Fatal("queue clear leaked registered files")
 	}

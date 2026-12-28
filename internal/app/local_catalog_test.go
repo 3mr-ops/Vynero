@@ -55,11 +55,13 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	v := ui.NewTester(a.view, 1500, 1000)
 	v.Frame()
 	click(t, v, "Local files")
+	click(t, v, "Add music")
 	click(t, v, "Add music folder")
 	runLocalImportResult(t, updates, v)
 	if len(q.songs) != 3 {
 		t.Fatalf("imported %d", len(q.songs))
 	}
+	click(t, v, "Add music")
 	click(t, v, "Add music folder")
 	runLocalImportResult(t, updates, v)
 	if len(q.songs) != 3 || len(f.files) != 0 {
@@ -118,6 +120,7 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if len(list.Paths) != 2 {
 		t.Fatalf("membership %+v", list.Paths)
 	}
+	click(t, v, "Library options")
 	click(t, v, "Edit playlist songs")
 	click(t, v, "Play playlist")
 	if q.limit() != 2 || len(a.playbackPlayer().Queue()) != 2 {
@@ -134,6 +137,7 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if !q.shuffle || q.limit() != 2 {
 		t.Fatal("shuffle must stay inside the local playlist")
 	}
+	click(t, v, "Library options")
 	click(t, v, "Rename playlist")
 	q.catalog.draft = "Offline mix"
 	v.Frame()
@@ -149,6 +153,7 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if saved == nil || saved.Name != "Offline mix" || len(saved.Paths) != 2 || len(b.localFiles.songs) != 3 || b.localFiles.catalog.sort != "artist" {
 		t.Fatalf("reopened catalog: %+v", saved)
 	}
+	click(t, v, "Library options")
 	click(t, v, "Edit playlist songs")
 	sw, ok := v.AccessByRole(ui.RoleSwitch, "bravo")
 	if !ok {
@@ -159,6 +164,7 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if len(list.Paths) != 1 || q.limit() != 2 {
 		t.Fatal("editing playlist interrupted the playing snapshot")
 	}
+	click(t, v, "Library options")
 	click(t, v, "Delete playlist")
 	click(t, v, "Confirm delete")
 	if len(q.catalog.lists) != 0 || len(q.songs) != 3 {

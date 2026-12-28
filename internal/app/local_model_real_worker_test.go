@@ -60,7 +60,9 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	a.open(route{page: pageLocalFiles})
 	v := ui.NewTester(a.view, 1200, 820)
 	v.Frame()
+	click(t, v, "Add music")
 	click(t, v, "Add local songs")
+	click(t, v, "Library options")
 	click(t, v, "Try Adaptive Transition")
 	if a.route.page != pageModelPreview || p.outgoing != first || p.incoming != second {
 		t.Fatal("queue pair was not prepared in workbench")
@@ -98,6 +100,7 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	a.back()
 	v.Advance(time.Second)
 	v.Frame()
+	click(t, v, "Library options")
 	click(t, v, "Try Karaoke")
 	if p.karaoke != first {
 		t.Fatal("selected karaoke track was not prefilled")

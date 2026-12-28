@@ -99,24 +99,6 @@ func (a *app) localTab() string {
 	}
 	return ""
 }
-func (a *app) localBrowseTabs(c *ui.Context) {
-	ui.Row(c.Key("local-category-tabs")).Role(ui.RoleTabList).Label(l10n.T("Local files")).Gap(6).Wrap().Children(func() {
-		for _, t := range []struct{ id, name string }{{"", "All local songs"}, {localArtistsTab, "Local artists"}, {localAlbumsTab, "Local albums"}, {localPlaylistsTab, "Local playlists"}} {
-			current := t.id == a.localTab()
-			tab := ui.ButtonBase(c.Key("local-tab-"+t.id)).Role(ui.RoleTab).Label(l10n.T(t.name)).AccessSelected(current).Padding(7, 12).Radius(12)
-			if current {
-				tab.Background(a.pal.accent.Alpha(.16))
-			} else {
-				tab.Background(a.pal.press)
-			}
-			tab.Children(func() { ui.Text(c, l10n.T(t.name)).FontWeight(650) })
-			if tab.Clicked() {
-				a.localFiles.catalog.editing = ""
-				a.goTo(route{page: pageLocalFiles, section: t.id})
-			}
-		}
-	})
-}
 func (a *app) localBrowseGroups(c *ui.Context) bool {
 	q := &a.localFiles
 	st := &q.catalog
@@ -129,9 +111,6 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 		a.localGroups()
 		groups = st.albums
 	case localPlaylistsTab:
-		if motionPrimaryButton(c.Key("new-list"), l10n.T("New local playlist")).Clicked() {
-			st.dialog, st.draft, st.pendingPath = "new", "", ""
-		}
 		for i := range st.lists {
 			groups = append(groups, &st.lists[i])
 		}
