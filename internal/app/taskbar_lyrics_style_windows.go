@@ -24,6 +24,7 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	a.taskbarLyricsPositionOptions(c.Key("position"), p)
 	a.taskbarLyricsStyleOptions(c.Key("style"), p)
 	a.taskbarLyricsTypographyOptions(c.Key("type"), p)
+	ui.Text(c, l10n.T("Lyrics preview")).FontSize(12).FontWeight(650).TextColor(p.muted)
 	a.taskbarLyricsPreviewOptions(c.Key("preview"), p)
 }
 

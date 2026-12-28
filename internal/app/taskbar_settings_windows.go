@@ -164,6 +164,15 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 		}
 		identityIconAt(c, glyph, 24).TextColor(p.accent).Shrink(0)
 		ui.Text(c, l10n.T(title)).FontSize(26).FontWeight(750).LetterSpacing(-0.5).Grow(1).MinWidth(0)
+		if !lyricsPage {
+			label := l10n.T("Show taskbar player")
+			ui.Row(c.Key("player-enabled-row")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Text(c, l10n.T("Enabled")).FontSize(12).TextColor(p.muted)
+				if ui.Switch(c.Key("native-taskbar-widget"), &s.MiniTaskbar).Label(label).Changed() {
+					a.changed()
+				}
+			})
+		}
 	})
 	if !lyricsPage {
 		// Independent groups replace the cramped three-segment control.
@@ -203,18 +212,8 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 		ui.Text(c, l10n.T("Customize the separate lyrics strip and preview changes.")).FontSize(12).TextColor(p.muted)
 	}
 
-	if !lyricsPage {
-		ui.Row(c.Key("player-enabled-row")).FillWidth().Padding(8, 12).Radius(10).
-			Background(p.text.Alpha(0.065)).Gap(10).AlignItems(ui.Center).Children(func() {
-			label := l10n.T("Show taskbar player")
-			ui.Text(c, label).FontWeight(650).Grow(1).MinWidth(0)
-			if ui.Switch(c.Key("native-taskbar-widget"), &s.MiniTaskbar).Label(label).Changed() {
-				a.changed()
-			}
-		})
-	}
 	if !lyricsPage && (a.taskbarTab == taskbarTabAppearance || a.taskbarTab == taskbarTabPlacement) {
-		ui.Column(c.Key("taskbar-preview-stage")).Padding(15, 12, 19, 12).Gap(12).MinWidth(0).Radius(19).
+		ui.Column(c.Key("taskbar-preview-stage")).Padding(8, 12, 9, 12).Gap(5).MinWidth(0).Radius(14).
 			LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
 			Children(func() {
 				ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
