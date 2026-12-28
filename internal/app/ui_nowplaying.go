@@ -437,11 +437,16 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		// Native caption controls are not part of the flex layout. Never
 		// put tools under them, nor let optional tools move the middle tab.
 		tabsBelow := wing < max(left+48, right+48)
-		toolsBelow := tabsBelow || wing < right+52+176
+		toolWidth := float32(176)
+		if a.localPresentationActive() {
+			toolWidth += 36
+		}
+		toolsBelow := tabsBelow || wing < right+52+toolWidth
 		tabs := func() {
 			ui.Row(c.Key("tabs")).Gap(6).Children(func() { a.paneTabs(c, tabWidth) })
 		}
 		tools := func() {
+			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.lyricsFindButton(c)
 			a.lyricQuoteButton(c)
 			a.sleepTimerButton(c)

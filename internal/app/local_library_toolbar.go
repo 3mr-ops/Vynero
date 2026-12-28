@@ -83,9 +83,6 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 				if m.Item(l10n.T("Try Adaptive Transition")).Icon(a.menuIcon(iconShuffle)).Chosen() {
 					a.openModelWorkbench(false, -1)
 				}
-				if m.Item(l10n.T("Try Karaoke")).Icon(a.menuIcon(iconLyrics)).Chosen() {
-					a.openModelWorkbench(true, -1)
-				}
 			}
 			m.Separator()
 			if m.Item(l10n.T("Clear local queue")).Icon(a.menuIcon(iconQueue)).Disabled(!q.active && q.current < 0 && !q.catalog.scoped).Chosen() {
@@ -291,16 +288,8 @@ func (a *app) localPlaybackOptions(c *ui.Context, open *bool) {
 	}
 	if crossfadeHere {
 		ui.Divider(c.Key("karaoke-divider")).Background(a.pal.hairline)
-		ui.Row(c.Key("karaoke-option")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, l10n.T("Karaoke")).FontSize(15).FontWeight(650)
-				ui.Text(c, l10n.T("Preview vocals and accompaniment from a local song.")).FontSize(12).TextColor(a.pal.muted)
-			})
-			if motionButton(c.Key("open-karaoke"), l10n.T("Open Karaoke")).Clicked() {
-				*open = false
-				a.openModelWorkbench(true, -1)
-			}
-		})
+		ui.Text(c, l10n.T("Karaoke")).FontSize(15).FontWeight(650)
+		ui.Text(c, l10n.T("Play a local song, then use the Karaoke microphone in the player to adjust vocals and instruments.")).FontSize(12).TextColor(a.pal.muted)
 	}
 
 	if motionPrimaryButton(c.Key("done"), l10n.T("Done")).Clicked() {

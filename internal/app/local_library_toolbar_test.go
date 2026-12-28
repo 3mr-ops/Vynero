@@ -58,7 +58,7 @@ func TestLocalToolbarBrowseAndPreview(t *testing.T) {
 			}
 			click(t, v, l10n.T("Cancel"))
 			enter("All local songs")
-			for _, p := range []struct{ label, section string }{{"Try Adaptive Transition", "mix-preview"}, {"Try Karaoke", "karaoke-preview"}} {
+			for _, p := range []struct{ label, section string }{{"Try Adaptive Transition", "mix-preview"}} {
 				click(t, v, l10n.T("Library options"))
 				click(t, v, l10n.T(p.label))
 				if a.route.page != pageModelPreview || a.route.section != p.section || a.localModel.processing || a.localFiles.active {

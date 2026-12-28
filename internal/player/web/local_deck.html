@@ -3,6 +3,7 @@
 <script>
 'use strict';
 let gen=0,id=0,base=null,plan=null,mixing=false,want=false,volume=.6;
+let karaokePending=null,karaokeVocals=1,karaokeInstruments=1;
 let endingMode="",endingLead=3,ending=null,localAudioContext=null;
 const emit=(kind,more={})=>{
  const active=mixing?plan?.clip:base;
@@ -17,7 +18,7 @@ function resetEnding(){
  e.a.playbackRate=1;e.a.preservesPitch=true;e.a.volume=volume;
 }
 function tickEnding(){
- if(!base||!want||base.paused||base.seeking||mixing||plan||!endingMode||!Number.isFinite(base.duration)){
+ if(!base||base._karaoke||!want||base.paused||base.seeking||mixing||plan||!endingMode||!Number.isFinite(base.duration)){
    resetEnding();return
  }
  const mode=AutoMix.choose(endingMode,base.duration,true);
@@ -41,29 +42,85 @@ function tickEnding(){
  base.volume=volume*shape.gain;
 }
 
-function release(a){if(a){if(ending?.a===a)resetEnding();if(a._fxSource){try{a._fxSource.disconnect()}catch{}}a.pause();a.removeAttribute('src');a.load()}}
+function release(a){if(a){if(a._karaoke){for(const node of a._karaoke.nodes){try{node.disconnect()}catch{}}}if(ending?.a===a)resetEnding();if(a._fxSource){try{a._fxSource.disconnect()}catch{}}a.pause();a.removeAttribute('src');a.load()}}
 function audio(i){const a=new Audio();a.preload='auto';a.volume=volume;a.src='./audio/'+i;return a}
 function clearPlan(){
  if(plan){release(plan.clip);release(plan.next);plan=null}
  mixing=false;
 }
-function stop(){want=false;resetEnding();clearPlan();release(base);base=null;id=0;emit('state')}
+function stop(){want=false;cancelKaraokePending();resetEnding();clearPlan();release(base);base=null;id=0;emit('state')}
 function setTime(a,t){if(!a)return;t=Math.max(0,Number.isFinite(t)?t:0);try{a.currentTime=t}catch{}}
 function bind(a,g,i){
  a.addEventListener('loadedmetadata',()=>{if(a===base&&g===gen&&i===id)emit('state')});
  a.addEventListener('ended',()=>{if(a===base&&g===gen&&i===id&&!mixing){want=false;resetEnding();emit('ended')}});
- a.addEventListener('error',()=>{if(a===base&&g===gen&&i===id){want=false;emit('error')}});
+ a.addEventListener('error',()=>{if(a===base&&g===gen&&i===id){if(a._karaoke){restoreOriginal("karaoke-error");return}want=false;emit('error')}});
  a.addEventListener('playing',()=>{if(a===base&&g===gen&&i===id&&!mixing)emit('state')});
 }
-function attempt(a){a.play().catch(()=>{if(a===(mixing?plan?.clip:base)){want=false;emit('error')}})}
+function attempt(a){a.play().catch(()=>{if(a===(mixing?plan?.clip:base)){if(a._karaoke){restoreOriginal("karaoke-error");return}want=false;emit('error')}})}
 function load(g,i,t=0,play=true){
  stop();gen=g;id=i;base=audio(i);want=!!play;
  bind(base,g,i);
  if(t>0){const target=base;target.addEventListener('loadedmetadata',()=>{if(target===base)setTime(target,t)},{once:true})}
  if(want)attempt(base);emit('state');
 }
+// A single quad media element drives both component channels on the same
+// clock. We never allow the packed asset to play into a surround downmix.
+function cancelKaraokePending(){if(karaokePending){release(karaokePending.a);karaokePending=null}}
+function karaokeLevels(g,v,i){
+ if(g!==gen)return;
+ karaokeVocals=Math.max(0,Math.min(1,v));
+ karaokeInstruments=Math.max(0,Math.min(1,i));
+ const k=base?._karaoke;
+ if(!k)return;
+ const t=localAudioContext.currentTime;
+ // accompaniment + residual vocals, preserving the original at 100+100.
+ const norm=Math.max(1,karaokeVocals+Math.abs(karaokeInstruments-karaokeVocals));
+ k.original.gain.setTargetAtTime(karaokeVocals/norm,t,.012);
+ k.instrument.gain.setTargetAtTime((karaokeInstruments-karaokeVocals)/norm,t,.012);
+}
+function restoreOriginal(kind){
+ cancelKaraokePending();
+ if(!base?._karaoke){emit(kind);return}
+ const old=base,time=old.currentTime;
+ base=audio(id);release(old);bind(base,gen,id);
+ const original=base;
+ original.addEventListener("loadedmetadata",()=>{if(original===base){setTime(original,time);if(want)attempt(original);emit(kind)}},{once:true});
+ original.addEventListener("error",()=>{if(original===base)emit(kind)},{once:true});
+}
+function karaoke(g,i,asset,v,inst){
+ if(g!==gen||id!==i||!base||mixing||base._karaoke)return;
+ cancelKaraokePending();clearPlan();resetEnding();
+ let a;
+ try{
+  a=audio(asset);
+  if(!localAudioContext)localAudioContext=new AudioContext();
+  const ctx=localAudioContext,src=ctx.createMediaElementSource(a),split=ctx.createChannelSplitter(4);
+  const orig=ctx.createChannelMerger(2),accomp=ctx.createChannelMerger(2),original=ctx.createGain(),instrument=ctx.createGain();
+  a._karaoke={nodes:[src,split,orig,accomp,original,instrument],original,instrument};
+  src.connect(split);split.connect(orig,0,0);split.connect(orig,1,1);split.connect(accomp,2,0);split.connect(accomp,3,1);
+  orig.connect(original);accomp.connect(instrument);
+  original.connect(ctx.destination);instrument.connect(ctx.destination);
+  karaokeLevels(g,v,inst);
+  original.gain.value=karaokeVocals;instrument.gain.value=karaokeInstruments-karaokeVocals;
+  const job={a,gen:g,id:i};karaokePending=job;
+  const failed=()=>{if(karaokePending===job){cancelKaraokePending();emit("karaoke-error")}};
+  a.addEventListener("error",failed,{once:true});
+  setTimeout(failed,12000);
+  a.addEventListener("loadedmetadata",()=>{
+   if(karaokePending!==job)return;
+   if(!Number.isFinite(a.duration)||!base||!Number.isFinite(base.duration)||Math.abs(a.duration-base.duration)>.35){failed();return}
+   ctx.resume().then(()=>{
+    if(karaokePending!==job||gen!==g||id!==i)return;
+    if(ctx.state!=="running"){failed();return}
+    const old=base,t=old.currentTime;karaokePending=null;
+    base=a;setTime(a,t);release(old);bind(a,g,i);karaokeLevels(g,karaokeVocals,karaokeInstruments);
+    if(want)attempt(a);emit("karaoke-ready");
+   }).catch(failed);
+  },{once:true});
+ }catch{release(a);cancelKaraokePending();emit("karaoke-error")}
+}
 function prepare(g,old,next,clip,start,resume,duration){
- if(g!==gen||id!==old||!base||mixing||!Number.isFinite(start)||!Number.isFinite(resume)||duration<=0)return;
+ if(g!==gen||id!==old||!base||base._karaoke||karaokePending||mixing||!Number.isFinite(start)||!Number.isFinite(resume)||duration<=0)return;
  clearPlan();resetEnding();
  if(base.currentTime>=start-.12){emit('plan-missed');return}
  const p={nextID:next,clip:audio(clip),next:audio(next),start,resume,duration};plan=p;
@@ -102,7 +159,8 @@ setInterval(()=>{
 },25);
 setInterval(()=>{if(base&&want)emit('state')},250);
 window.localDeck={
- load,
+ load,karaoke,karaokeLevels,
+ karaokeOff(g){if(gen===g)restoreOriginal("karaoke-off")},
  play(g){if(gen!==g||!base)return;want=true;attempt(mixing?plan.clip:base);emit('state')},
  pause(g){if(gen!==g||!base)return;want=false;resetEnding();(mixing?plan.clip:base).pause();emit('state')},
  seek(g,t){if(gen!==g||!base)return;resetEnding();

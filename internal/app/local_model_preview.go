@@ -269,7 +269,7 @@ func (a *app) chooseModelFile(slot *string, title string) {
 }
 func (a *app) generateModelPreview(action string) {
 	p := &a.localModel
-	if p.busy() || a.localFiles.planning || a.modelPacks.operation != "" {
+	if p.busy() || (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy()) || a.modelPacks.operation != "" {
 		return
 	}
 	var paths []string
@@ -398,7 +398,7 @@ func (a *app) saveModelPreview() {
 
 func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	p := &a.localModel
-	blocked := p.busy() || a.localFiles.planning || a.modelPacks.operation != ""
+	blocked := p.busy() || (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy()) || a.modelPacks.operation != ""
 	row(l10n.T("Local audio previews"), l10n.T("Choose local WAV, MP3 or FLAC files. Generate a preview while listening, then choose Listen to preview. Nothing is uploaded."), func() {})
 	row(l10n.T("Adaptive Transition preview"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
 	for _, item := range []struct {

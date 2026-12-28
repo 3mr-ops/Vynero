@@ -17,9 +17,6 @@ func (a *app) modelWorkbenchLinks(c *ui.Context, idx int) {
 	if motionButton(c.Key("try-local-mix"), l10n.T("Try Adaptive Transition")).Clicked() {
 		a.openModelWorkbench(false, idx)
 	}
-	if motionButton(c.Key("try-local-kara"), l10n.T("Try Karaoke")).Clicked() {
-		a.openModelWorkbench(true, idx)
-	}
 }
 func (a *app) openModelWorkbench(karaoke bool, idx int) {
 	kind := "mix-preview"
@@ -132,7 +129,7 @@ func (a *app) modelPreviewPage(c *ui.Context) {
 			hint = "Installation status not checked"
 		case !m.ready(pack):
 			hint = "The model pack is missing. Check model status and install the pack."
-		case a.localFiles.planning:
+		case (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy()):
 			hint = "Preparing the next queue transition. Try the preview when it finishes."
 		case kara && p.karaoke == "":
 			hint = "Choose one local song to test Karaoke."
@@ -157,12 +154,12 @@ func (a *app) modelPreviewPage(c *ui.Context) {
 				}
 			}
 			if !m.known && m.operation == "" {
-				if motionButton(c.Key("check"), l10n.T("Check model status")).Disabled(p.processing || a.localFiles.planning).Clicked() {
+				if motionButton(c.Key("check"), l10n.T("Check model status")).Disabled(p.processing || (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy())).Clicked() {
 					a.modelCommand("status", "")
 				}
 			}
 			if m.known && !m.ready(pack) && m.operation == "" {
-				if motionButton(c.Key("install"), l10n.T(install)).Disabled(p.processing || a.localFiles.planning).Clicked() {
+				if motionButton(c.Key("install"), l10n.T(install)).Disabled(p.processing || (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy())).Clicked() {
 					a.modelCommand("install", pack)
 				}
 			}

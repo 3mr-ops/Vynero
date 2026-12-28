@@ -39,6 +39,8 @@ type localTransport interface {
 }
 type localQueue struct {
 	handoff                                                     *localSourceHandoff
+	karaoke                                                     localKaraokeState
+	mixWorkerRunning                                            bool
 	catalog                                                     localCatalog
 	songs                                                       []localSong
 	current, gen, nextID                                        int
@@ -135,6 +137,11 @@ func (q *localQueue) clearPlan() {
 	}
 }
 func (q *localQueue) pauseForProvider() {
+	if q.karaoke.job != nil {
+		q.karaoke.job.cancel()
+	}
+	// Keep a prepared asset available for resume at the same song. It is
+	// still local and is not playing when the provider takes presentation.
 	q.active = false
 	if !q.playing {
 		return
@@ -147,6 +154,17 @@ func (q *localQueue) pauseForProvider() {
 	q.notice = "Streaming playback started; local listening paused."
 }
 func (q *localQueue) close() {
+	job := q.karaoke.job
+	q.clearKaraoke()
+	if job != nil { // cancellation kills the isolated child; bounded close cleanup
+		select {
+		case <-job.done:
+			os.Remove(filepath.Join(job.dir, "mix.wav"))
+			os.Remove(job.dir)
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+
 	q.cancelHandoff()
 	q.cancelMix()
 	if q.transport != nil {
@@ -305,6 +323,7 @@ func (a *app) loadLocal(i int) {
 	}
 	a.localModel.stopAudition()
 	a.pl.StopAutoMixPreview()
+	q.clearKaraoke()
 	q.cancelMix()
 	q.clearClip()
 	q.gen++
@@ -384,6 +403,7 @@ func (a *app) removeLocal(i int) {
 	wasCurrent := q.current == i
 	wasPlaying := q.playing
 	if wasCurrent {
+		q.clearKaraoke()
 		if q.transport != nil {
 			q.transport.Send("stop", q.gen)
 		}
@@ -447,7 +467,28 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		return
 	}
 	s, ok := q.selected()
-	if !q.active || !ok || e.Gen != q.gen {
+	if !ok || e.Gen != q.gen {
+		return
+	}
+	if e.ID == s.id {
+		switch e.Kind {
+		case "karaoke-ready":
+			if q.karaoke.asset != 0 {
+				q.karaoke.enabled = true
+				q.karaoke.switching = false
+				q.karaoke.notice = ""
+			}
+		case "karaoke-error", "karaoke-off":
+			q.karaoke.removeAsset(q)
+			if e.Kind == "karaoke-error" {
+				q.karaoke.notice = "Could not play prepared Karaoke audio; original playback continues."
+			} else {
+				q.karaoke.notice = ""
+			}
+			a.planLocalMix()
+		}
+	}
+	if !q.active {
 		return
 	}
 	if e.Kind == "advanced" && q.current+1 < q.limit() && e.ID == q.songs[q.current+1].id && q.mixing {
@@ -508,6 +549,7 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		q.clearClip()
 		q.mixStatus = "Transition was not ready; keeping original playback."
 	case "ended":
+		q.clearKaraoke()
 		q.playing, q.mixing = false, false
 		q.cancelMix()
 		q.clearClip()
@@ -597,7 +639,7 @@ func (a *app) setLocalAdaptiveTransition(enabled bool) {
 
 func (a *app) planLocalMix() {
 	q := &a.localFiles
-	if !q.mixEnabled || q.repeat == player.RepeatOne || q.mixing || !q.playing || q.transport == nil || q.current < 0 || q.current+1 >= q.limit() {
+	if q.karaoke.busy() || q.karaoke.asset != 0 || q.mixWorkerRunning || !q.mixEnabled || q.repeat == player.RepeatOne || q.mixing || !q.playing || q.transport == nil || q.current < 0 || q.current+1 >= q.limit() {
 		return
 	}
 	if a.localKeepsAlbumTransition() {
@@ -618,6 +660,7 @@ func (a *app) planLocalMix() {
 	}
 	q.cancelMix()
 	q.planning = true
+	q.mixWorkerRunning = true
 	q.mixStatus = "Analyzing next local transition…"
 	seq, gen := q.planSeq, q.gen
 	old, next := q.songs[q.current], q.songs[q.current+1]
@@ -635,7 +678,9 @@ func (a *app) planLocalMix() {
 		plan, b, err := runLocalSegment(ctx, run, old.path, next.path)
 		cancel()
 		post(func() {
+			q.mixWorkerRunning = false
 			if q.planSeq != seq || q.gen != gen {
+				a.planLocalMix()
 				return
 			}
 			q.planning = false
@@ -778,7 +823,7 @@ func (a *app) syncLocalDeckPresentation() {
 			q.mixStatus = "Keeping the original transition for this track."
 		}
 	}
-	if q.repeat == player.RepeatOne {
+	if q.repeat == player.RepeatOne || q.karaoke.asset != 0 {
 		mode = player.MixOff
 	}
 	lead := player.NormalizeAutoMixLead(a.settings.AutoMixLead)

@@ -34,65 +34,15 @@ func audioWindow(path string, limit int, tail bool) (result pcm, offset float64,
 			err = errors.New("invalid or damaged local audio file")
 		}
 	}()
-	if !validLocalPath(path) || !isLocalDisk(path) || !localAudioAttributes(path) {
-		return pcm{}, 0, errors.New("select an ordinary local WAV, MP3 or FLAC audio file (no links or online-only files)")
+	if limit < 1 || limit > 20*rate {
+		return pcm{}, 0, errors.New("invalid preview window")
 	}
-	st, e := os.Lstat(path)
-	if e != nil {
-		return pcm{}, 0, e
-	}
-	if !st.Mode().IsRegular() || st.Size() < 16 || st.Size() > maxLocalAudio {
-		return pcm{}, 0, errors.New("select a regular audio file under 512 MiB")
-	}
-	f, e := os.Open(path)
+	d, f, e := openLocalAudioDecoder(path)
 	if e != nil {
 		return pcm{}, 0, e
 	}
 	defer f.Close()
-	now, e := f.Stat()
-	if e != nil || !now.Mode().IsRegular() || !os.SameFile(st, now) {
-		return pcm{}, 0, errors.New("audio file changed while opening")
-	}
-	if limit < 1 || limit > 20*rate {
-		return pcm{}, 0, errors.New("invalid preview window")
-	}
-	file := io.NewSectionReader(f, 0, now.Size())
-	var d audio.Decoder
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".wav":
-		if e = checkWAV(file, now.Size()); e != nil {
-			return pcm{}, 0, e
-		}
-		d, _, e = audio.NewDecoder(file)
-	case ".mp3":
-		p, er := id3Start(file, now.Size())
-		if er != nil {
-			return pcm{}, 0, er
-		}
-		var b [2]byte
-		if _, er = file.ReadAt(b[:], p); er != nil || b[0] != 255 || b[1]&224 != 224 {
-			return pcm{}, 0, errors.New("invalid local MP3")
-		}
-		d, e = mp3.NewDecoder(file)
-	case ".flac":
-		if e = checkFLAC(file, now.Size()); e != nil {
-			return pcm{}, 0, e
-		}
-		d, e = flac.NewDecoder(file)
-	default:
-		return pcm{}, 0, errors.New("unsupported local format; choose WAV, MP3 or FLAC")
-	}
-	if e != nil {
-		return pcm{}, 0, fmt.Errorf("could not decode local audio: %w", e)
-	}
-	sr, ch := d.SampleRate(), d.Channels()
-	if sr < minAudioRate || sr > maxAudioRate || (ch != 1 && ch != 2) {
-		return pcm{}, 0, errors.New("choose mono or stereo audio at 8–192 kHz")
-	}
-	total := d.Len()
-	if total > int64(sr)*maxAudioMinutes*60 {
-		return pcm{}, 0, errors.New("audio is longer than the 60 minute preview limit")
-	}
+	sr, ch, total := d.SampleRate(), d.Channels(), d.Len()
 	n := int64(limit) * int64(sr) / rate
 	if total >= 0 {
 		n = min(n, total)
@@ -143,6 +93,73 @@ func audioWindow(path string, limit int, tail bool) (result pcm, offset float64,
 	a.l = a.l[:read]
 	a.r = a.r[:read]
 	return resamplePCM(a, sr, limit), float64(start) / float64(sr), nil
+}
+
+func openLocalAudioDecoder(path string) (audio.Decoder, *os.File, error) {
+	if !validLocalPath(path) || !isLocalDisk(path) || !localAudioAttributes(path) {
+		return nil, nil, errors.New("select an ordinary local WAV, MP3 or FLAC audio file (no links or online-only files)")
+	}
+	st, e := os.Lstat(path)
+	if e != nil {
+		return nil, nil, e
+	}
+	if !st.Mode().IsRegular() || st.Size() < 16 || st.Size() > maxLocalAudio {
+		return nil, nil, errors.New("select a regular audio file under 512 MiB")
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, nil, e
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			f.Close()
+		}
+	}()
+	now, e := f.Stat()
+	if e != nil || !now.Mode().IsRegular() || !os.SameFile(st, now) {
+		return nil, nil, errors.New("audio file changed while opening")
+	}
+	file := io.NewSectionReader(f, 0, now.Size())
+	var d audio.Decoder
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".wav":
+		if e = checkWAV(file, now.Size()); e != nil {
+			return nil, nil, e
+		}
+		d, _, e = audio.NewDecoder(file)
+	case ".mp3":
+		p, er := id3Start(file, now.Size())
+		if er != nil {
+			return nil, nil, er
+		}
+		var b [2]byte
+		if _, er = file.ReadAt(b[:], p); er != nil || b[0] != 255 || b[1]&224 != 224 {
+			return nil, nil, errors.New("invalid local MP3")
+		}
+		d, e = mp3.NewDecoder(file)
+	case ".flac":
+		if e = checkFLAC(file, now.Size()); e != nil {
+			return nil, nil, e
+		}
+		d, e = flac.NewDecoder(file)
+	default:
+		return nil, nil, errors.New("unsupported local format; choose WAV, MP3 or FLAC")
+	}
+	if e != nil {
+		return nil, nil, fmt.Errorf("could not decode local audio: %w", e)
+	}
+	sr, ch := d.SampleRate(), d.Channels()
+	if sr < minAudioRate || sr > maxAudioRate || (ch != 1 && ch != 2) {
+		return nil, nil, errors.New("choose mono or stereo audio at 8–192 kHz")
+	}
+	total := d.Len()
+	if total > int64(sr)*maxAudioMinutes*60 {
+		return nil, nil, errors.New("audio is longer than 60 minutes")
+	}
+	keep = true
+	return d, f, nil
+
 }
 
 func id3Start(r io.ReaderAt, size int64) (int64, error) {

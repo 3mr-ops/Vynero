@@ -137,6 +137,7 @@ func (a *app) materialExpandedHeader(c *ui.Context, height float32, pane int) {
 				a.lyricsFindButton(c)
 				a.lyricQuoteButton(c)
 			}
+			a.localKaraokeControl(c.Key("karaoke"), "np", white)
 			a.sleepTimerButton(c)
 			a.trackMomentsButton(c)
 			if iconButton(c.Key("material-sheet-full"), iconFullScreen, 17, white, l10n.T("Full screen")).FocusRing(true).Clicked() {

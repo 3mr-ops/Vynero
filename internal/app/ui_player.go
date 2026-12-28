@@ -620,6 +620,9 @@ func (a *app) playerBar(c *ui.Context) {
 	if deskHere && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
+	if a.localPresentationActive() {
+		controls += 2 * 36
+	}
 	if a.connect != nil && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
@@ -861,6 +864,7 @@ func (a *app) playerBar(c *ui.Context) {
 				a.nowPlaying, a.npPane = true, paneQueue
 			}
 			if a.localPresentationActive() {
+				a.localKaraokeControl(c.Key("karaoke"), "bar", p.muted)
 				if iconButton(c.Key("return-streaming"), iconHome, 16, p.muted, l10n.T("Back to streaming")).Clicked() {
 					a.leaveLocalPresentation()
 				}

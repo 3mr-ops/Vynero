@@ -100,8 +100,8 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	a.back()
 	v.Advance(time.Second)
 	v.Frame()
-	click(t, v, "Library options")
-	click(t, v, "Try Karaoke")
+	a.openModelWorkbench(true, 0)
+	v.Frame()
 	if p.karaoke != first {
 		t.Fatal("selected karaoke track was not prefilled")
 	}

@@ -87,6 +87,11 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 		}
 		r.Pack = "automix"
 		a, _, e = audioWindow(args[1], 20*rate, false)
+	case "karaoke-full":
+		if len(args) != 3 {
+			return r, errors.New("select a local song and new temporary WAV destination")
+		}
+		r.Pack = "karaoke"
 	case "karaoke-preview":
 		if len(args) == 4 && args[2] == "vocals" {
 			stem = "vocals"
@@ -117,6 +122,18 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 			return r, e
 		}
 		r.Results["elapsedMs"] = time.Since(start).Milliseconds()
+		return r, nil
+	}
+	if r.Action == "karaoke-full" {
+		n, e := renderKaraokeFull(ctx, args[1], args[2], func(a pcm) (pcm, error) {
+			_, instrument, e := karaoke(t, dir, a)
+			return instrument, e
+		})
+		if e != nil {
+			return r, e
+		}
+		r.Results = map[string]any{"frames": n, "secondsAnalyzed": float64(n) / rate, "stems": 4, "elapsedMs": time.Since(start).Milliseconds()}
+		r.Message = "Prepared synchronized full-song accompaniment and original."
 		return r, nil
 	}
 	seconds := float64(len(a.l)) / rate

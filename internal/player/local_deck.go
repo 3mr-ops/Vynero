@@ -149,7 +149,7 @@ func (d *LocalDeck) Remove(id int) {
 }
 func (d *LocalDeck) Send(action string, args ...any) {
 	switch action {
-	case "load", "play", "pause", "seek", "volume", "prepare", "clearPlan", "stop", "ending", "meta":
+	case "load", "play", "pause", "seek", "volume", "prepare", "clearPlan", "stop", "ending", "meta", "karaoke", "karaokeLevels", "karaokeOff":
 	default:
 		return
 	}
