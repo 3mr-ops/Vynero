@@ -723,6 +723,13 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		if inputRegionShown != nil {
 			inputRegionShown(w, wp != 0)
 		}
+		if s := w.surface; s != nil && w.opts.PriorityOverlayFrames {
+			ev := platform.SurfaceEvent{Kind: platform.SurfaceShown}
+			if wp == 0 {
+				ev.Kind = platform.SurfaceHidden
+			}
+			s.send(ev)
+		}
 		return 0, false
 	case wmMove:
 		if w.controller != 0 {
