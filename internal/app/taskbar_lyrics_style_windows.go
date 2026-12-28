@@ -45,7 +45,7 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 		ui.Row(c.Key(label)).Gap(6).Wrap().Children(func() {
 			for _, option := range options {
 				button := motionButton(c.Key(option.id), l10n.T(option.label)).AccessSelected(*value == option.id)
-				if label == "Lyrics font" {
+				if label == "Lyrics font" || label == "Classic fonts" {
 					tf := taskbarLyricsTypeface(c, option.id, l10n.T(option.label), 42)
 					button.Font(tf.family).FontWeight(tf.weight)
 				}
@@ -63,7 +63,8 @@ func (a *app) taskbarLyricsOptions(c *ui.Context, p palette) {
 	choose("Lyrics background", taskbarLyricBackgrounds, &s.TaskbarLyricsBackground)
 	choose("Lyrics presentation", taskbarLyricPresentations, &s.TaskbarLyricsPresentation)
 	choose("Lyric animation", taskbarLyricMotions, &s.TaskbarLyricsMotion)
-	choose("Lyrics font", taskbarLyricFonts, &s.TaskbarLyricsFont)
+	choose("Lyrics font", taskbarLyricFonts[:taskbarLegacyFontsAt], &s.TaskbarLyricsFont)
+	choose("Classic fonts", taskbarLyricFonts[taskbarLegacyFontsAt:], &s.TaskbarLyricsFont)
 	if s.TaskbarLyricsFont == "doto" {
 		ui.Text(c, l10n.T("Dotted letters use a readable fallback for other scripts, high contrast, or very narrow taskbars.")).FontSize(12).TextColor(p.muted)
 	}

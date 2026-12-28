@@ -73,3 +73,32 @@ github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d — github.com_mewkiz_p
  github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 — github.com_mewpkg_term-UNLICENSE
 The codecs are pinned to MyGo's existing dependency versions; they are used only
 for explicit local file decoding in the optional worker, not provider streams.
+
+Taskbar display families
+------------------------
+Unmodified static TTFs. No system font installation. The chosen style falls back to
+a shaping-aware companion for Arabic or a more readable face at tiny sizes.
+
+Oswald — Version 4.103;gftools[0.9.33.dev8+g029e19f]. Oswald-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/oswald
+  File: Oswald-Bold.ttf; SHA-256 21843a0ccca2e97030da1330961646510ed6e9b8bb39620974c1195b9803034a
+
+Nunito — Version 3.602. Nunito-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/nunito
+  File: Nunito-Bold.ttf; SHA-256 ad443e47990c5fc4b263693b3018b7807868263b8c42ccb1115e030158931960
+
+Caveat — Version 2.000. Caveat-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/caveat
+  File: Caveat-Bold.ttf; SHA-256 b42cc772f3528d9150c29d6051e2ed3fd472ad4e584c73fe1500ee628d6b1ac0
+
+Arvo — Version 1.006 2010 beta release; ttfautohint (v1.8.2). Arvo-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/arvo
+  File: Arvo-Bold.ttf; SHA-256 6239b2edee762db0ab99343137c9ba15ae81fc843da2e76a0a395781748cc21f
+
+Sedgwick Ave Display — Version 1.000. SedgwickAveDisplay-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/sedgwickavedisplay
+  File: SedgwickAveDisplay-Regular.ttf; SHA-256 3b9c295a146bafb93c8a12c1dde38a2fe47512777daf1458825e291752469a38
+
+Aref Ruqaa — Version 1.003. ArefRuqaa-OFL.txt (SIL OFL 1.1).
+  https://github.com/google/fonts/tree/main/ofl/arefruqaa
+  File: ArefRuqaa-Bold.ttf; SHA-256 247071015b7eefd63f94d6e47949c5d10294ed31bd432f809ba9a219d93f91bb

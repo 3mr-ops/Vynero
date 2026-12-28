@@ -5,9 +5,19 @@ import (
 	"unicode"
 )
 
+// Keep every saved ID valid. Group the broadly similar older sans choices
+// separately instead of silently assigning a new face to someone's setting.
 var taskbarLyricFonts = []struct{ id, label string }{
-	{"", "Default"}, {"system", "System"}, {"inter", "Inter"}, {"geist", "Geist Sans"}, {"editorial", "Editorial Serif"}, {"mono", "Plex Mono"}, {"doto", "Nothing Doto"},
+	{"condensed", "Oswald Condensed"},
+	{"rounded", "Nunito Rounded"},
+	{"hand", "Caveat Handwriting"},
+	{"slab", "Arvo Slab"},
+	{"graffiti", "Sedgwick Graffiti"},
+	{"editorial", "Editorial Serif"}, {"mono", "Plex Mono"}, {"doto", "Nothing Doto"},
+	{"", "Default"}, {"system", "System"}, {"inter", "Inter"}, {"geist", "Geist Sans"},
 }
+
+const taskbarLegacyFontsAt = 8
 
 type taskbarLyricTypeface struct {
 	family   string
@@ -23,6 +33,47 @@ func taskbarLyricsTypeface(c *ui.Context, id, content string, short float32) tas
 	spec := taskbarLyricTypeface{scale: 1, weight: 650}
 	fallback := appFontJapanese // Latin, Arabic and Japanese/CJK fallbacks regardless of interface language.
 	switch id {
+	case "condensed", "rounded", "hand", "slab", "graffiti":
+		spec.family = fallback
+		spec.weight = 700
+		switch id {
+		case "condensed":
+			spec.scale = 1.08
+		case "hand":
+			spec.scale = 1.18
+		case "graffiti":
+			spec.scale = 1.06
+			spec.weight = 400
+		case "slab":
+			spec.scale = .95
+		}
+		// At very small physical heights a decorative stencil or pen is
+		// harder to read than a plain face; high contrast uses the same guard.
+		if (id == "graffiti" || id == "hand") && (short < 25 || c.Preferences().HighContrast) {
+			spec.weight, spec.scale = 650, 1
+			break
+		}
+		// Select one joined Arabic companion per family; never simulate
+		// Latin-letter tracking or split Arabic glyph runs across spans.
+		if containsArabicTaskbar(content) {
+			switch id {
+			case "hand", "graffiti":
+				if fam := taskbarDisplayAssets["ruqaa"](); fam != "" {
+					spec.family = fam + ", " + fallback
+				}
+			case "condensed":
+				if registerQuoteTypefaces() == nil {
+					spec.family = quoteKufiFamily + ", " + fallback
+				}
+			case "slab":
+				if registerQuoteTypefaces() == nil {
+					spec.family = quoteNaskhFamily + ", " + fallback
+				}
+			}
+		}
+		if fam := taskbarDisplayAssets[id](); fam != "" {
+			spec.family = fam + ", " + spec.family
+		}
 	case "system":
 		spec.weight = 450
 		spec.family = appFontSystem + ", " + fallback
@@ -73,4 +124,13 @@ func taskbarLyricsTypeface(c *ui.Context, id, content string, short float32) tas
 		}
 	}
 	return spec
+}
+
+func containsArabicTaskbar(text string) bool {
+	for _, r := range text {
+		if unicode.IsLetter(r) && unicode.Is(unicode.Arabic, r) {
+			return true
+		}
+	}
+	return false
 }

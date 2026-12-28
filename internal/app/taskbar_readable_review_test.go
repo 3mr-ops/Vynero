@@ -171,3 +171,50 @@ func BenchmarkTaskbarWarmedActivePhrase(b *testing.B) {
 	}, 360, 42)
 	tt.Frame()
 }
+
+// A real family, not a weight of the inherited sans. Latin and Arabic examples
+// use the actual small-strip renderer and its accessibility overrides.
+func TestTaskbarDistinctDisplayFamilies(t *testing.T) {
+	families := map[string]string{"condensed": "Oswald", "rounded": "Nunito", "hand": "Caveat", "slab": "Arvo", "graffiti": "Sedgwick Ave Display"}
+	for lang, txt := range map[string]string{"en": "Copper lantern", "ar": "مصباح نحاسي"} {
+		l := lyrics.Line{Text: txt, At: time.Second, End: 4 * time.Second, Timed: true}
+		l.Words = lyrics.SpreadWords(txt, l.At, l.End)
+		for _, opts := range taskbarLyricFonts[:taskbarLegacyFontsAt] {
+			for _, dim := range [][2]int{{180, 24}, {300, 42}} {
+				var face taskbarLyricTypeface
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.Root().Background(ui.Hex("#22242C")).Center()
+					face = taskbarLyricsTypeface(c, opts.id, txt, float32(dim[1]))
+					drawTaskbarLyric(c, l, 1060*time.Millisecond, 1, float32(dim[0]), float32(dim[1]), "frost", "", opts.id, taskbarLyricArtwork{})
+				}, dim[0], dim[1])
+				tt.Frame()
+				if fam, ok := families[opts.id]; ok {
+					decorative := opts.id == "graffiti" || opts.id == "hand"
+					wantFace := !decorative || dim[1] >= 25
+					if strings.HasPrefix(face.family, fam+",") != wantFace {
+						t.Fatalf("%s/%v not resolved: %+v", opts.id, dim, face)
+					}
+					if wantFace && lang == "ar" && decorative && !strings.Contains(face.family, "Aref Ruqaa") {
+						t.Fatalf("%s missing Arabic script face", opts.id)
+					}
+					if dim[1] >= 25 && decorative {
+						if !tt.HasText(strings.Fields(txt)[0]) {
+							t.Fatal("missing active word")
+						}
+						tt.SetPreferences(ui.Preferences{HighContrast: true})
+						tt.Frame()
+						if strings.HasPrefix(face.family, fam+",") {
+							t.Fatal("high contrast failed to switch decorative face")
+						}
+						tt.SetPreferences(ui.Preferences{})
+						tt.Frame()
+					}
+				}
+				if !tt.HasText(strings.Fields(txt)[0]) {
+					t.Fatal("current word hidden: " + opts.id)
+				}
+				saveTestFrame(t, tt, fmt.Sprintf("display-%s-%s-%dx%d.png", opts.id, lang, dim[0], dim[1]))
+			}
+		}
+	}
+}
