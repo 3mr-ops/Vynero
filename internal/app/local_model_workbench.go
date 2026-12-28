@@ -199,9 +199,6 @@ func (a *app) modelPreviewPage(c *ui.Context) {
 				}
 				text(fmt.Sprintf(l10n.T("%s · %.1f seconds · %.1f to %.1f BPM · %.1f s overlap"), l10n.T(mode), p.duration.Seconds(), p.result.Results.OutgoingBPM, p.result.Results.IncomingBPM, p.result.Results.OverlapSeconds))
 			}
-			if a.providerPlaying() {
-				text(l10n.T("Pause streaming playback to listen to this preview."))
-			}
 			ui.Row(c).Gap(8).Wrap().Children(func() {
 				if p.auditioning {
 					if motionButton(c.Key("stop"), l10n.T("Stop preview")).Clicked() {
@@ -212,7 +209,7 @@ func (a *app) modelPreviewPage(c *ui.Context) {
 					if a.localFiles.playing {
 						label = "Pause local song and listen"
 					}
-					if motionPrimaryButton(c.Key("listen"), l10n.T(label)).Disabled(p.busy() || a.providerPlaying()).Clicked() {
+					if motionPrimaryButton(c.Key("listen"), l10n.T(label)).Disabled(p.busy()).Clicked() {
 						if a.localFiles.playing {
 							a.toggleLocal()
 						}

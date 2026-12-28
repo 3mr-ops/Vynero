@@ -590,6 +590,17 @@ window.vinyl = {
     t.a.pause();
     rest(t);
   },
+  // Only yield our own transports. Preserve the current media position, and
+  // wait for the media elements themselves rather than a UI intent flag.
+  yieldToLocal(ticket) {
+    stopAudition();
+    if (leaving) leaving.a.pause();
+    finishOverlap();
+    if (cur) this.pause(cur.gen);
+    if (standby) { stopBoundary(standby); standby.a.pause(); }
+    if ((!cur || cur.a.paused) && (!standby || standby.a.paused))
+      send(0, 'local-pause-ready', 0, ticket);
+  },
   seek(gen, t) {
     if (!cur || cur.gen !== gen) return;
     finishOverlap();

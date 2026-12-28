@@ -11,6 +11,12 @@ func (p *Player) PauseLocalAtSleepDeadline(epoch uint64) bool {
 	if p.LocalPlaybackEpoch() != epoch || p.IsRemote() || p.track == nil || !p.playing {
 		return false
 	}
+	p.pauseOwnedOutput()
+	return true
+}
+
+// Pause only the output owned by this computer; keep its queue and seek position.
+func (p *Player) pauseOwnedOutput() {
 	p.playing = false
 	p.awaiting = false // A pending radio feed may still fill the queue, not advance it.
 	if p.out != nil {
@@ -27,5 +33,4 @@ func (p *Player) PauseLocalAtSleepDeadline(epoch uint64) bool {
 		p.loading, p.waiting = false, false
 	}
 	p.sync()
-	return true
 }

@@ -336,7 +336,19 @@ func (a *app) generateModelPreview(action string) {
 }
 func (a *app) auditionModelPreview() {
 	p := &a.localModel
-	if p.busy() || a.providerPlaying() || a.localFiles.playing || len(p.data) == 0 {
+	if p.busy() || a.localFiles.playing || len(p.data) == 0 {
+		return
+	}
+	selected := &p.data[0]
+	a.afterProviderPause(func() {
+		if !p.busy() && len(p.data) > 0 && &p.data[0] == selected && !a.localFiles.playing {
+			a.startModelAudition()
+		}
+	})
+}
+func (a *app) startModelAudition() {
+	p := &a.localModel
+	if len(p.data) == 0 {
 		return
 	}
 	p.stopAudition()
@@ -387,7 +399,7 @@ func (a *app) saveModelPreview() {
 func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 	p := &a.localModel
 	blocked := p.busy() || a.localFiles.planning || a.modelPacks.operation != ""
-	row(l10n.T("Local audio previews"), l10n.T("Choose local WAV, MP3 or FLAC files. Generate a preview while listening, then pause playback to hear it. Nothing is uploaded."), func() {})
+	row(l10n.T("Local audio previews"), l10n.T("Choose local WAV, MP3 or FLAC files. Generate a preview while listening, then choose Listen to preview. Nothing is uploaded."), func() {})
 	row(l10n.T("Adaptive Transition preview"), l10n.T("Analyzes the outgoing and incoming cue regions. Renders a phrase-aligned DJ blend with complementary bass exchange, or a deliberate cut when the beat grids are unreliable."), func() {})
 	for _, item := range []struct {
 		id, label, button string
@@ -457,7 +469,7 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 				if motionButton(c.Key("local-stop"), l10n.T("Stop preview")).Clicked() {
 					p.stopAudition()
 				}
-			} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked || a.providerPlaying() || a.localFiles.playing).Clicked() {
+			} else if motionButton(c.Key("local-audition"), l10n.T("Listen to preview")).Disabled(blocked || a.localFiles.playing).Clicked() {
 				a.auditionModelPreview()
 			}
 			if motionButton(c.Key("local-save"), l10n.T("Save preview WAV")).Disabled(p.busy()).Clicked() {

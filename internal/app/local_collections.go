@@ -304,10 +304,7 @@ func (a *app) localViewIndexes(list *localPlaylist) []int {
 // editing another playlist never mutate the currently playing queue.
 func (a *app) playLocalView(list *localPlaylist, selected int, shuffle bool) {
 	q := &a.localFiles
-	if q.mixing || a.providerPlaying() {
-		if a.providerPlaying() {
-			q.notice = "Pause streaming playback before starting local music."
-		}
+	if q.mixing {
 		return
 	}
 	view := slices.Clone(a.localViewIndexes(list))
@@ -331,30 +328,51 @@ func (a *app) playLocalView(list *localPlaylist, selected int, shuffle bool) {
 	if !a.ensureLocalRenderer() || !a.registerLocalAt(selected) {
 		return
 	}
-	used := make([]bool, len(q.songs))
+	// Snapshot IDs, not indexes: metadata, sorting or removals can arrive while
+	// the streaming renderer acknowledges its pause.
+	ids := make([]int, len(view))
+	for j, i := range view {
+		ids[j] = q.songs[i].id
+	}
+	id := q.songs[selected].id
+	title := ""
+	if list != nil {
+		title = list.Name
+	}
+	a.afterProviderPause(func() { a.startLocalSelection(ids, original, id, shuffle, title) })
+}
+func (a *app) startLocalSelection(ids, original []int, id int, shuffle bool, title string) {
+	q := &a.localFiles
+	by := make(map[int]localSong, len(q.songs))
+	for _, s := range q.songs {
+		by[s.id] = s
+	}
+	if _, ok := by[id]; !ok || q.mixing {
+		return
+	}
 	ordered := make([]localSong, 0, len(q.songs))
 	start := 0
-	for j, i := range view {
-		ordered = append(ordered, q.songs[i])
-		used[i] = true
-		if i == selected {
-			start = j
+	for _, key := range ids {
+		if s, ok := by[key]; ok {
+			if s.id == id {
+				start = len(ordered)
+			}
+			ordered = append(ordered, s)
+			delete(by, key)
 		}
 	}
-	for i, s := range q.songs {
-		if !used[i] {
+	count := len(ordered)
+	for _, s := range q.songs {
+		if _, ok := by[s.id]; ok {
 			ordered = append(ordered, s)
 		}
 	}
 	q.clearPlan()
 	q.songs = ordered
 	q.catalog.scoped = true
-	q.catalog.playCount = len(view)
+	q.catalog.playCount = count
 	q.catalog.original = original
-	q.catalog.playTitle = ""
-	if list != nil {
-		q.catalog.playTitle = list.Name
-	}
+	q.catalog.playTitle = title
 	q.shuffle = shuffle
 	q.revision++
 	a.loadLocal(start)

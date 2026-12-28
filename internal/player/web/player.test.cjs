@@ -480,4 +480,25 @@ function checkMixLead(){
   }
   console.log('AutoMix exact 1s, 12s and short-track timing tests passed');
 }
-checkEndings().then(checkBoundaryCancellation).then(checkEqualizer).then(checkMixLead).catch(error => { console.error(error); process.exitCode = 1; });
+function checkLocalHandoff() {
+  player.load(901);
+  player.play(901, 1);
+  const a = elements.at(-1);
+  a.currentTime = 37;
+  player.load(902, null, 0, true);
+  const next = elements.at(-1);
+  next.play(); // Simulate an already-audible pending successor.
+  player.yieldToLocal('fixture');
+  assert.equal(a.paused, true);
+  assert.equal(next.paused, true);
+  assert.equal(a.currentTime, 37);
+  assert.equal(events.at(-1).type, 'local-pause-ready');
+  assert.equal(events.at(-1).msg, 'fixture');
+  // A faulty media element must not produce an affirmative acknowledgement.
+  a.pause = () => {}; a.paused = false;
+  player.yieldToLocal('failed');
+  assert.ok(!events.some(e => e.type === 'local-pause-ready' && e.msg === 'failed'));
+  player.unload(902); player.unload(901);
+  console.log('Local handoff: media pause, position, standby and failed-ack tests passed');
+}
+checkEndings().then(checkBoundaryCancellation).then(checkEqualizer).then(checkMixLead).then(checkLocalHandoff).catch(error => { console.error(error); process.exitCode = 1; });

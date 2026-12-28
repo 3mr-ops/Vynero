@@ -38,6 +38,7 @@ type localTransport interface {
 	Close()
 }
 type localQueue struct {
+	handoff                                                     *localSourceHandoff
 	catalog                                                     localCatalog
 	songs                                                       []localSong
 	current, gen, nextID                                        int
@@ -135,6 +136,7 @@ func (q *localQueue) pauseForProvider() {
 	q.notice = "Streaming playback started; local listening paused."
 }
 func (q *localQueue) close() {
+	q.cancelHandoff()
 	q.cancelMix()
 	if q.transport != nil {
 		q.transport.Close()
@@ -285,7 +287,6 @@ func (a *app) loadLocal(i int) {
 		return
 	}
 	if a.providerPlaying() {
-		q.notice = "Pause streaming playback before starting local music."
 		return
 	}
 	if !a.ensureLocalRenderer() || !a.registerLocalAt(i) {
@@ -313,10 +314,13 @@ func (a *app) toggleLocal() {
 		q.transport.Send("pause", q.gen)
 		return
 	}
-	if a.providerPlaying() {
-		q.notice = "Pause streaming playback before starting local music."
+	if _, ok := q.selected(); !ok {
 		return
 	}
+	a.afterProviderPause(a.resumeLocal)
+}
+func (a *app) resumeLocal() {
+	q := &a.localFiles
 	if q.transport == nil || q.gen == 0 {
 		a.loadLocal(q.current)
 		return
@@ -432,7 +436,7 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		return
 	}
 	s, ok := q.selected()
-	if !ok || e.Gen != q.gen {
+	if !q.active || !ok || e.Gen != q.gen {
 		return
 	}
 	if e.Kind == "advanced" && q.current+1 < q.limit() && e.ID == q.songs[q.current+1].id && q.mixing {
@@ -673,9 +677,6 @@ func (a *app) localFilesPage(c *ui.Context) {
 		}
 		a.localCatalogControls(c, list)
 
-		if a.providerPlaying() {
-			ui.Text(c, l10n.T("Pause streaming playback before starting local music.")).TextColor(p.muted)
-		}
 		view := a.localSearchSongs(list)
 		ui.Text(c, l10n.Count("songCount", len(view))).Margin(12, 0, 6, 0).FontSize(12).TextColor(p.muted)
 		if len(view) == 0 {

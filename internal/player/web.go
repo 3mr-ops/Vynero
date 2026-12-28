@@ -50,13 +50,15 @@ type Web struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	mu            sync.Mutex
-	browserErr    string
-	gen           int
-	outs          map[int]*webOut
-	prepared      *webOut
-	preparedMedia *spotify.Media
-	armedFrom     int
+	localPauseTicket string // one-time renderer acknowledgement, guarded by mu
+	localPauseDone   bool
+	mu               sync.Mutex
+	browserErr       string
+	gen              int
+	outs             map[int]*webOut
+	prepared         *webOut
+	preparedMedia    *spotify.Media
+	armedFrom        int
 	// heads are the starts of files fetched ahead of playing (Prefetch).
 	heads []*head
 
@@ -513,6 +515,12 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}
 		if e.Type == "ready" {
 			w.once.Do(func() { close(w.ready) })
+		} else if e.Type == "local-pause-ready" {
+			w.mu.Lock()
+			if e.Msg != "" && e.Msg == w.localPauseTicket {
+				w.localPauseDone = true
+			}
+			w.mu.Unlock()
 		} else if o := w.out(e.Gen); o != nil {
 			o.event(e.Type, time.Duration(e.T*float64(time.Second)), e.Msg, e.Seq)
 		}

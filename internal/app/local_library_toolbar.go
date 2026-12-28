@@ -91,11 +91,6 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 					a.openModelWorkbench(true, -1)
 				}
 			}
-			if a.providerPlaying() && !a.pl.IsRemote() {
-				if m.Item(l10n.T("Pause streaming")).Icon(a.menuIcon(iconPause)).Chosen() && a.pl.Playing() {
-					a.pl.TogglePlay()
-				}
-			}
 			m.Separator()
 			if m.Item(l10n.T("Clear local queue")).Icon(a.menuIcon(iconQueue)).Disabled(!q.active && q.current < 0 && !q.catalog.scoped).Chosen() {
 				q.catalog.dialog = "clear-queue"
