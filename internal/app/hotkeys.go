@@ -15,12 +15,27 @@ import (
 // hotkeyActions are what global shortcuts do, as the settings list them.
 var hotkeyActions = []struct {
 	id, label string
-	do        func(*app)
 }{
-	{"play", "Play/Pause", func(a *app) { a.playbackPlayer().TogglePlay() }},
-	{"next", "Next", func(a *app) { a.playbackPlayer().Next() }},
-	{"prev", "Previous", func(a *app) { a.playbackPlayer().Prev() }},
-	{"desk", "Show/Hide desktop lyrics", func(a *app) { a.toggleDesk() }},
+	{"play", "Play/Pause"},
+	{"next", "Next"},
+	{"prev", "Previous"},
+	{"desk", "Show/Hide desktop lyrics"},
+}
+
+// Resolve the active source at action time. Keeping the data-only catalog
+// separate from callbacks avoids a Windows package initialization cycle
+// through taskbar redraw, Settings, and shortcut registration.
+func (a *app) runHotkey(id string) {
+	switch id {
+	case "play":
+		a.playbackPlayer().TogglePlay()
+	case "next":
+		a.playbackPlayer().Next()
+	case "prev":
+		a.playbackPlayer().Prev()
+	case "desk":
+		a.toggleDesk()
+	}
 }
 
 // MyGo's global shortcuts, which need the app running: tests swap them.
@@ -39,7 +54,7 @@ func (a *app) applyHotkeys() {
 		if acc == "" || !a.settings.GlobalSingleKeyShortcuts && localHotkey(acc) != ui.KeyUnknown {
 			continue
 		}
-		if err := registerHotkey(acc, func() { act.do(a); a.redraw() }); err != nil {
+		if err := registerHotkey(acc, func() { a.runHotkey(act.id); a.redraw() }); err != nil {
 			log.Printf("hotkey %s, %s: %v", act.id, acc, err)
 			a.hotkeyErr[act.id] = true
 		}
@@ -200,7 +215,7 @@ func (a *app) localHotkeys(c *ui.Context, root ui.Element) {
 	}
 	for _, act := range hotkeyActions {
 		if key := localHotkey(a.settings.Hotkeys[act.id]); key != ui.KeyUnknown && (!a.settings.GlobalSingleKeyShortcuts || a.hotkeyErr[act.id]) {
-			run := func() { act.do(a); a.redraw() }
+			run := func() { a.runHotkey(act.id); a.redraw() }
 			root.OnShortcut(0, key, run)
 			c.OnShortcut(0, key, run)
 		}
