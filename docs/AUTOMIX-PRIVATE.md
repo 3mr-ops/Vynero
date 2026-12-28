@@ -76,3 +76,34 @@ the intended source; nothing is scanned or uploaded.
   again cancels processing and stops the separate preview. Original files
   and provider playback remain unchanged. Models still load only on explicit
   local generation/test, never normal playback or startup.
+
+## Fourth private candidate: real local-file playback and DJ queue
+Open **Local files** from the app's library/sidebar and choose **Add local
+songs**. Select multiple local WAV, MP3 or FLAC files. This is a separate
+session queue (up to 400 songs, not a persisted media-library index). Use the
+local player controls to play/pause, skip, seek, change volume, remove a song,
+or clear the queue. The app footer switches to local playback while this
+source is active; **Back to streaming** restores the original streaming
+footer and pauses the local deck without replacing the streaming queue.
+
+The dedicated renderer uses a random capability URL on loopback and exact
+already-open file handles for the selected local audio. It can seek using
+byte ranges; it cannot search disks or remotely retrieve music. Streaming
+must be paused first, and starting streaming pauses local listening.
+**AI AutoMix for local queue** is independent from the existing ending choices.
+It uses the verified worker and optional AutoMix models to pre-render a
+transition-only segment between consecutive selected songs. The segment
+contains phrase-aligned tempo/beat matching, complementary bass exchange,
+vocal-aware mixing, and returns the incoming audio to its original speed.
+Only a verified, confident plan with exact cue positions is admitted to the
+queue. When preparation is late or the grid is weak, normal local playback
+continues without skipping original audio. The outgoing player is paused at
+the planned clip start, and the incoming decoder is already buffered at the
+exact resume cue so the rendered phrase is not played twice. Chrome synthetic
+tests measured a planned start 17.519s, actual old-track boundary 17.524s,
+and incoming target/actual resume 5.180s. This is media-time continuity
+evidence, not a guarantee of sample-perfect Windows hardware output.
+
+No provider audio capture, new sign-in, model startup on ordinary playback,
+or public release occurs. The model helper processes only authorized local
+files explicitly selected in the interface.
