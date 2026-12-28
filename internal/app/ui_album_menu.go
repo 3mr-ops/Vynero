@@ -105,6 +105,7 @@ func selectedCollectionTracks(tracks []spotify.Track, eligible func(spotify.Trac
 
 func (a *app) playlistHeaderExtras(m *ui.Menu, pl *spotify.Playlist) {
 	b := a.nativeMenu(m)
+	a.ownedPlaylistAccessItems(m, pl)
 	if a.canSaveCollection(pl) {
 		a.collectionSaveItem(b, pl)
 	}

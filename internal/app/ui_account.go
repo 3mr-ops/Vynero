@@ -754,6 +754,7 @@ func (a *app) myPlaylist(c *ui.Context, pl *spotify.Playlist, mine bool) {
 	switch {
 	case mine && !pl.Liked():
 		b.PopoverMenu(func(m *ui.Menu) {
+			a.ownedPlaylistAccessItems(m, pl)
 			a.hidePlaylistItem(m, pl.ID)
 			if m.Item(l10n.T("Rename…")).Icon(a.menuIcon(iconEdit)).Chosen() {
 				a.startRename(pl)
