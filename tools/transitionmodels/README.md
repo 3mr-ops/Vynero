@@ -25,10 +25,11 @@ vynero-models.exe test automix
 vynero-models.exe test karaoke
 vynero-models.exe analyze <selected-authorized-local-audio>
 vynero-models.exe mix-preview <outgoing-local-audio> <incoming-local-audio> <new-WAV>
+vynero-models.exe mix-segment <outgoing-local-audio> <incoming-local-audio> <new-WAV>
 vynero-models.exe karaoke-preview <selected-authorized-local-audio> <new-WAV>
 ```
 
-All file examples require full local disk paths; no URL/UNC input. Choose a mono/stereo WAV (PCM 8–32 bits or float), MP3, or native FLAC between 8 and 192 kHz, fully present on a local disk. The worker refuses links and online-only placeholders, checks metadata and file-size bounds (512 MiB) and duration (60 minutes), reads at most 20-second windows, and resamples to 44.1 kHz with an antialias filter. Output remains a new PCM16 WAV. MP3 encoder delay/padding can affect a cue slightly. The mixer analyzes up to the outgoing last 20 seconds and incoming first 20; it uses actual neural beat/downbeat estimates and the neural vocal magnitude ratio to rank candidate overlap cues. Near tempos use bounded varispeed (±6%, pitch follows speed, **no key lock**); insufficient/too-different grids use a labelled equal-power fallback. The output is a short preview, not a full DJ performance render. Karaoke independently reconstructs vocals and an instrumental (sum of drums, bass, other), and writes only the first 7.8 s as a newly created WAV. Source files are never overwritten. There is no streaming inference, provider integration, full-song separation, vocal quality guarantee, or normal-playback ML wiring in this worker.
+All file examples require full local disk paths; no URL/UNC input. Choose a mono/stereo WAV (PCM 8–32 bits or float), MP3, or native FLAC between 8 and 192 kHz, fully present on a local disk. The worker refuses links and online-only placeholders, checks metadata and file-size bounds (512 MiB) and duration (60 minutes), reads at most 20-second windows, and resamples to 44.1 kHz with an antialias filter. Output remains a new PCM16 WAV. MP3 encoder delay/padding can affect a cue slightly. The mixer analyzes up to the outgoing last 20 seconds and incoming first 20; selects one or two shared pulse phrases with downbeat preference, requires observed beat events to stay locked across the blend, and scores competing vocal activity. It handles half/double-tempo detections without doubling a track's speed. Matching tempos within ±10% use bounded varispeed (pitch follows speed; **no key lock**), exchanged low frequencies on a shared beat, separately timed high-passed entry and outgoing air release, and vocal-activity-driven midrange ducking. The linked lookahead limiter affects only the overlap. Incompatible reliable grids use an intentional phrase-aligned cut; weak grids use a clean cut. Both have only an 18 ms de-click, not a long crossfade and not labelled beatmatched. The output is a short preview, not full-song rendering. Karaoke independently reconstructs vocals and an instrumental (sum of drums, bass, other), and writes only the first 7.8 s as a newly created WAV. Source files are never overwritten. There is no streaming inference, provider integration, full-song separation, vocal quality guarantee, or normal-playback ML wiring in this worker.
 
 Cache defaults to `%LOCALAPPDATA%\Vynero\ModelPacks\v1`, independent of the app profile; `VYNERO_MODEL_DIR` can set an absolute private cache directory for tests. Per-file writes preserve the last valid file on corruption/interruption; the full pack reports ready only when all components verify. Interrupted installs can be rerun and skip verified pieces. Process exit releases native memory. Never run multiple karaoke jobs simultaneously. These are small downloads, **not small resident models**: cloud Linux x64, two inference threads, generated pulses only, native worker peak ~262 MiB for AutoMix / ~972 MiB for SCNet. Not Windows/audio quality benchmarks. Scope of synthetic tests is execution, plausible grid and nonzero reconstructed samples; no licensed song corpus was used.
 
@@ -43,3 +44,26 @@ VYNERO_TEST_MODEL_DIR=/absolute/fixture VYNERO_TEST_RUNTIME_ARCHIVE=/absolute/mi
 
 The test directory on Linux must contain the pinned Intel/x64 Microsoft `libonnxruntime.so.1.23.2` and the three pinned BitChord model filenames. For Windows use the installed runtime DLLs plus accompanying license files. No system-installed ONNX runtime, custom providers, unreviewed DLL paths, or unknown graph format is accepted. MP3/FLAC use the project’s existing MyGo adapters with pin-verified codec dependencies, and their original licenses are in the root licenses folder. The library lookup uses an absolute file path; Windows resolves dependencies through System32. The ABI is the immutable v23 C vtable, with offsets derived from Microsoft's officially released headers. Developer tests validate archive extraction, corrupted downloads, absent packs, forbidden network inputs, output collision safety, cue selection, model output shape and actual synthetic inference.
 
+
+## Model queue splice contract, planVersion 2
+
+The \`mix-segment\` command (also \`queue-transition\`) returns only the transition WAV,
+including any smooth return of incoming speed to 1 after the overlap. \`mix-preview\`
+adds up to three seconds of dry surrounding audio on both ends. All offsets are
+absolute seconds in the input files, not relative to the 20-second windows.
+
+* \`modeId\`: beat-blend, phrase-cut, clean-cut. \`beatMatched\` is true only for the
+  grid-validated blend. \`confidence\` is an uncalibrated 0..1 grid-fit heuristic,
+  not the probability of a successful mix. Normal local play remains fallback.
+* \`clipStartOutgoingSeconds\`, \`clipResumeIncomingSeconds\`: exact source seek
+  points before and after the output WAV. For segment, lead and tail are zero.
+* \`outgoingStartSeconds\` / \`outgoingEndSeconds\`, \`incomingStartSeconds\` /
+  \`incomingEndSeconds\`: source windows consumed by the transition itself.
+* \`overlapSeconds\`, \`transitionSeconds\`, \`tempoReleaseSeconds\`, \`bassSwapSeconds\`,
+  \`vocalSwapSeconds\`: transition-relative times. \`transitionSeconds\` includes the
+  smooth rate return; output WAV length is sample-quantized at 44.1 kHz.
+* \`incomingSpeed\`, \`endSpeed\` (always 1), \`pitchMode\` (unaltered or varispeed),
+  \`tempoOctave\`, \`previewLeadSeconds\`, \`previewTailSeconds\`, \`secondsRendered\`.
+
+Splice only into an explicitly authorized local queue if the plan is valid and
+fits both tracks. Never use the helper to access protected provider playback.

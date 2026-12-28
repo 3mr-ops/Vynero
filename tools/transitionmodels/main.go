@@ -75,7 +75,7 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 			n = stemSamples
 		}
 		a = generated(n)
-	case "mix-preview":
+	case "mix-preview", "mix-segment", "queue-transition":
 		if len(args) != 4 {
 			return r, errors.New("select two local WAV, MP3 or FLAC tracks and a new preview WAV destination")
 		}
@@ -108,8 +108,8 @@ func dispatch(ctx context.Context, args []string) (r response, err error) {
 	}
 	defer done()
 	start := time.Now()
-	if r.Action == "mix-preview" {
-		r.Results, r.Message, e = mixPreview(t, dir, args[1:])
+	if r.Action == "mix-preview" || r.Action == "mix-segment" || r.Action == "queue-transition" {
+		r.Results, r.Message, e = mixResult(t, dir, args[1:], r.Action == "mix-preview")
 		if e != nil {
 			return r, e
 		}

@@ -190,32 +190,76 @@ func peaks(x []float32) []float64 {
 			}
 		}
 		if ok {
-			p = append(p, float64(i)/50)
+			// Local parabolic interpolation removes the 20 ms feature-grid quantization.
+			l, m, r := float64(x[i-1]), float64(x[i]), float64(x[i+1])
+			den := l - 2*m + r
+			shift := 0.
+			if den < 0 {
+				shift = clamp(.5*(l-r)/den, -.5, .5)
+			}
+			p = append(p, (float64(i)+shift)/50)
 		}
 	}
 	return p
 }
-func tempo(p []float64) float64 {
-	if len(p) < 4 {
+
+// Estimate a pulse period by scoring the observed adjacent intervals. A missed
+// event may occupy two beats, but carries much less weight than a direct hit.
+// This avoids halving/doubling the pulse merely because a few peaks are absent.
+func tempo(events []float64) float64 {
+	if len(events) < 5 {
 		return 0
 	}
-	d := make([]float64, 0, len(p))
-	for j := 1; j < len(p); j++ {
-		x := p[j] - p[j-1]
-		if x > .25 && x < 1.6 {
-			d = append(d, x)
+	gaps := make([]float64, 0, len(events))
+	for j := 1; j < len(events); j++ {
+		gaps = append(gaps, events[j]-events[j-1])
+	}
+	best, period := 0., 0.
+	for _, p := range gaps {
+		if p < .25 || p > 1.5 {
+			continue
+		}
+		s := 0.
+		for _, d := range gaps {
+			q := d / p
+			n := math.Round(q)
+			if n >= 1 && n <= 4 && math.Abs(q-n) < .2 {
+				w := 1 - math.Abs(q-n)/.24
+				if n > 1 {
+					w *= .7 / n
+				}
+				s += w
+			}
+		}
+		if s > best {
+			best, period = s, p
 		}
 	}
-	if len(d) < 3 {
+	if period == 0 || best/float64(len(gaps)) < .42 {
 		return 0
 	}
-	sort.Float64s(d)
-	return math.Round(600/d[len(d)/2]) / 10
+	corrected := make([]float64, 0, len(gaps))
+	for _, d := range gaps {
+		n := math.Round(d / period)
+		if n >= 1 && n <= 4 && math.Abs(d/period-n) < .16 {
+			corrected = append(corrected, d/n)
+		}
+	}
+	if len(corrected) < 3 {
+		return 0
+	}
+	sort.Float64s(corrected)
+	mid := len(corrected) / 2
+	bestP := corrected[mid]
+	if len(corrected)%2 == 0 {
+		bestP = (corrected[mid-1] + corrected[mid]) / 2
+	}
+	return math.Round(600/bestP) / 10
 }
 
 type analysis struct {
-	beats, down, voice []float64
-	bpm                float64
+	beats, down, voice, loud []float64
+	bpm, strength            float64
 }
 
 func automix(t *api, dir string, a pcm) (analysis, error) {
@@ -229,6 +273,20 @@ func automix(t *api, dir string, a pcm) (analysis, error) {
 	r.beats = peaks(o[0].data)
 	r.down = peaks(o[1].data)
 	r.bpm = tempo(r.beats)
+	if len(r.beats) > 0 {
+		val := make([]float64, 0, len(r.beats))
+		for _, p := range r.beats {
+			j := int(math.Round(p * 50))
+			if j >= 0 && j < len(o[0].data) {
+				val = append(val, float64(o[0].data[j]))
+			}
+		}
+		if len(val) > 0 {
+			sort.Float64s(val)
+			r.strength = 1 / (1 + math.Exp(-val[len(val)/2]))
+		}
+	}
+
 	const bins = 2049
 	const width = 960
 	f := 1 + len(a.l)/1024
@@ -249,6 +307,19 @@ func automix(t *api, dir string, a pcm) (analysis, error) {
 		return r, e
 	}
 	r.voice = make([]float64, f)
+	r.loud = make([]float64, f)
+	for j := range r.loud {
+		sum := 0.
+		n := 0
+		for i := max(0, j*1024-512); i < min(len(a.l), j*1024+512); i++ {
+			sum += float64(a.l[i])*float64(a.l[i]) + float64(a.r[i])*float64(a.r[i])
+			n += 2
+		}
+		if n > 0 {
+			r.loud[j] = math.Sqrt(sum / float64(n))
+		}
+	}
+
 	for j := 0; j < f; j++ {
 		var num, den float64
 		for c := 0; c < 2; c++ {

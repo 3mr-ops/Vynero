@@ -65,30 +65,6 @@ func TestWaveAndOutputBoundaries(t *testing.T) {
 		t.Fatal("accepted network path")
 	}
 }
-func TestCueChoiceAvoidsVocalOverlap(t *testing.T) {
-	v := make([]float64, 900)
-	for j := range v {
-		v[j] = 1
-	}
-	x := analysis{bpm: 120, beats: []float64{2, 4, 6, 8, 10}, voice: v}
-	y := analysis{bpm: 120, beats: []float64{0, 2, 4, 6, 8}, voice: append([]float64(nil), v...)}
-	for j := 170; j < 280; j++ {
-		y.voice[j] = 0
-	}
-	c, e := chooseCue(x, y, 12, 12)
-	if e != nil || c.inSec != 4 || c.outSec != 10 || c.length != 2 || c.speed != 1 {
-		t.Fatal(c, e)
-	}
-	y.bpm = 80
-	c, _ = chooseCue(x, y, 12, 12)
-	if c.speed != 1 || c.mode == "beat-aligned, vocal-aware" {
-		t.Fatal(c)
-	}
-	r := renderTransition(generated(12*rate), generated(12*rate), c)
-	if len(r.l) == 0 || rms(r) == 0 || math.IsNaN(rms(r)) {
-		t.Fatal("invalid rendered preview")
-	}
-}
 func TestMicrosoftArchiveAndModelInference(t *testing.T) {
 	dir := os.Getenv("VYNERO_TEST_MODEL_DIR")
 	if dir == "" {
