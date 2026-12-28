@@ -1,18 +1,18 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"crypto/sha256"
-	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 )
 
-//go:embed MODEL-NOTICES.txt
-var notices string
-
-func storeNotices(dir string) error {
+func storeNotices(dir, notices string) error {
+	if strings.TrimSpace(notices) == "" {
+		return errors.New("model license notice missing")
+	}
 	a := asset{file: "MODEL-NOTICES.txt", size: int64(len(notices)), hash: fmt.Sprintf("%x", sha256.Sum256([]byte(notices)))}
 	if verified(dir, a) {
 		return nil

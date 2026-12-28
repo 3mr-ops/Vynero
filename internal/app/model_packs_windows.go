@@ -39,11 +39,11 @@ func invokeModelWorker(ctx context.Context, args ...string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	worker := filepath.Join(filepath.Dir(exe), "vynero-models.exe")
+	worker, workerArgs := modelWorkerCommand(exe, args)
 	if _, err := os.Stat(worker); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(worker, args...)
+	cmd := exec.Command(worker, workerArgs...)
 	// The private/reused app profile redirects LOCALAPPDATA, but large,
 	// verified model packs are shared with the normal Vynero cache. Respect
 	// an explicit model directory (e.g. isolated offline smoke testing).

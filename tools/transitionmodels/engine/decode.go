@@ -1,6 +1,6 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"bytes"

@@ -1,7 +1,7 @@
 //go:build (windows || linux) && amd64
 
 // The optional model worker is independent of playback and never contacts a media service.
-package main
+package engine
 
 import (
 	"archive/zip"
@@ -206,7 +206,7 @@ func unpackRuntime(dir string, b []byte) error {
 	}
 	return nil
 }
-func install(ctx context.Context, dir, name string) error {
+func install(ctx context.Context, dir, name, notices string) error {
 	m, e := pack(name)
 	if e != nil {
 		return e
@@ -214,7 +214,7 @@ func install(ctx context.Context, dir, name string) error {
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		return e
 	}
-	if e = storeNotices(dir); e != nil {
+	if e = storeNotices(dir, notices); e != nil {
 		return e
 	}
 	if !runtimeReady(dir) {

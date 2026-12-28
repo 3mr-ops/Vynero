@@ -1,11 +1,12 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -36,7 +37,7 @@ func TestInvalidDownloadCannotReplaceVerifiedFile(t *testing.T) {
 func TestStatusNeverDownloadsOrCreatesCache(t *testing.T) {
 	d := filepath.Join(t.TempDir(), "no-cache")
 	t.Setenv("VYNERO_MODEL_DIR", d)
-	r, e := dispatch(context.Background(), []string{"status"})
+	r, e := dispatch(context.Background(), []string{"status"}, "")
 	if e != nil || !r.OK || r.Auto || r.Karaoke {
 		t.Fatal(r, e)
 	}
@@ -87,7 +88,7 @@ func TestMicrosoftArchiveAndModelInference(t *testing.T) {
 	}
 	t.Setenv("VYNERO_MODEL_DIR", dir)
 	for _, name := range []string{"automix", "karaoke"} {
-		r, e := dispatch(context.Background(), []string{"test", name})
+		r, e := dispatch(context.Background(), []string{"test", name}, "")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -100,5 +101,26 @@ func TestMicrosoftArchiveAndModelInference(t *testing.T) {
 		if name == "karaoke" && (r.Results["stems"] != 4 || r.Results["instrumentalRMS"].(float64) < .001) {
 			t.Fatal(r)
 		}
+	}
+}
+
+func TestOneShotEntryReturnsJSONWithoutOpeningProfile(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("VYNERO_MODEL_DIR", filepath.Join(root, "does-not-exist"))
+	for _, c := range []struct {
+		args []string
+		want int
+	}{{[]string{"status"}, 0}, {[]string{"status", "unexpected"}, 1}, {[]string{"unknown"}, 1}} {
+		var b bytes.Buffer
+		if n := Run(c.args, &b, "synthetic notice"); n != c.want {
+			t.Fatalf("exit %d, want %d", n, c.want)
+		}
+		var r response
+		if err := json.Unmarshal(b.Bytes(), &r); err != nil || r.OK != (c.want == 0) || r.Action != c.args[0] || r.Auto || r.Karaoke {
+			t.Fatalf("bad worker response %s err=%v", b.Bytes(), err)
+		}
+	}
+	if ds, err := os.ReadDir(root); err != nil || len(ds) != 0 {
+		t.Fatalf("empty status/test polluted disk: %v %v", ds, err)
 	}
 }

@@ -1,6 +1,6 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"context"
@@ -206,7 +206,7 @@ func TestDJActualONNXSegmentAndMetadata(t *testing.T) {
 	if e := writeNewWAV(b, syntheticPulse(116, 22, 11)); e != nil {
 		t.Fatal(e)
 	}
-	r, e := dispatch(context.Background(), []string{"mix-segment", a, b, w})
+	r, e := dispatch(context.Background(), []string{"mix-segment", a, b, w}, "")
 	if e != nil {
 		t.Fatal(e)
 	}

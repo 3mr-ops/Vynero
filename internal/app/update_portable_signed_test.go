@@ -18,11 +18,16 @@ import (
 // signing key. Never reuse it outside tests.
 func signedPortableFixture(t *testing.T, data []byte) (string, portableUpdateAsset) {
 	t.Helper()
+	return signedPortableFixtureVersion(t, data, "1.3.6")
+}
+func signedPortableFixtureVersion(t *testing.T, data []byte, version string) (string, portableUpdateAsset) {
+	t.Helper()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
 	pub := base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 	digest := sha256.Sum256(data)
-	asset := portableUpdateAsset{name: "Vynero-1.3.6-windows-x64.zip", url: officialWindowsBase + "v1.3.6/Vynero-1.3.6-windows-x64.zip", size: int64(len(data)), sha256: hex.EncodeToString(digest[:])}
-	msg, err := portableSignatureMessage("1.3.6", asset)
+	name := "Vynero-" + version + "-windows-x64.zip"
+	asset := portableUpdateAsset{name: name, url: officialWindowsBase + "v" + version + "/" + name, size: int64(len(data)), sha256: hex.EncodeToString(digest[:])}
+	msg, err := portableSignatureMessage(version, asset)
 	if err != nil {
 		t.Fatal(err)
 	}

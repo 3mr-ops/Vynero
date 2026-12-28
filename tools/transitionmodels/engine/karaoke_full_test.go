@@ -1,6 +1,6 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"context"
@@ -83,7 +83,7 @@ func TestFullKaraokeRealModel(t *testing.T) {
 	if e := writeNewWAV(src, generated(8*rate+rate/3)); e != nil {
 		t.Fatal(e)
 	}
-	r, e := dispatch(context.Background(), []string{"karaoke-full", src, dst})
+	r, e := dispatch(context.Background(), []string{"karaoke-full", src, dst}, "")
 	if e != nil || !r.OK || r.Results["frames"] != 8*rate+rate/3 {
 		t.Fatalf("full real model: %+v %v", r, e)
 	}

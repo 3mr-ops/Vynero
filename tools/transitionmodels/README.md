@@ -15,7 +15,7 @@ Sources: [BitChord v1.12](https://github.com/TeamBitChord/BitChord/releases/tag/
 
 ## CLI and app contract
 
-Place `vynero-models.exe` next to the private Windows app. Calls are one-shot, return a single JSON object to stdout; nonzero exit means failure. Bundled worker needs no network to check status or use installed models.
+Signed Windows releases start the same installed `Vynero.exe --vynero-local-model-worker <command>` as an isolated child; no additional executable is put in the portable installation. Private test builds still use `vynero-models.exe` beside the app. Calls are one-shot, return a single JSON object to stdout; nonzero exit means failure. Bundled worker needs no network to check status or use installed models.
 
 ```text
 vynero-models.exe status
@@ -38,9 +38,9 @@ Cache defaults to `%LOCALAPPDATA%\Vynero\ModelPacks\v1`, independent of the app 
 
 ```sh
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o vynero-models.exe ./tools/transitionmodels
-go test ./tools/transitionmodels
+go test ./tools/transitionmodels/...
 # Optional real-network-off smoke, with exact separately downloaded weights and CPU runtime staged locally
-VYNERO_TEST_MODEL_DIR=/absolute/fixture VYNERO_TEST_RUNTIME_ARCHIVE=/absolute/microsoft-wheel.whl go test -count=1 -v ./tools/transitionmodels
+VYNERO_TEST_MODEL_DIR=/absolute/fixture VYNERO_TEST_RUNTIME_ARCHIVE=/absolute/microsoft-wheel.whl go test -count=1 -v ./tools/transitionmodels/...
 ```
 
 The test directory on Linux must contain the pinned Intel/x64 Microsoft `libonnxruntime.so.1.23.2` and the three pinned BitChord model filenames. For Windows use the installed runtime DLLs plus accompanying license files. No system-installed ONNX runtime, custom providers, unreviewed DLL paths, or unknown graph format is accepted. MP3/FLAC use the project’s existing MyGo adapters with pin-verified codec dependencies, and their original licenses are in the root licenses folder. The library lookup uses an absolute file path; Windows resolves dependencies through System32. The ABI is the immutable v23 C vtable, with offsets derived from Microsoft's officially released headers. Developer tests validate archive extraction, corrupted downloads, absent packs, forbidden network inputs, output collision safety, cue selection, model output shape and actual synthetic inference.

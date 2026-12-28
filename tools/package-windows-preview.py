@@ -222,6 +222,9 @@ def package(args) -> dict:
                 actual_oid = hashlib.sha1(f"blob {len(blob)}\0".encode() + blob, usedforsecurity=False).hexdigest()
                 require(actual_oid == oid, f"source archive differs from Git blob: {path}")
             package_files = {path: source_zip.read(prefix + path) for path in notice_paths}
+            model_notice = source_zip.read(prefix + "tools/transitionmodels/MODEL-NOTICES.txt")
+            require("licenses/MODEL-NOTICES.txt" not in package_files, "duplicate model notice")
+            package_files["licenses/MODEL-NOTICES.txt"] = model_notice
             package_files[notice_name] = preview_txt.encode("utf-8")
             package_files[exe_name] = payload
             # A future signed portable updater verifies its old and new
@@ -236,6 +239,12 @@ def package(args) -> dict:
                 require(outzip.testzip() is None and len(outzip.namelist()) == len(package_files),
                         "portable archive integrity failed")
                 require(outzip.read(exe_name) == payload, "portable executable differs")
+                if not preview:
+                    # Compatibility contract baked into already distributed 1.3.12.
+                    require({p.split("/")[0] for p in outzip.namelist()} ==
+                            {exe_name, notice_name, "LICENSE", "SOURCE-PROVENANCE.md", "licenses", ".vynero-package.json"},
+                            "portable package is not compatible with existing signed updater")
+                    require(outzip.read("licenses/MODEL-NOTICES.txt") == model_notice, "model notice differs")
                 for path in notice_paths:
                     require(outzip.read(path) == source_zip.read(prefix + path), f"portable notice differs: {path}")
         assets = [file_record(binary), file_record(source)]

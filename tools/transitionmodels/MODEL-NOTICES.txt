@@ -1,4 +1,4 @@
-Vynero optional transition models (private test)
+Vynero optional transition models
 Model binaries are not included with the app. A user-initiated download retrieves
 the precise artifacts from https://github.com/TeamBitChord/BitChord/releases/tag/v1.12 .
 BitChord / Orchard upstream export and integration credit: TeamBitChord / Kushagra

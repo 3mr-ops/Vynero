@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-func inventoryFixture(t *testing.T, version string) (map[string][]byte, []byte) {
+func inventoryFixture(t *testing.T, version string, extras ...string) (map[string][]byte, []byte) {
 	t.Helper()
 	files := map[string][]byte{}
 	inv := portableInventory{Version: version, Files: map[string]string{}}
-	for _, name := range []string{"Vynero.exe", "LICENSE", "RELEASE.txt", "SOURCE-PROVENANCE.md", "licenses/NOTICE.txt"} {
+	for _, name := range append([]string{"Vynero.exe", "LICENSE", "RELEASE.txt", "SOURCE-PROVENANCE.md", "licenses/NOTICE.txt"}, extras...) {
 		data := []byte("inert " + version + " " + name)
 		files[name] = data
 		sum := sha256.Sum256(data)
@@ -136,5 +136,49 @@ func TestSignedPortableUserConfirmationAndFailureFallback(t *testing.T) {
 		} else if *relaunched != 1 || a.upd.stage != updateReady || !a.upd.portableInstalled {
 			t.Fatal("success did not request ordinary relaunch")
 		}
+	}
+}
+
+// The portable 1.3.12 stager, inventory parser and swap allowlist are frozen on
+// users' PCs. More notices inside licenses/ are supported; a sibling worker
+// or tools/ directory is not, even for an otherwise valid signed archive.
+func TestLocalModelReleaseFits1312Updater(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		extras []string
+		ok     bool
+	}{
+		{"embedded worker", []string{"licenses/MODEL-NOTICES.txt", "licenses/font/new-font.txt"}, true},
+		{"sibling worker", []string{"vynero-models.exe"}, false},
+		{"tool directory", []string{"tools/transitionmodels/MODEL-NOTICES.txt"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := filepath.Join(t.TempDir(), "Vynero")
+			files, _ := inventoryFixture(t, "1.3.12")
+			for name, b := range files {
+				path := filepath.Join(target, filepath.FromSlash(name))
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, b, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, zip := inventoryFixture(t, "1.3.13", tc.extras...)
+			pub, asset := signedPortableFixtureVersion(t, zip, "1.3.13")
+			asset.download = func(_ context.Context, path string, _ func(int64, int64)) error { return os.WriteFile(path, zip, 0600) }
+			touched := false
+			r := &release{Version: "1.3.13", portable: &asset}
+			err := installVerifiedPortable(context.Background(), filepath.Join(target, "Vynero.exe"), "1.3.12", pub, r, func(stage string) error {
+				touched = true
+				return verifyPortableInventory(stage, "1.3.13")
+			}, nil)
+			if (err == nil) != tc.ok || touched != tc.ok {
+				t.Fatalf("err=%v reached swap=%v wanted %v", err, touched, tc.ok)
+			}
+			if err := verifyPortableInventory(target, "1.3.12"); err != nil {
+				t.Fatalf("prior installation changed: %v", err)
+			}
+		})
 	}
 }

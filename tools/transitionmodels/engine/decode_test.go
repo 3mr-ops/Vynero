@@ -1,6 +1,6 @@
 //go:build (windows || linux) && amd64
 
-package main
+package engine
 
 import (
 	"encoding/binary"
@@ -86,7 +86,7 @@ func TestLocalPCMFormats(t *testing.T) {
 }
 func TestLocalCompressedFormats(t *testing.T) {
 	for _, name := range []string{"synthetic-tone.flac", "synthetic-tone.mp3"} {
-		p, e := filepath.Abs(filepath.Join("testdata", name))
+		p, e := filepath.Abs(filepath.Join("..", "testdata", name))
 		if e != nil {
 			t.Fatal(e)
 		}
