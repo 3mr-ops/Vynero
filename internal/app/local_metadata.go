@@ -312,7 +312,7 @@ func (s *localDetailsEdit) featuredArtistInputs(c *ui.Context, muted ui.Color) {
 	remove := -1
 	for i := range s.draft.FeaturedArtists {
 		value := &s.draft.FeaturedArtists[i]
-		ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c.Key("featured-row-" + strconv.Itoa(i))).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, l10n.T("Featured artist")).FontSize(13).Width(128).TextColor(muted)
 			s.tagInput(c.Key("name"), "Featured artist", value, 300).Label(l10n.T("Featured artist")).Grow(1).MinWidth(0).Disabled(s.busy)
 			if motionButton(c.Key("remove"), l10n.T("Remove")).Label(l10n.T("Remove featured artist") + " " + *value).Disabled(s.busy).Clicked() {

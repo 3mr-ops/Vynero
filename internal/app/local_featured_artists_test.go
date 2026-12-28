@@ -18,7 +18,7 @@ func TestLocalFeaturedArtistEditingUI(t *testing.T) {
 			a := newTestApp()
 			a.settings = defaultSettings()
 			a.localFiles.songs = []localSong{
-				{id: 1, path: "song.wav", meta: localmeta.Track{Key: "one", Details: localmeta.Details{Artist: "Main & Co."}}},
+				{id: 1, path: "song.wav", meta: localmeta.Track{Key: "one", Details: localmeta.Details{Artist: "Main & Co.", Credits: []localmeta.Credit{{Role: "Writer", Name: "Other"}}}}},
 				{id: 2, path: "other.wav", meta: localmeta.Track{Details: localmeta.Details{Artist: "Primary", FeaturedArtists: []string{"Guest & Friends", "فيروز"}}}},
 			}
 			a.openLocalDetails("local:1")
