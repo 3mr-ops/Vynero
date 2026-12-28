@@ -163,6 +163,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	pl := a.playbackPlayer()
 	tr := pl.Current()
 	w, h := c.Size()
+	a.syncNoLyricsReader()
 	source := a.trackArtworkSource(tr)
 	wash := a.immersiveArtwork()
 	var art, shown *artwork
@@ -362,7 +363,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 }
 
 func (a *app) immersiveArtwork() bool {
-	return a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" &&
+	return (a.npPane == paneLyrics || a.npPane == paneQueue && a.npLyricsMissing) && a.lyricsVisualizerMode() == "artwork-wash" &&
 		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
@@ -379,7 +380,15 @@ func (a *app) nowPlayingArtworkWash(c *ui.Context, width float32) {
 	if c.Direction() == ui.RightToLeft {
 		angle = 270
 	}
-	ui.Box(c.Key("artwork-wash")).Absolute().Start(0).Top(0).Bottom(0).Width(artWidth).PassThrough().
+	wash := ui.Box(c.Key("artwork-wash")).Absolute().Top(0).Bottom(0).Width(artWidth).PassThrough()
+	start := float32(0)
+	if a.noLyricsReaderHidden() {
+		start = max(0, (width-artWidth)/2)
+	}
+	if !c.Preferences().ReduceMotion && !c.WindowHidden() {
+		start = wash.AnimateTo("center-offset", start, npReaderMotion)
+	}
+	wash.Start(start).
 		MaskLinearGradient(ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
 			{Color: white, At: 0},
 			{Color: white, At: 0.54},
@@ -561,7 +570,9 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			metadataTop, metadataBottom = 14, 11
 			transportTop, transportBottom = 9, 10
 		}
-		ui.Row(c).Grow(1).Padding(0, inset, 44, inset).Gap(gap).AlignItems(ui.Stretch).Children(func() {
+		split := ui.Row(c).Grow(1).Padding(0, inset, 44, inset).AlignItems(ui.Stretch)
+		readerFraction := a.sideReaderMotion(c, split, gap)
+		split.Children(func() {
 			var coverTop float32
 			controls := ui.Column(c).Width(side).Justify(ui.Center).Gap(0)
 			if pixel {
@@ -664,53 +675,55 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				}
 			})
 
-			pane := ui.Column(c.Key("pane")).Grow(1).Basis(0).MinWidth(0)
-			pane.Children(func() {
-				// The pane starts level with the cover beside it.
-				b := pane.LayoutBounds()
-				if immersive {
-					// The artwork extends behind the header and does not anchor the lyrics.
-				} else if b.H > 0 && coverTop > 0 {
-					if top := max(0, coverTop-b.Y); top != a.npPaneTop {
-						a.npPaneTop = top
-						c.AnimationFrame()
-					}
-				} else {
-					c.AnimationFrame() // not laid out yet: the next frame places it
-				}
-				if !immersive {
-					ui.Box(c).Height(a.npPaneTop)
-				} else {
-					ui.Box(c).Height(12)
-				}
-				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
-					if a.npPane == paneLyrics {
-						lyricsView := ui.Column(c.Key("lyric-window")).Grow(1).MinHeight(0)
-						if a.pal.liquidGlassSelected() {
-							a.liquidSurface(lyricsView.Clip(), a.pal.sidebar, 23, liquidTile)
-							if immersive {
-								lyricsView.Padding(18, 20, 0, 20)
-							}
-						} else if pixel {
-							a.pixelFrame(c, lyricsView, a.pal.identity.nowPlaying, true).Clip()
-						} else if immersive {
-							lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
-								Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
+			a.sideReader(c, readerFraction, max(0, w-2*inset-side-gap), func() {
+				pane := ui.Column(c.Key("pane")).Grow(1).Basis(0).MinWidth(0)
+				pane.Children(func() {
+					// The pane starts level with the cover beside it.
+					b := pane.LayoutBounds()
+					if immersive {
+						// The artwork extends behind the header and does not anchor the lyrics.
+					} else if b.H > 0 && coverTop > 0 {
+						if top := max(0, coverTop-b.Y); top != a.npPaneTop {
+							a.npPaneTop = top
+							c.AnimationFrame()
 						}
-						lyricsView.Children(func() {
-							a.lyricsPane(c, tr, h)
-							lines, _ := a.playbackPlayer().Lyrics()
-							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() && !pixel {
-								drawLyricEdge(c, min(104, h*0.16), true)
-								drawLyricEdge(c, min(166, h*0.25), false)
-							}
-						})
-					} else if pixel {
-						a.pixelFrame(c, ui.Column(c.Key("pixel-queue-readout")).Grow(1).MinHeight(0), a.pal.identity.nowPlaying, true).
-							Children(func() { a.queuePane(c) })
 					} else {
-						a.queuePane(c)
+						c.AnimationFrame() // not laid out yet: the next frame places it
 					}
+					if !immersive {
+						ui.Box(c).Height(a.npPaneTop)
+					} else {
+						ui.Box(c).Height(12)
+					}
+					ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Transition(nowPlayingPaneTransition).Children(func() {
+						if a.npPane == paneLyrics {
+							lyricsView := ui.Column(c.Key("lyric-window")).Grow(1).MinHeight(0)
+							if a.pal.liquidGlassSelected() {
+								a.liquidSurface(lyricsView.Clip(), a.pal.sidebar, 23, liquidTile)
+								if immersive {
+									lyricsView.Padding(18, 20, 0, 20)
+								}
+							} else if pixel {
+								a.pixelFrame(c, lyricsView, a.pal.identity.nowPlaying, true).Clip()
+							} else if immersive {
+								lyricsView.Padding(18, 20, 0, 20).Radius(19).Clip().
+									Material(glass.Glass{Style: glass.Regular, Tint: ui.Hex("#17131f").Alpha(0.32)})
+							}
+							lyricsView.Children(func() {
+								a.lyricsPane(c, tr, h)
+								lines, _ := a.playbackPlayer().Lyrics()
+								if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() && !pixel {
+									drawLyricEdge(c, min(104, h*0.16), true)
+									drawLyricEdge(c, min(166, h*0.25), false)
+								}
+							})
+						} else if pixel {
+							a.pixelFrame(c, ui.Column(c.Key("pixel-queue-readout")).Grow(1).MinHeight(0), a.pal.identity.nowPlaying, true).
+								Children(func() { a.queuePane(c) })
+						} else {
+							a.queuePane(c)
+						}
+					})
 				})
 			})
 		})
@@ -791,6 +804,10 @@ func (a *app) paneTabs(c *ui.Context, width float32) {
 		return
 	}
 	for _, tab := range []int{paneLyrics, paneStage, paneQueue} {
+		if tab == paneQueue && a.npLyricsMissing && (a.npPane == paneLyrics || a.npPane == paneQueue) && !a.playbackPlayer().ShowsVideo() {
+			a.noLyricsQueueToggle(c.Key("side-queue"))
+			continue
+		}
 		a.paneTab(c, tab, labels[tab], width)
 	}
 }
@@ -990,6 +1007,11 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 	pl := a.playbackPlayer()
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
+		// The outgoing side surface may still be fading. Do not flash an
+		// unavailable message while its panel is being dismissed.
+		if a.noLyricsReaderHidden() && !a.portraitShowing && a.lyricsVisualizerMode() != coverCarouselMode && !a.materialExpandedDefault() {
+			return
+		}
 		col := ui.Column(c).Grow(1)
 		if loaded {
 			col.Center()

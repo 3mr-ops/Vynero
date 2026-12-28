@@ -401,7 +401,8 @@ func (a *app) jewelPlayTrack(book jewelBooklet, index int) {
 func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	d := jewelCaseColors(tint, c.Preferences())
 	l := jewelCaseLayout(w, h)
-	body := ui.Row(c.Key("jewel-case-content")).Grow(1).MinHeight(0).Width(l.width).AlignSelf(ui.Center).Gap(l.gap).Padding(12, 0, 0, 0).AlignItems(ui.Stretch)
+	body := ui.Row(c.Key("jewel-case-content")).Grow(1).MinHeight(0).Width(l.width).AlignSelf(ui.Center).Padding(12, 0, 0, 0).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, body, l.gap)
 	choice := ui.Local(body, "jewel-book-choice", func() jewelBookChoiceState { return jewelBookChoiceState{} })
 	presentation := a.jewelPresentation(c, tr)
 	context := presentation.scope
@@ -424,7 +425,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 		}
 	}
 	body.Children(func() {
-		stage := ui.Column(c.Key("jewel-stage")).Grow(1).Basis(0).MinWidth(0).Center().Gap(14).Clip()
+		stage := ui.Column(c.Key("jewel-stage")).Width(l.width - l.reader - l.gap).Shrink(0).MinWidth(0).Center().Gap(14).Clip()
 		rasters := ui.Local(stage, "jewel-stack-motion", func() jewelStackMotion { return jewelStackMotion{} })
 		seen := ui.Local(stage, "jewel-visible-prints", func() jewelVisiblePrints { return jewelVisiblePrints{} })
 		if !d.solid {
@@ -450,7 +451,7 @@ func (a *app) jewelCaseContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 				a.jewelTray(c, tr, art, d, l.side)
 			})
 		})
-		a.jewelCompanionCard(c, tr, book, d, l, h)
+		a.sideReader(c, f, l.reader, func() { a.jewelCompanionCard(c, tr, book, d, l, h) })
 	})
 	a.jewelFloatingDock(c, tr, tint, d, l.width)
 }

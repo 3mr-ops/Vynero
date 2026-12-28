@@ -31,6 +31,10 @@ func (p *Player) SetLyrics(lines []lyrics.Line) {
 	p.lyrics, p.lyricsLoaded = lines, true
 }
 
+// SetLyricsPending represents the interval after a new track begins but
+// before its asynchronous lyric lookup has returned.
+func (p *Player) SetLyricsPending() { p.lyrics, p.lyricsLoaded = nil, false }
+
 // Hold makes the player play at pos with nothing to play: its position
 // stays there.
 func (p *Player) Hold(pos time.Duration) {

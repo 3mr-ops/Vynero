@@ -92,6 +92,9 @@ func (a *app) jewelPaneButtons(c *ui.Context, d jewelTones) {
 			b.Background(d.shine.Alpha(.14))
 		}
 		if b.Clicked() {
+			if pane == paneQueue && on && a.npLyricsMissing {
+				pane = paneLyrics
+			}
 			a.jewelSwitchPane(pane)
 		}
 	}
@@ -99,7 +102,7 @@ func (a *app) jewelPaneButtons(c *ui.Context, d jewelTones) {
 
 func (a *app) jewelCompanionCard(c *ui.Context, tr *spotify.Track, book jewelBooklet, d jewelTones, l jewelLayout, h float32) {
 	margin := min(50, max(17, h*.045))
-	reader := ui.Column(c.Key("jewel-companion")).Width(l.reader).Shrink(0).MinHeight(0).Margin(margin, 0, margin, 0).
+	reader := ui.Column(c.Key("jewel-companion")).Width(l.reader).Grow(1).MinHeight(0).Margin(margin, 0, margin, 0).
 		Padding(13, 14, 13, 14).Gap(6).Clip()
 	jewelFloatingSurface(reader, d, 24).Children(func() {
 		q := a.playbackPlayer().Queue()

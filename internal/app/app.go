@@ -240,6 +240,7 @@ type app struct {
 	npMaterialFlightRect ui.Rect    // actual screen-space artwork flight for geometry proof
 	npDockTrack          ui.Handle  // track button when that dock deliberately hides its artwork
 	npPane               int        // paneLyrics, paneQueue, paneStage or paneMaterialCover
+	npLyricsMissing      bool       // last definitive side-reader availability
 	npPaneTop            float32    // how far the cover beside the pane starts below its top
 	portraitMinimum      bool
 	portraitCompact      bool

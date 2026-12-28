@@ -67,7 +67,9 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		reserved += 20
 	}
 	side := max(130, min(left-40, h-reserved))
-	ui.Row(c.Key("material-player")).Grow(1).MinHeight(0).Padding(6, inset, 15, inset).Gap(12).AlignItems(ui.Stretch).Children(func() {
+	split := ui.Row(c.Key("material-player")).Grow(1).MinHeight(0).Padding(6, inset, 15, inset).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, split, 12)
+	split.Children(func() {
 		deck := ui.Column(c.Key("tonal-deck")).Width(left).MinHeight(0).Padding(12, 18, 12, 18).Radius(30).Background(d.surface).TextColor(d.ink)
 		if c.Preferences().HighContrast {
 			deck.Border(1, d.ink)
@@ -167,25 +169,27 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				})
 			})
 		})
-		pane := ui.Column(c.Key("tonal-pane")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(28).Clip().Background(d.bed).Padding(14, 18, 8, 18)
-		if c.Preferences().HighContrast {
-			pane.Border(1, white)
-		}
-		pane.Children(func() {
-			label := lyricsName(tr)
-			if a.npPane == paneQueue {
-				label = l10n.T("Up next")
+		a.sideReader(c, f, w-2*inset-left-12, func() {
+			pane := ui.Column(c.Key("tonal-pane")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(28).Clip().Background(d.bed).Padding(14, 18, 8, 18)
+			if c.Preferences().HighContrast {
+				pane.Border(1, white)
 			}
-			ui.Row(c).Height(28).AlignItems(ui.Center).Gap(9).Children(func() {
-				ui.Box(c).Width(20).Height(5).Radius(3).Background(d.primary.Mix(white, .4))
-				ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(white.Alpha(.92))
-			})
-			ui.Column(c.Key(a.npPane)).MinHeight(0).Grow(1).Children(func() {
+			pane.Children(func() {
+				label := lyricsName(tr)
 				if a.npPane == paneQueue {
-					a.queuePane(c)
-				} else {
-					a.lyricsPane(c, tr, h)
+					label = l10n.T("Up next")
 				}
+				ui.Row(c).Height(28).AlignItems(ui.Center).Gap(9).Children(func() {
+					ui.Box(c).Width(20).Height(5).Radius(3).Background(d.primary.Mix(white, .4))
+					ui.Text(c, label).FontSize(13).FontWeight(650).TextColor(white.Alpha(.92))
+				})
+				ui.Column(c.Key(a.npPane)).MinHeight(0).Grow(1).Children(func() {
+					if a.npPane == paneQueue {
+						a.queuePane(c)
+					} else {
+						a.lyricsPane(c, tr, h)
+					}
+				})
 			})
 		})
 	})

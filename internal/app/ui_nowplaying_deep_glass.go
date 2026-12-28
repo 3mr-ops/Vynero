@@ -169,6 +169,7 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 	artSize := min(390, max(112, min(leadW-84, h-344)))
 	stage := ui.Row(c.Key("deep-glass-main")).Grow(1).MinHeight(0).Width(stageW).AlignSelf(ui.Center).
 		Margin(9, 0, 0, 0).AlignItems(ui.Stretch).Clip()
+	f := a.sideReaderMotion(c, stage, 0)
 	d.surface(stage, c.Direction(), 29, false).Children(func() {
 		left := ui.Column(c.Key("deep-glass-art-stack")).Width(leadW).Shrink(0).MinHeight(0).
 			Padding(12, 26).Gap(15).AlignItems(ui.Center).Justify(ui.Center)
@@ -187,29 +188,31 @@ func (a *app) deepGlassContent(c *ui.Context, tr *spotify.Track, art *artwork, t
 			})
 			a.deepGlassTrack(c.Key("track-info"), tr, d, min(leadW-52, artSize+2*lensPad))
 		})
-		ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 22, 0, 21).
-			Children(func() {
-				label := l10n.T("Up next")
-				if a.npPane == paneLyrics {
-					label = lyricsName(tr)
-				}
-				ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
-						PassThrough().AccessHidden(true)
-					ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
-						SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
-				})
-				ui.Divider(c.Key("readout-rule")).Background(d.rim)
-				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+		a.sideReader(c, f, stageW-leadW, func() {
+			ui.Column(c.Key("deep-glass-readout")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(15, 22, 0, 21).
+				Children(func() {
+					label := l10n.T("Up next")
 					if a.npPane == paneLyrics {
-						// The static folio reader keeps line hierarchy and keyboard focus
-						// without scaling letters up over their neighbors.
-						a.lyricsPaneStyled(c, tr, h, true)
-					} else {
-						a.queuePane(c)
+						label = lyricsName(tr)
 					}
+					ui.Row(c.Key("readout-heading")).Height(29).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Box(c.Key("readout-light")).Size(5, 5).Radius(2.5).Shrink(0).Background(d.action).
+							PassThrough().AccessHidden(true)
+						ui.Text(c.Key("readout-label"), label).FontSize(13).FontWeight(680).TextColor(d.ink).
+							SingleLine().MinWidth(0).Role(ui.RoleHeading).Level(2)
+					})
+					ui.Divider(c.Key("readout-rule")).Background(d.rim)
+					ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Padding(4, 0, 0, 0).Clip().Children(func() {
+						if a.npPane == paneLyrics {
+							// The static folio reader keeps line hierarchy and keyboard focus
+							// without scaling letters up over their neighbors.
+							a.lyricsPaneStyled(c, tr, h, true)
+						} else {
+							a.queuePane(c)
+						}
+					})
 				})
-			})
+		})
 	})
 	a.deepGlassDock(c.Key("deep-glass-dock"), tr, tint, d, stageW)
 }

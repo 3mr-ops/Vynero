@@ -21,6 +21,7 @@ func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.
 	media := min(365, max(213, w*.34))
 	cover := max(95, min(media-38, h-329))
 	outer := ui.Row(c.Key("workstation-player")).Grow(1).MinHeight(0).Padding(7, inset, 3, inset).Gap(12).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, outer, 12)
 	outer.Children(func() {
 		machine := ui.Column(c.Key("workstation-cd")).Width(media).Shrink(0).Padding(7).Gap(8)
 		a.y2kWindow(c, machine, p.identity.raised).Children(func() {
@@ -41,25 +42,27 @@ func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.
 
 			})
 		})
-		reader := a.y2kWindow(c, ui.Column(c.Key("workstation-reader")).Grow(1).MinWidth(0).MinHeight(0).Padding(7).Gap(7), p.identity.raised)
-		reader.Children(func() {
-			paneName, key, icon := lyricsName(tr), y2kAqua, iconLyrics
-			if a.npPane == paneQueue {
-				paneName, key, icon = l10n.T("Up next"), y2kLime, iconQueue
-			}
-			a.y2kTitleBar(c.Key("workstation-lyrics-caption"), paneName, key, icon, func() {
-				if a.npPane == paneLyrics {
-					if iconButton(c.Key("fullscreen"), iconFullScreen, 16, p.text, l10n.T("Full screen")).Clicked() {
-						a.toggleLyricsFullScreen()
-					}
-				}
-			})
-			ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).FillWidth().Clip().Radius(3).Background(p.identity.nowPlaying).Padding(9).Children(func() {
+		a.sideReader(c, f, w-2*inset-media-12, func() {
+			reader := a.y2kWindow(c, ui.Column(c.Key("workstation-reader")).Grow(1).MinWidth(0).MinHeight(0).Padding(7).Gap(7), p.identity.raised)
+			reader.Children(func() {
+				paneName, key, icon := lyricsName(tr), y2kAqua, iconLyrics
 				if a.npPane == paneQueue {
-					a.queuePane(c)
-				} else {
-					a.lyricsPaneStyled(c, tr, h, !tr.Episode)
+					paneName, key, icon = l10n.T("Up next"), y2kLime, iconQueue
 				}
+				a.y2kTitleBar(c.Key("workstation-lyrics-caption"), paneName, key, icon, func() {
+					if a.npPane == paneLyrics {
+						if iconButton(c.Key("fullscreen"), iconFullScreen, 16, p.text, l10n.T("Full screen")).Clicked() {
+							a.toggleLyricsFullScreen()
+						}
+					}
+				})
+				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).FillWidth().Clip().Radius(3).Background(p.identity.nowPlaying).Padding(9).Children(func() {
+					if a.npPane == paneQueue {
+						a.queuePane(c)
+					} else {
+						a.lyricsPaneStyled(c, tr, h, !tr.Episode)
+					}
+				})
 			})
 		})
 	})

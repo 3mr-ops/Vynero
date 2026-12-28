@@ -75,7 +75,9 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 	p := a.pal
 	width := max(240, min(460, min(w*.37, (h-188)*.75)))
 	inset := min(26, w*.032)
-	ui.Row(c.Key("liquid-chrome-reader")).Grow(1).MinHeight(0).Padding(8, inset, 3, inset).Gap(12).AlignItems(ui.Stretch).Children(func() {
+	split := ui.Row(c.Key("liquid-chrome-reader")).Grow(1).MinHeight(0).Padding(8, inset, 3, inset).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, split, 12)
+	split.Children(func() {
 		ui.Column(c.Key("sleeve")).Width(width).MinHeight(0).Shrink(0).Justify(ui.Center).Gap(5).Children(func() {
 			a.chromeLiquidSleeve(c.Key("deck"), tr, art, width)
 			ui.Row(c.Key("track-byline")).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
@@ -90,31 +92,33 @@ func (a *app) chromePlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 				a.nowPlayingSongMenu(c.Key("more"), tr, 15, p.muted, tint)
 			})
 		})
-		pane := ui.Column(c.Key("matte-reader")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(11).Gap(6).
-			Clip().Radius(18).Border(1, p.hairline).Background(p.sidebar)
-		if c.Preferences().HighContrast {
-			pane.Border(2, p.text)
-		}
-		chromeTrim(pane, 18, c.Preferences().HighContrast)
-		pane.Children(func() {
-			ui.Row(c.Key("panel-heading")).MinHeight(36).AlignItems(ui.Center).Gap(7).Children(func() {
-				label := l10n.T("Up next")
-				if a.npPane == paneLyrics {
-					label = lyricsName(tr)
-				}
-				ui.Text(c, label).FontSize(18).FontWeight(700).TextColor(p.text).Grow(1).Role(ui.RoleHeading).Level(2)
-				if a.npPane == paneLyrics {
-					if iconButton(c.Key("full"), iconFullScreen, 16, p.text, l10n.T("Full screen")).Clicked() {
-						a.toggleLyricsFullScreen()
+		a.sideReader(c, f, w-2*inset-width-12, func() {
+			pane := ui.Column(c.Key("matte-reader")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Padding(11).Gap(6).
+				Clip().Radius(18).Border(1, p.hairline).Background(p.sidebar)
+			if c.Preferences().HighContrast {
+				pane.Border(2, p.text)
+			}
+			chromeTrim(pane, 18, c.Preferences().HighContrast)
+			pane.Children(func() {
+				ui.Row(c.Key("panel-heading")).MinHeight(36).AlignItems(ui.Center).Gap(7).Children(func() {
+					label := l10n.T("Up next")
+					if a.npPane == paneLyrics {
+						label = lyricsName(tr)
 					}
-				}
-			})
-			ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Children(func() {
-				if a.npPane == paneQueue {
-					a.queuePane(c)
-				} else {
-					a.lyricsPaneStyled(c, tr, h, !tr.Episode)
-				}
+					ui.Text(c, label).FontSize(18).FontWeight(700).TextColor(p.text).Grow(1).Role(ui.RoleHeading).Level(2)
+					if a.npPane == paneLyrics {
+						if iconButton(c.Key("full"), iconFullScreen, 16, p.text, l10n.T("Full screen")).Clicked() {
+							a.toggleLyricsFullScreen()
+						}
+					}
+				})
+				ui.Column(c.Key(a.npPane)).Grow(1).MinHeight(0).Children(func() {
+					if a.npPane == paneQueue {
+						a.queuePane(c)
+					} else {
+						a.lyricsPaneStyled(c, tr, h, !tr.Episode)
+					}
+				})
 			})
 		})
 	})

@@ -77,10 +77,18 @@ func (a *app) signalPlayerContent(c *ui.Context, tr *spotify.Track, art *artwork
 	inset := min(60, w*.039)
 	posterWidth := min(360, w*.31)
 	albumSize := min(posterWidth-48, h-345)
-	ui.Row(c.Key("signal-player-grid")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).Gap(14).
-		AlignItems(ui.Stretch).Children(func() {
-		a.signalPlayerReadout(c, tr, h, s)
-		a.signalPlayerPoster(c, tr, art, tint, posterWidth, albumSize, s)
+	split := ui.Row(c.Key("signal-player-grid")).Grow(1).MinHeight(0).Padding(12, inset, 14, inset).AlignItems(ui.Stretch)
+	f := a.sideReaderMotion(c, split, 14)
+	split.Children(func() {
+		reader := func() { a.sideReader(c, f, w-2*inset-posterWidth-14, func() { a.signalPlayerReadout(c, tr, h, s) }) }
+		poster := func() { a.signalPlayerPoster(c, tr, art, tint, posterWidth, albumSize, s) }
+		if a.npLyricsMissing {
+			poster()
+			reader()
+		} else {
+			reader()
+			poster()
+		}
 	})
 	a.signalPlayerDock(c, tint, inset, s)
 }
