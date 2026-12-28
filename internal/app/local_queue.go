@@ -681,6 +681,9 @@ func (a *app) localFilesPage(c *ui.Context) {
 		ui.Text(c, l10n.Count("songCount", len(view))).Margin(12, 0, 6, 0).FontSize(12).TextColor(p.muted)
 		if len(view) == 0 {
 			msg := "Choose local songs to get started."
+			if list != nil && q.localList(list.ID) != nil {
+				msg = "Add songs from your local library to this playlist."
+			}
 			if a.localSearchActive() {
 				msg = "No matching local songs."
 			}

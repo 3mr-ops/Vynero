@@ -109,19 +109,17 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if list == nil || list.Name != "Practice" {
 		t.Fatal("playlist not created via UI")
 	}
-	for _, name := range []string{"bravo", "charlie"} {
-		sw, ok := v.AccessByRole(ui.RoleSwitch, name)
-		if !ok {
-			t.Fatalf("no membership switch for %s", name)
-		}
-		v.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
-		v.Frame()
+	if q.catalog.editing != "" {
+		t.Fatal("creation forced the picker open")
 	}
+	click(t, v, "Add songs")
+	for _, name := range []string{"bravo", "charlie"} {
+		click(t, v, "Add to playlist: "+name)
+	}
+	click(t, v, "Done")
 	if len(list.Paths) != 2 {
 		t.Fatalf("membership %+v", list.Paths)
 	}
-	click(t, v, "Library options")
-	click(t, v, "Edit playlist songs")
 	click(t, v, "Play playlist")
 	if q.limit() != 2 || len(a.playbackPlayer().Queue()) != 2 {
 		t.Fatal("playlist playback includes other songs")
@@ -153,14 +151,11 @@ func TestLocalCatalogLibraryEntryUI(t *testing.T) {
 	if saved == nil || saved.Name != "Offline mix" || len(saved.Paths) != 2 || len(b.localFiles.songs) != 3 || b.localFiles.catalog.sort != "artist" {
 		t.Fatalf("reopened catalog: %+v", saved)
 	}
-	click(t, v, "Library options")
-	click(t, v, "Edit playlist songs")
-	sw, ok := v.AccessByRole(ui.RoleSwitch, "bravo")
-	if !ok {
-		t.Fatal("edit missing")
+	if err := v.RightClick("bravo"); err != nil {
+		t.Fatal(err)
 	}
-	v.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
 	v.Frame()
+	click(t, v, "Remove from this playlist")
 	if len(list.Paths) != 1 || q.limit() != 2 {
 		t.Fatal("editing playlist interrupted the playing snapshot")
 	}

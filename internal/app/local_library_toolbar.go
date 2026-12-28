@@ -56,13 +56,6 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 				m.Separator()
 			}
 			if list != nil && q.localList(list.ID) != nil {
-				if m.Item(l10n.T("Edit playlist songs")).Icon(a.menuIcon(iconNote)).Chosen() {
-					if q.catalog.editing == list.ID {
-						q.catalog.editing = ""
-					} else {
-						q.catalog.editing = list.ID
-					}
-				}
 				if m.Item(l10n.T("Rename playlist")).Icon(a.menuIcon(iconEdit)).Chosen() {
 					q.catalog.dialog, q.catalog.draft = "rename", list.Name
 				}

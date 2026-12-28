@@ -535,7 +535,6 @@ func scanLocalFolder(root string, known map[string]bool, room int) ([]string, bo
 
 func (a *app) localCatalogControls(c *ui.Context, list *localPlaylist) {
 	q := &a.localFiles
-	st := &q.catalog
 	if list == nil {
 		return
 	}
@@ -550,30 +549,21 @@ func (a *app) localCatalogControls(c *ui.Context, list *localPlaylist) {
 		if motionButton(c.Key("shuffle-list"), l10n.T(shuffle)).Disabled(len(list.Paths) == 0 || q.mixing).Clicked() {
 			a.playLocalView(list, -1, true)
 		}
+		if q.localList(list.ID) != nil && motionButton(c.Key("add-songs"), l10n.T("Add songs")).Clicked() {
+			q.catalog.editing = list.ID
+		}
 	})
-	if list != nil && st.editing == list.ID {
-		ui.Text(c, l10n.T("Choose songs for this playlist")).FontWeight(650)
-		ui.Scroll(c.Key("edit-local-members")).MaxHeight(230).Gap(4).Children(func() {
-			active := make(map[string]bool, len(list.Paths))
-			for _, p := range list.Paths {
-				active[localPathKey(p)] = true
-			}
-			for _, s := range q.songs {
-				tr := a.localTrack(s)
-				member := active[localPathKey(s.path)]
-				ui.Row(c.Key(s.id)).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tr.Name+" · "+tr.ArtistNames()).Grow(1).MinWidth(0).SingleLine()
-					if ui.Switch(c, &member).Label(tr.Name).Changed() {
-						a.setLocalMembership(list, s.path, member)
-					}
-				})
-			}
-		})
-	}
 }
 func (a *app) localCatalogDialog(c *ui.Context) {
 	q := &a.localFiles
 	st := &q.catalog
+	if st.editing != "" {
+		if list := q.localList(st.editing); list != nil && a.route.page == pageLocalFiles && a.route.section == list.ID {
+			a.localPlaylistAddSongs(c, list)
+			return
+		}
+		st.editing = ""
+	}
 	action := st.dialog
 	if action == "" {
 		return
@@ -627,7 +617,7 @@ func (a *app) localCatalogDialog(c *ui.Context) {
 				case "new":
 					if entry := a.createLocalPlaylist(st.draft, st.pendingPath); entry != nil {
 						a.open(route{page: pageLocalFiles, section: entry.ID})
-						st.editing = entry.ID
+						st.editing = ""
 					}
 				case "rename":
 					if list != nil {
