@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
@@ -20,6 +21,9 @@ func TestLocalArtistGridAndIcon(t *testing.T) {
 			t.Cleanup(func() { crossfadeHere = oldCross })
 			a := newTestApp()
 			a.settings = defaultSettings()
+			a.settings.Appearance = "dark"
+			callbacks := make(chan func(), 64)
+			a.art.post = func(f func()) { callbacks <- f }
 			a.settings.path = filepath.Join(t.TempDir(), "profile", "settings.json")
 			a.settings.OnboardingTourCompleted = true
 			a.localFiles.catalog.loaded = true
@@ -77,6 +81,30 @@ func TestLocalArtistGridAndIcon(t *testing.T) {
 				t.Fatal("source filename was persisted")
 			}
 			a.settings.appearances = index
+			click(t, v, l10n.T("Local artists"))
+			ready := false
+			deadline := time.Now().Add(4 * time.Second)
+			for !ready && time.Now().Before(deadline) {
+				v.Frame()
+				select {
+				case f := <-callbacks:
+					f()
+				case <-time.After(5 * time.Millisecond):
+				}
+				for k, art := range a.art.art {
+					if strings.HasPrefix(k, source+"#") && art.bmp != nil && !art.failed {
+						ready = true
+						break
+					}
+				}
+			}
+			if !ready {
+				t.Fatal("custom artwork not loaded by artist grid")
+			}
+			v.Advance(500 * time.Millisecond)
+			v.Frame()
+			saveTestFrame(t, v, "local-artist-grid-custom-"+lang+".png")
+			click(t, v, "Sample Artist")
 			click(t, v, l10n.T("Library options"))
 			click(t, v, l10n.T("Reset artist icon"))
 			if a.localArtistIcon(g) != g.artwork || a.settings.appearances[key].Picture != "" {
@@ -85,5 +113,58 @@ func TestLocalArtistGridAndIcon(t *testing.T) {
 			click(t, v, l10n.T("Local artists"))
 			saveTestFrame(t, v, "local-artist-grid-"+lang+".png")
 		})
+	}
+}
+
+func TestLocalPlaylistCoverGrid(t *testing.T) {
+	testLanguage(t, "en")
+	oldCross := crossfadeHere
+	crossfadeHere = true
+	t.Cleanup(func() { crossfadeHere = oldCross })
+	a := newTestApp()
+	a.settings = defaultSettings()
+	a.settings.path = filepath.Join(t.TempDir(), "profile", "settings.json")
+	a.settings.OnboardingTourCompleted = true
+	a.localFiles.catalog.loaded = true
+	p := filepath.Join(t.TempDir(), "track.wav")
+	a.localFiles.songs = []localSong{{id: 1, path: p, name: "Track", artSource: "localmeta-art:1:123"}}
+	a.localFiles.revision++
+	l := a.createLocalPlaylist("Local Mix", p)
+	if l == nil || a.localCollectionArt(l) != "localmeta-art:1:123" {
+		t.Fatal("missing default playlist cover")
+	}
+	a.route = route{page: pageLocalFiles, section: localPlaylistsTab}
+	id := l.ID
+	key := localPlaylistIconKey(id)
+	if key == "" || key == localArtistIconKey(id) || localPlaylistIconKey("spotify:playlist:foo") != "" {
+		t.Fatal("bad local playlist key")
+	}
+	chosen := appearanceTestImage(t)
+	oldPicker := requestAppearancePicture
+	t.Cleanup(func() { requestAppearancePicture = oldPicker })
+	requestAppearancePicture = func(_ *app, got func([]byte, *ui.Bitmap, error)) {
+		b, err := normalizeChosenPicture(chosen)
+		got(b, nil, err)
+	}
+	v := ui.NewTester(a.view, 1250, 850)
+	v.SetPreferences(ui.Preferences{ReduceMotion: true})
+	v.Frame()
+	click(t, v, "Local Mix")
+	if a.route.section != id {
+		t.Fatal("playlist grid navigation failed")
+	}
+	click(t, v, "Library options")
+	click(t, v, "Customize playlist cover")
+	if !strings.HasPrefix(a.localCollectionArt(l), appearancePrefix) {
+		t.Fatal("playlist cover not customized")
+	}
+	index, err := readAppearanceIndex(appearanceDir(a.settings.path))
+	if err != nil || index[key].Picture == "" {
+		t.Fatalf("cover not persisted %v", err)
+	}
+	click(t, v, "Library options")
+	click(t, v, "Reset playlist cover")
+	if a.localCollectionArt(l) != "localmeta-art:1:123" {
+		t.Fatal("reset did not restore embedded cover")
 	}
 }

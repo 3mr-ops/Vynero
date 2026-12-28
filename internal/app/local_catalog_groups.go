@@ -135,8 +135,8 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 		ui.Text(c, l10n.T(msg)).TextColor(a.pal.muted)
 		return true
 	}
-	if a.route.section == localArtistsTab {
-		a.localArtistGrid(c, groups)
+	if a.route.section == localArtistsTab || a.route.section == localPlaylistsTab {
+		a.localCollectionGrid(c, groups, a.route.section == localArtistsTab)
 		return true
 	}
 

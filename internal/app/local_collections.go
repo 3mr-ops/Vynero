@@ -43,6 +43,8 @@ type localCatalog struct {
 	sort                       string
 	loaded, readFailed         bool
 	artistIconPicking          bool
+	coverCache                 map[string]string
+	coverRevision              uint64
 	dialog, draft, pendingPath string
 	editing                    string
 	playCount                  int // number of songs at the front of the active playback snapshot

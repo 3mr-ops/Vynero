@@ -20,7 +20,7 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 	}
 	ui.Row(c.Key("library-header")).FillWidth().AlignItems(ui.Center).Gap(12).Margin(0, 0, 16, 0).Children(func() {
 		if list != nil && a.localContentWidth(c) >= 500 {
-			source := a.localArtistIcon(list)
+			source := a.localCollectionArt(list)
 			radius := float32(8)
 			if localArtistIconKey(list.ID) != "" {
 				radius = 999
@@ -51,8 +51,8 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 		}, a.localMenuStyle(c))
 		more := a.localToolButton(c.Key("more"), "Library options", iconMore, false, false)
 		more.PopoverMenuButton(func(m *ui.Menu) {
-			if list != nil && localArtistIconKey(list.ID) != "" {
-				a.localArtistIconMenu(m, list.ID)
+			if list != nil && localCollectionIconKey(list.ID) != "" {
+				a.localCollectionIconMenu(m, list.ID)
 				m.Separator()
 			}
 			if list != nil && q.localList(list.ID) != nil {
