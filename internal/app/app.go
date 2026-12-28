@@ -430,8 +430,8 @@ func (a *app) post(fn func()) {
 		// A synchronized result can arrive while the main window is minimized.
 		// Create the independent strip immediately, not only on a later
 		// taskbar poll. Normal placement still enforces the taskbar bounds.
-		if runtime.GOOS == "windows" && a.settings.TaskbarLyrics && a.taskbarLyricsWindow == nil && a.pl != nil && a.pl.Current() != nil {
-			if lines, loaded := a.pl.Lyrics(); loaded && timed(lines) {
+		if runtime.GOOS == "windows" && a.settings.TaskbarLyrics && a.taskbarLyricsWindow == nil && a.pl != nil && a.playbackPlayer().Current() != nil {
+			if lines, loaded := a.playbackPlayer().Lyrics(); loaded && timed(lines) {
 				a.syncTaskbarWidget()
 			}
 		}

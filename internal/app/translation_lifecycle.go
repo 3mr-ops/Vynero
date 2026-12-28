@@ -54,7 +54,7 @@ func (a *app) syncTranslationDemand() {
 		mini:    a.settings.MiniVisible && a.miniExpanded && a.miniPage == miniLyrics && shownLyricsWindow(a.mini),
 	}
 	track := a.pl.Current()
-	wanted := !a.quitting && surfaces.wantsTranslation(a.translationEnabled(), track != nil && !track.Episode)
+	wanted := !a.quitting && !a.localPresentationActive() && surfaces.wantsTranslation(a.translationEnabled(), track != nil && !track.Episode)
 	endpoint := strings.TrimRight(strings.TrimSpace(a.settings.lyricsOptions().Endpoint), "/")
 	m2m := endpoint == player.M2MTranslationURL
 	if m2m != tr.lastM2M {
