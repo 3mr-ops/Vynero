@@ -145,15 +145,25 @@ func (a *app) localBrowseGroups(c *ui.Context) bool {
 		return true
 	}
 
+	shape := a.localShape()
+	w, h := c.Size()
+	viewport := ui.Rect{W: w, H: h}
 	for _, g := range groups {
-		shape := a.localShape()
 		row := ui.ButtonBase(c.Key(g.ID)).FillWidth().Height(shape.row).Gap(shape.gap).PaddingX(shape.inset).Radius(shape.edge).FocusRing(true).AlignItems(ui.Center).Label(g.Name)
 		if row.Hovered() {
 			row.Background(a.pal.hover)
 		}
 		row.Children(func() {
 			if g.artwork != "" {
-				a.cover(c.Key("local-album-art"), g.artwork, 96, min(42, shape.row-10), shape.radius)
+				size := min(float32(42), shape.row-10)
+				box := ui.Box(c.Key("local-album-art")).Size(size, size).Shrink(0).Radius(shape.radius).Clip()
+				b := box.Bounds()
+				if !c.WindowHidden() && b.W <= 0 {
+					c.AnimationFrame()
+				}
+				box.Children(func() {
+					a.coverFillWithDemand(c, g.artwork, 96, shape.radius, !c.WindowHidden() && sidebarArtworkVisible(b, viewport))
+				})
 			} else {
 				identityIcon(c, folderIcon).Size(17, 17).TextColor(a.pal.muted)
 			}
