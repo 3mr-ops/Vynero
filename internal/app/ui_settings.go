@@ -906,10 +906,8 @@ func (a *app) settingsPage(c *ui.Context) {
 						row(l10n.T("Effect starts"), l10n.T("Seconds before the track ends. Short tracks use a shorter effect; crossfade has its own timing."), func() {
 							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, fmt.Sprintf(l10n.T("%d s"), int(player.NormalizeAutoMixLead(s.AutoMixLead)))).FontSize(12).TextColor(settingsSecondary).Width(36).TextAlign(ui.End)
-								lead := player.NormalizeAutoMixLead(s.AutoMixLead)
-								if ui.Slider(c.Key("mix-lead"), &lead, 1, 12).Width(120).Step(1).Label(l10n.T("Effect starts")).Changed() {
-									s.AutoMixLead = lead
-									a.pl.SetAutoMixLead(lead)
+								if ui.Slider(c.Key("mix-lead"), &s.AutoMixLead, 1, 12).Width(120).Step(1).Label(l10n.T("Effect starts")).Changed() {
+									a.pl.SetAutoMixLead(s.AutoMixLead)
 									a.changed()
 								}
 							})

@@ -31,15 +31,17 @@ func TestAutoMixPlaybackSettings(t *testing.T) {
 	if a.settings.AutoMix != "tape" {
 		t.Fatalf("chosen ending: %q", a.settings.AutoMix)
 	}
-	r, ok := v.Find("Effect starts")
+	node, ok := v.AccessByRole(ui.RoleSlider, "Effect starts")
 	if !ok {
 		t.Fatal("no timing control")
 	}
+	r := node.Bounds
 	v.ClickAt(r.X+r.W*.85, r.Y+r.H/2)
 	v.Frame()
 	if a.settings.AutoMixLead < 7 {
 		t.Fatalf("slider did not change ending lead: %.1f", a.settings.AutoMixLead)
 	}
+	saveTestFrame(t, v, "AutoMix-adjustable-lead.png")
 	click(t, v, "Play test sound")
 	if called != 1 || a.autoMixNotice == "" {
 		t.Fatalf("preview request was lost: %d / %q", called, a.autoMixNotice)
