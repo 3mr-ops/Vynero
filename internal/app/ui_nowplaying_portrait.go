@@ -263,15 +263,30 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				}})
 				a.nowPlayingHero(c, tr, photo, ui.ElementTransition{})
 			}
+			// A completed empty lookup has a useful alternative in this
+			// narrow player: show its actual play order below the art. This
+			// is presentation-only; never change the selected pane or queue
+			// because a lyric lookup finished or a new track is loading.
+			queueFallback := a.npLyricsMissing && (a.npPane == paneLyrics || a.npPane == paneMaterialCover)
 			chrome := ui.Column(c.Key("portrait-lyric-scroll")).Absolute().Top(lyricTop).Left(0).Right(0).Bottom(0).
 				Padding(0, 7)
-			if !contrast {
+			if !contrast && !queueFallback {
 				chrome.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 					{Color: ui.Transparent, At: 0}, {Color: white, At: .065},
 					{Color: white, At: .92}, {Color: ui.Transparent, At: 1},
 				}})
 			}
-			chrome.Children(func() { a.lyricsPane(c, tr, max(180, h-lyricTop)) })
+			chrome.Children(func() {
+				if queueFallback {
+					ui.Column(c.Key("portrait-queue-body")).Grow(1).MinHeight(0).Padding(7, 4, 0, 4).Gap(3).Children(func() {
+						ui.Text(c, l10n.T("Queue")).FontSize(15).FontWeight(700).TextColor(white.Alpha(.92)).PaddingX(7).Role(ui.RoleHeading).Level(2)
+						a.queuePaneMode(c, true)
+					})
+				} else {
+					a.queueAt = -1
+					a.lyricsPane(c, tr, max(180, h-lyricTop))
+				}
+			})
 
 			top := ui.Box(c.Key("portrait-art-interaction")).Absolute().Top(0).Left(0).Right(0).
 				Height(lyricTop).DragWindow()
