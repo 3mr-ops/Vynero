@@ -187,7 +187,7 @@ func parseLocalPreview(raw []byte, action string, b []byte) (localPreviewResult,
 	if action == "mix-preview" {
 		sec = r.Results.SecondsRendered
 		if r.Pack != "automix" || !r.AutoMixReady || r.Results.OverlapSeconds <= 0 || r.Results.OverlapSeconds > sec ||
-			(r.Results.PlanVersion != 2 || (r.Results.ModeID != "beat-blend" && r.Results.ModeID != "phrase-cut" && r.Results.ModeID != "clean-cut")) {
+			(r.Results.PlanVersion != 2 || (r.Results.ModeID != "beat-blend" && r.Results.ModeID != "phrase-cut" && r.Results.ModeID != "clean-cut" && r.Results.ModeID != "phrase-blend" && r.Results.ModeID != "smooth-fallback")) {
 			return r, 0, errors.New("invalid model transition result")
 		}
 	} else if action == "karaoke-preview" {
@@ -457,6 +457,10 @@ func (a *app) localModelRows(c *ui.Context, row func(string, string, func())) {
 		if p.result.Action == "mix-preview" {
 			mode := l10n.T("Beat-aligned DJ blend (bass exchange)")
 			switch p.result.Results.ModeID {
+			case "phrase-blend":
+				mode = l10n.T("Phrase-aware filtered blend (original tempo)")
+			case "smooth-fallback":
+				mode = l10n.T("Smooth fallback blend (original tempo)")
 			case "phrase-cut":
 				mode = l10n.T("Phrase-aligned cut (tempo differs)")
 			case "clean-cut":

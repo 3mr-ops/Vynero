@@ -42,13 +42,13 @@ func TestDJNormalizesTempoOctavesAndRejectsBadGrid(t *testing.T) {
 	}
 	a, b := regularGrid(120, 20, .2), regularGrid(83, 20, .3)
 	c, _ := chooseCue(a, b, 20, 20)
-	if c.mode != modePhraseCut || c.length > .025 || c.speed != 1 {
+	if c.mode != modePhraseBlend || c.length < 1 || c.length > 2.4 || c.speed != 1 || c.release != 0 {
 		t.Fatal("different tempos are not falsely beatmatched", c)
 	}
 	b.beats = []float64{.1, .3, 1.8, 4, 8, 8.1}
 	c, _ = chooseCue(a, b, 20, 20)
-	if c.mode != modeCleanCut || c.length > .025 {
-		t.Fatal("unreliable grid must not produce long crossfade", c)
+	if c.mode != modeSmoothFallback || c.length < 1 || c.length > 2.4 || c.speed != 1 || c.release != 0 {
+		t.Fatal("unreliable grid must use bounded unwarped fallback", c)
 	}
 }
 func TestDJCuesFavorPhrasesAndAvoidVocalCollision(t *testing.T) {
@@ -235,5 +235,83 @@ func TestDJActualONNXSegmentAndMetadata(t *testing.T) {
 		if e = os.WriteFile(filepath.Join(d, "plan.json"), blob, 0600); e != nil {
 			t.Fatal(e)
 		}
+	}
+}
+
+// In both fallback modes, verify the PCM actually changes decks over many
+// frames, retains exact dry splice boundaries, and preserves source rate.
+func TestDJSmoothFallbackRendersAudibleUnwarpedBlend(t *testing.T) {
+	a, b := probes(12, 48, 900, 5200, .42), probes(12, 74, 1300, 6200, .42)
+	aa := regularGrid(120, 12, .2)
+	for _, bb := range []analysis{regularGrid(83, 12, .3), {}} {
+		c, err := chooseCue(aa, bb, 12, 12)
+		if err != nil || c.mode == modeBlend || c.length < 1 || c.length > 2.4 || c.speed != 1 || c.release != 0 || c.outSec+c.length > 12.0001 || c.outSec+c.length < 11.44 || c.inSec < 0 || c.inSec > .73 {
+			t.Fatalf("invalid fallback: %+v %v", c, err)
+		}
+		if bb.bpm == 0 && (c.mode != modeSmoothFallback || c.inSec != 0 || math.Abs(c.outSec+c.length-12) > .0001) {
+			t.Fatalf("weak grid lost original boundary: %+v", c)
+		}
+		p, lead, tail := renderMix(a, b, aa, bb, c, false)
+		if lead != 0 || tail != 0 || len(p.l) != int(math.Round(c.length*rate)) {
+			t.Fatal("segment extent")
+		}
+		if math.Abs(float64(p.l[0])-linear(a.l, c.outSec*rate)) > 1e-5 {
+			t.Fatal("outgoing splice")
+		}
+		k := len(p.l) - 1
+		if math.Abs(float64(p.l[k])-linear(b.l, (c.inSec+float64(k)/rate)*rate)) > 1e-5 {
+			t.Fatal("incoming splice")
+		}
+		lo, hi := int(float64(k)*.42), int(float64(k)*.62)
+		if magnitudeAt(p.l, lo, hi, 900) < .012 || magnitudeAt(p.l, lo, hi, 1300) < .012 {
+			t.Fatal("missing audible mid-blend contribution")
+		}
+		for _, v := range p.l {
+			if math.Abs(float64(v)) > 1 || math.IsNaN(float64(v)) {
+				t.Fatal("invalid PCM")
+			}
+		}
+	}
+}
+
+// Exercise actual model inference on two incompatible pulse grids and
+// an unmetered source; none of these are existing musical recordings.
+func TestDJActualONNXFallback(t *testing.T) {
+	dir := os.Getenv("VYNERO_TEST_MODEL_DIR")
+	if dir == "" {
+		t.Skip("requires separately downloaded pinned models")
+	}
+	t.Setenv("VYNERO_MODEL_DIR", dir)
+	for _, tc := range []struct {
+		name  string
+		input pcm
+	}{
+		{"incompatible", syntheticPulse(83, 22, 32)},
+		{"unmetered", probes(8.5, 91, 352, 1490, .05)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := t.TempDir()
+			a, b, w := filepath.Join(d, "a.wav"), filepath.Join(d, "b.wav"), filepath.Join(d, "mix.wav")
+			original := syntheticPulse(120, 22, 24)
+			if err := writeNewWAV(a, original); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeNewWAV(b, tc.input); err != nil {
+				t.Fatal(err)
+			}
+			r, e := dispatch(context.Background(), []string{"mix-segment", a, b, w})
+			if e != nil || !r.OK {
+				t.Fatalf("model failed: %v %v", r, e)
+			}
+			m := r.Results
+			t.Logf("Real fallback: %s (%v to %v BPM), confidence %v, %v seconds", m["modeId"], m["outgoingBpm"], m["incomingBpm"], m["confidence"], m["transitionSeconds"])
+			if m["beatMatched"] != false || (m["modeId"] != modePhraseBlend && m["modeId"] != modeSmoothFallback) || m["incomingSpeed"] != float64(1) || m["endSpeed"] != 1 || m["transitionSeconds"].(float64) < 1 || m["transitionSeconds"].(float64) > 2.5 || m["transitionSeconds"] != m["secondsRendered"] {
+				t.Fatalf("invalid real fallback %v", m)
+			}
+			q, _, err := audioWindow(w, 3*rate, false)
+			if err != nil || len(q.l) != int(math.Round(m["transitionSeconds"].(float64)*rate)) {
+				t.Fatalf("rendered extent %d %v", len(q.l), err)
+			}
+		})
 	}
 }

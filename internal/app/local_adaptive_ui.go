@@ -12,7 +12,7 @@ const adaptiveReadinessTitle = "Adaptive Transition model pack"
 // not the old synthetic worker controls or separate audio test workbench.
 func (a *app) adaptiveSettingsRows(c *ui.Context, row func(string, string, func())) {
 	q, m := &a.localFiles, &a.modelPacks
-	row(l10n.T("Adaptive Transition"), l10n.T("Prepare transitions between your local tracks when suitable; otherwise keep original playback."), func() {
+	row(l10n.T("Adaptive Transition"), l10n.T("Prepare beat-aligned or smooth fallback transitions between your local tracks."), func() {
 		enabled := !a.settings.LocalAdaptiveTransitionOff
 		if ui.Switch(c.Key("adaptive-transition-setting"), &enabled).Label(l10n.T("Adaptive Transition")).Disabled(q.mixing).Changed() {
 			a.setLocalAdaptiveTransition(enabled)

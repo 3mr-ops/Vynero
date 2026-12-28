@@ -189,6 +189,10 @@ func (a *app) modelPreviewPage(c *ui.Context) {
 			} else {
 				mode := "Beat-aligned DJ blend (bass exchange)"
 				switch p.result.Results.ModeID {
+				case "phrase-blend":
+					mode = "Phrase-aware filtered blend (original tempo)"
+				case "smooth-fallback":
+					mode = "Smooth fallback blend (original tempo)"
 				case "phrase-cut":
 					mode = "Phrase-aligned cut (tempo differs)"
 				case "clean-cut":

@@ -11,11 +11,10 @@ import (
 
 const minCueConfidence = .55
 const cueLimit = .10 // varispeed, not a time-stretch. ±10%, only while mixing.
-const clickFade = .018
 const (
-	modeBlend     = "beat-blend"
-	modePhraseCut = "phrase-cut"
-	modeCleanCut  = "clean-cut"
+	modeBlend          = "beat-blend"
+	modePhraseBlend    = "phrase-blend"
+	modeSmoothFallback = "smooth-fallback"
 )
 
 type cue struct {
@@ -30,10 +29,10 @@ func (c cue) label() string {
 	switch c.mode {
 	case modeBlend:
 		return "Beat-aligned DJ blend (bass exchange)"
-	case modePhraseCut:
-		return "Phrase-aligned cut (tempo differs or grids don't match)"
+	case modePhraseBlend:
+		return "Phrase-aware filtered blend (original tempo)"
 	default:
-		return "Clean cut (weak grid)"
+		return "Smooth fallback blend (original tempo)"
 	}
 }
 func (c cue) transitionSeconds() float64 { return c.length + c.release }
@@ -183,44 +182,74 @@ func tempoRatio(a, b analysis) (speed, octave float64) {
 	}
 	return
 }
+
+// A weak/shared-grid mismatch should not turn Adaptive Transition into a
+// cut. Preserve each track's actual tempo and use a short filtered blend.
+// Reliable individual grids let us prefer phrase/downbeat entrances,
+// without pretending their pulses are synchronized with each other.
 func endingCue(a, b analysis, ga, gb beatGrid, outDur, inDur float64) cue {
-	// No long beat-unmatched overlap. A deliberate cut with an 18 ms
-	// de-click handover sounds like a DJ dropping a new track, not a crossfade.
-	e := quantSec(outDur)
-	i := 0.
-	mode := modeCleanCut
 	conf := min(ga.confidence, gb.confidence)
-	if ga.confidence >= minCueConfidence && gb.confidence >= minCueConfidence {
-		mode = modePhraseCut
-		// Prefer ending close to the track boundary, on a beat. Never jump
-		// over a large part of either track just to imitate phrase matching.
-		latest := 0.
-		for _, v := range a.beats {
-			if v <= outDur-.015 && v >= outDur-min(1.0, ga.period+.2) && v > latest {
-				latest = v
-			}
-		}
-		if latest > 0 {
-			e = latest
-		}
-		first := math.Inf(1)
-		down := math.Inf(1)
-		for _, v := range b.beats {
-			if v >= 0 && v < min(2., inDur-.2) {
-				first = min(first, v)
-				if gb.meter >= .45 && near(b.down, v, .08) {
-					down = min(down, v)
-				}
-			}
-		}
-		if !math.IsInf(down, 1) && down-first <= min(2, gb.period*3) {
-			first = down
-		}
-		if !math.IsInf(first, 1) {
-			i = max(0, first-clickFade)
+	reliable := conf >= minCueConfidence
+	mode := modeSmoothFallback
+	length := min(2.0, .65*min(outDur, inDur))
+	if reliable {
+		mode = modePhraseBlend
+		length = min(clamp(3*ga.period, 1.5, 2.4), .65*min(outDur, inDur))
+	}
+	length = quantSec(length)
+	// Preserve the full outgoing ending and incoming intro by default.
+	base := cue{outSec: quantSec(max(0, outDur-length)), inSec: 0, length: length,
+		speed: 1, mode: mode, confidence: conf, octave: 1}
+	if !reliable {
+		return base
+	}
+	// Search a small area around each natural boundary: no large source
+	// skips or forced rate change. The incoming downbeat may be at the
+	// opening or arrive in the center of the unwarped handoff.
+	outStarts, inStarts := []float64{base.outSec}, []float64{0}
+	for _, event := range a.beats {
+		o := quantSec(event - .55*length)
+		if o >= max(0, base.outSec-.55) && o <= base.outSec {
+			outStarts = append(outStarts, o)
 		}
 	}
-	return cue{outSec: quantSec(max(0, e-clickFade)), inSec: quantSec(i), length: quantSec(clickFade), speed: 1, mode: mode, confidence: conf, octave: 1}
+	for _, event := range b.beats {
+		i := quantSec(event - .48*length)
+		if i >= 0 && i <= .72 && i+length <= inDur-.03 {
+			inStarts = append(inStarts, i)
+		}
+	}
+	best := math.Inf(1)
+	naturalOut := base.outSec
+	for _, o := range outStarts {
+		for _, i := range inStarts {
+			// Prefer a vocal-clear handoff, independently resolved pulse
+			// points and small introduction/tail losses.
+			collision := 0.
+			for k := 0; k < 24; k++ {
+				u := (float64(k) + .5) / 24
+				collision += math.Sin(math.Pi*u) * voiceAt(a, o+u*length) * voiceAt(b, i+u*length)
+			}
+			score := 1.1*collision/24 + .38*(naturalOut-o) + .43*i
+			if near(a.beats, o+.55*length, .075) {
+				score -= .15
+			}
+			if near(a.down, o+.55*length, .075) {
+				score -= .23 * ga.meter
+			}
+			if near(b.beats, i, .075) || near(b.beats, i+.48*length, .075) {
+				score -= .14
+			}
+			if near(b.down, i, .075) || near(b.down, i+.48*length, .075) {
+				score -= .23 * gb.meter
+			}
+			if score < best {
+				best = score
+				base.outSec, base.inSec = o, i
+			}
+		}
+	}
+	return base
 }
 
 // Pair model-estimated beat events, not just BPM numbers, and search complete
@@ -377,8 +406,28 @@ func blendGains(c cue, a, b analysis, t float64) deckMix {
 		return deckMix{lowB: 1, midB: 1, airB: 1}
 	}
 	if c.mode != modeBlend {
-		u := smooth(0, c.length, t)
-		return deckMix{1 - u, u, 1 - u, u, 1 - u, u}
+		u := t / c.length
+		// Different tempo basslines must not compete. Filter the outgoing
+		// low end first, bring incoming weight back only as the old deck fades.
+		lowA := 1 - smooth(.15, .55, u)
+		lowB := smooth(.38, .86, u)
+		// Gentle equal-power handover, softened for colliding midrange.
+		eq := smooth(.07, .93, u)
+		aM, bM := math.Cos(eq*math.Pi/2), math.Sin(eq*math.Pi/2)
+		collision := smooth(.16, .48, min(voiceAt(a, c.outSec+t), voiceAt(b, c.inSec+t)))
+		aM *= 1 - .33*collision*smooth(.42, .85, eq)
+		bM *= 1 - .33*collision*(1-smooth(.15, .58, eq))
+		aH := 1 - smooth(.42, 1, u)
+		bH := smooth(0, .64, u)
+		if total := aM + bM; total > 1.18 {
+			aM *= 1.18 / total
+			bM *= 1.18 / total
+		}
+		if total := aH + bH; total > 1.25 {
+			aH *= 1.25 / total
+			bH *= 1.25 / total
+		}
+		return deckMix{lowA, lowB, aM, bM, aH, bH}
 	}
 	// Fast bass handover on a shared beat, without a gap or dual-bass boost.
 	span := min(.16, c.pulse*.30)

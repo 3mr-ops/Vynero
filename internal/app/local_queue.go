@@ -64,6 +64,7 @@ type localQueue struct {
 	repeat   player.RepeatMode
 
 	notice, mixStatus string
+	mixMode           string
 	transport         localTransport
 	cancel            context.CancelFunc
 	planSeq, clipID   int
@@ -82,6 +83,10 @@ type localMixPlan struct {
 		ModeID          string  `json:"modeId"`
 		BeatMatched     bool    `json:"beatMatched"`
 		Confidence      float64 `json:"confidence"`
+		IncomingSpeed   float64 `json:"incomingSpeed"`
+		IncomingStart   float64 `json:"incomingStartSeconds"`
+		Overlap         float64 `json:"overlapSeconds"`
+		Release         float64 `json:"tempoReleaseSeconds"`
 		OutgoingStart   float64 `json:"clipStartOutgoingSeconds"`
 		ResumeIncoming  float64 `json:"clipResumeIncomingSeconds"`
 		Transition      float64 `json:"transitionSeconds"`
@@ -131,6 +136,7 @@ func (q *localQueue) clearClip() {
 	}
 	q.clipID = 0
 	q.mixPrepared = false
+	q.mixMode = ""
 	q.mixStart, q.mixDuration = 0, 0
 }
 func (q *localQueue) clearPlan() {
@@ -560,12 +566,26 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 	case "plan-ready":
 		if q.clipID != 0 {
 			q.mixPrepared = true
-			q.mixStatus = "DJ transition ready for the next track."
+			switch q.mixMode {
+			case "phrase-blend":
+				q.mixStatus = "Phrase-aware transition ready; original tempo preserved."
+			case "smooth-fallback":
+				q.mixStatus = "Adaptive fallback ready; no reliable shared beat grid."
+			default:
+				q.mixStatus = "DJ transition ready for the next track."
+			}
 		}
 	case "mixing":
 		q.mixPrepared = true
 		q.mixing = true
-		q.mixStatus = "Playing model-powered DJ transition."
+		switch q.mixMode {
+		case "phrase-blend":
+			q.mixStatus = "Playing phrase-aware transition at the original tempo."
+		case "smooth-fallback":
+			q.mixStatus = "Playing smooth adaptive fallback at the original tempo."
+		default:
+			q.mixStatus = "Playing model-powered DJ transition."
+		}
 	case "plan-missed":
 		q.mixing = false
 		q.clearClip()
@@ -614,7 +634,25 @@ func runLocalSegment(ctx context.Context, run func(context.Context, ...string) (
 		return plan, nil, fmt.Errorf("unknown transition plan")
 	}
 	r := plan.Results
-	if !r.BeatMatched || r.Confidence < .55 || r.ModeID != "beat-blend" {
+	switch r.ModeID {
+	case "beat-blend":
+		if !r.BeatMatched || r.Confidence < .55 || r.Confidence > 1 {
+			return plan, nil, fmt.Errorf("invalid beat-matched transition")
+		}
+	case "phrase-blend", "smooth-fallback":
+		// Fallbacks deliberately retain the original rate, and must be
+		// a real audible bounded overlap (not the older de-click cut).
+		if r.BeatMatched || r.Confidence < 0 || r.Confidence > 1 ||
+			(r.ModeID == "phrase-blend" && r.Confidence < .55) ||
+			r.IncomingSpeed != 1 || r.Release != 0 ||
+			r.Transition < 1 || r.Transition > 2.5 ||
+			r.IncomingStart < 0 || r.IncomingStart > .8 ||
+			math.Abs(r.Overlap-r.Transition) > .0001 ||
+			math.Abs(r.IncomingStart+r.Transition-r.ResumeIncoming) > .0001 {
+			return plan, nil, fmt.Errorf("invalid adaptive fallback transition")
+		}
+	default:
+		// Do not adopt unrecognized worker modes, including old 18ms cuts.
 		return plan, nil, nil
 	}
 	if r.OutgoingStart < 0 || r.ResumeIncoming <= 0 || r.Transition <= 0 || r.Transition > 16 || r.EndSpeed != 1 || r.PreviewLead != 0 || r.PreviewTail != 0 || math.Abs(r.SecondsRendered-r.Transition) > .0001 {
@@ -684,7 +722,7 @@ func (a *app) planLocalMix() {
 	if !q.mixEnabled || q.mixing || !q.playing || q.transport == nil || q.current < 0 {
 		return
 	}
-	if q.karaoke.busy() || q.karaoke.asset != 0 {
+	if q.karaoke.busy() || q.karaoke.enabled || q.karaoke.asset != 0 {
 		q.mixStatus = "Adaptive Transition paused while Karaoke is active."
 		return
 	}
@@ -751,7 +789,7 @@ func (a *app) planLocalMix() {
 			q.planning = false
 			q.cancel = nil
 			s, ok := q.selected()
-			if !ok || s.id != old.id || q.current+1 >= q.limit() || q.songs[q.current+1].id != next.id || !q.mixEnabled || q.karaoke.busy() || q.karaoke.asset != 0 {
+			if !ok || s.id != old.id || q.current+1 >= q.limit() || q.songs[q.current+1].id != next.id || !q.mixEnabled || q.karaoke.busy() || q.karaoke.enabled || q.karaoke.asset != 0 {
 				return
 			}
 			if err != nil {
@@ -759,7 +797,7 @@ func (a *app) planLocalMix() {
 				return
 			}
 			if len(b) == 0 {
-				q.mixStatus = "No reliable shared beat grid; keeping original tracks."
+				q.mixStatus = "Model transition unavailable; keeping original playback."
 				return
 			}
 			r := plan.Results
@@ -774,6 +812,7 @@ func (a *app) planLocalMix() {
 				return
 			}
 			q.clipID = clip
+			q.mixMode = r.ModeID
 			q.mixStart, q.mixDuration = r.OutgoingStart, r.Transition
 			q.mixPrepared = false
 			q.mixStatus = "Preparing next local transition…"
