@@ -87,7 +87,7 @@ func TestLocalAdaptiveNativeRenderer(t *testing.T) {
 	d.Send("seek", 1, r.ClipStartOutgoingSeconds-1, true)
 	wait("!!(plan && plan.ready && !base.seeking)")
 	d.Send("seek", 1, r.ClipStartOutgoingSeconds+.65, true)
-	wait("!!(mixing && plan && plan.clip.currentTime>.6 && !plan.clip.paused)")
+	wait("!!(mixing && plan && clipPosition(plan)>.6 && !!plan.source)")
 	t.Log("Native renderer played the actual generated DJ clip after a seek")
 	wait("!!(id===2 && !mixing && !plan && base && !base.paused)")
 	t.Log("Native renderer adopted the incoming original at its planned resume cue")
