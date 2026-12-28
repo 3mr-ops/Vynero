@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -89,5 +90,29 @@ func TestLocalSongQueueDoesNotInterruptProvider(t *testing.T) {
 	a.checkLocalHandoff(h, time.Now())
 	if f.count("load") != 1 || !q.active || q.songs[q.current].id != 1 {
 		t.Fatal("pending local queue did not play after confirmed handoff")
+	}
+}
+
+func TestLocalSongQueueWhenIdleStartsOnlySelectedTrack(t *testing.T) {
+	a := newTestApp()
+	a.settings = defaultSettings()
+	q := &a.localFiles
+	q.initialize(.5)
+	q.catalog.loaded = true
+	for i, name := range []string{"One", "Two", "Three"} {
+		path := filepath.Join(t.TempDir(), name+".wav")
+		if e := os.WriteFile(path, fixturePreviewWAV(1), 0600); e != nil {
+			t.Fatal(e)
+		}
+		q.songs = append(q.songs, localSong{id: i + 1, name: name, path: path})
+	}
+	f := &localFixtureTransport{files: map[int]*os.File{}, clips: map[int][]byte{}}
+	q.transport = f
+	defer q.close()
+	// Warm all-songs view cache; explicit queue action must not reuse it.
+	_ = a.localViewIndexes(nil)
+	a.addLocalQueueSong(localID(2), false)
+	if !slices.Equal(localQueuedIDs(q), []int{2}) || !q.active || f.count("load") != 1 {
+		t.Fatalf("idle queue started entire library instead of selected track: %v", localQueuedIDs(q))
 	}
 }
