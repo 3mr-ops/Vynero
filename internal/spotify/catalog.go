@@ -327,8 +327,8 @@ func FolderCoverUpgrade(source string, pixels int) (string, bool) {
 		return true
 	}
 	if u.Host == "mosaic.scdn.co" {
-		releases, ok := strings.CutPrefix(u.Path, "/640/")
-		if !ok || len(releases) < 40 || len(releases) > 160 || len(releases)%40 != 0 || !isHex(releases) {
+		size, releases, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+		if !ok || (size != "60" && size != "300" && size != "640") || len(releases) < 40 || len(releases) > 160 || len(releases)%40 != 0 || !isHex(releases) {
 			return "", false
 		}
 	} else {
@@ -366,15 +366,20 @@ func cdnSized(pic string, n int) string {
 }
 
 func cdnSizedParts(pic string, n int) (head, rendition, tail string) {
-	if rest, ok := strings.CutPrefix(pic, "https://mosaic.scdn.co/640/"); ok {
-		prefix := "https://mosaic.scdn.co/640/"
-		switch {
-		case n <= 60:
-			prefix = "https://mosaic.scdn.co/60/"
-		case n <= 300:
-			prefix = "https://mosaic.scdn.co/300/"
+	// Library/search metadata may supply the thumbnail URL itself. Choose
+	// the rendition for this surface without changing the mosaic's art IDs.
+	if rest, ok := strings.CutPrefix(pic, "https://mosaic.scdn.co/"); ok {
+		size, ids, ok := strings.Cut(rest, "/")
+		if ok && (size == "60" || size == "300" || size == "640") && ids != "" && !strings.ContainsAny(ids, "/?#") {
+			prefix := "https://mosaic.scdn.co/640/"
+			switch {
+			case n <= 60:
+				prefix = "https://mosaic.scdn.co/60/"
+			case n <= 300:
+				prefix = "https://mosaic.scdn.co/300/"
+			}
+			return prefix, ids, ""
 		}
-		return prefix, rest, ""
 	}
 	if i := strings.Index(pic, "/ab676161"); i >= 0 && len(pic) >= i+17 {
 		// An artist's picture: as album art, but its own sizes.
@@ -412,14 +417,19 @@ type gqlImage struct {
 	} `json:"sources"`
 }
 
-// best returns the widest picture.
-func (im gqlImage) best() string {
-	url, w := "", -1
+// widest retains provider ordering when dimensions are absent or tie.
+func (im gqlImage) widest() (string, int) {
+	url, width := "", -1
 	for _, s := range im.Sources {
-		if sw := max(s.Width, s.MaxWidth); sw > w {
-			url, w = s.URL, sw
+		if w := max(s.Width, s.MaxWidth); s.URL != "" && w > width {
+			url, width = s.URL, w
 		}
 	}
+	return url, width
+}
+
+func (im gqlImage) best() string {
+	url, _ := im.widest()
 	return url
 }
 
@@ -427,11 +437,17 @@ type gqlImages struct {
 	Items []gqlImage `json:"items"`
 }
 
+// Playlists can group renditions into separate items, not just sources in
+// one item. Keep the best supplied URL for detail; cards/sidebar still size
+// their own requests and do not decode a full-size texture for a thumbnail.
 func (ims gqlImages) best() string {
-	if len(ims.Items) == 0 {
-		return ""
+	best, width := "", -1
+	for _, item := range ims.Items {
+		if url, w := item.widest(); w > width {
+			best, width = url, w
+		}
 	}
-	return ims.Items[0].best()
+	return best
 }
 
 type gqlArtists struct {

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -240,7 +241,7 @@ func (c *artCache) getWithSource(url string, backdrop bool, source string) *artw
 			return loadAppearanceArt(dir, sized, supplied)
 		}, "")
 	}
-	return c.getWithLoader(url, backdrop, source, loadArt, "")
+	return c.getWithLoader(url, backdrop, source, loadRemoteArt, "")
 }
 
 func (c *artCache) getWithLoader(url string, backdrop bool, source string, load coverArtworkLoader, failureSuffix string) *artwork {
@@ -254,16 +255,29 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 	now := c.now()
 	c.sweep(now)
 	failureKey := key + failureSuffix
+	// When offline a foreground cover can temporarily borrow a small
+	// same-art rendition. Keep drawing it *during* a bounded upgrade.
+	var fallback *artwork
 	if a := c.art[key]; a != nil && !a.failed {
 		a.used = now
-		return a
+		if a.retryAt.IsZero() || now.Before(a.retryAt) {
+			if !a.retryAt.IsZero() {
+				c.wakeArtworkRetry(a.retryAt)
+			}
+			return a
+		}
+		fallback = a
 	}
 	// The larger backdrop entry already includes the exact same base bitmap.
 	// Reuse it instead of decoding/fetching a second copy for ordinary art.
-	if !backdrop {
+	if !backdrop && fallback == nil {
 		if a := c.art[key+"#backdrop"]; a != nil && !a.failed {
-			a.used = now
-			return a
+			if a.retryAt.IsZero() {
+				a.used = now
+				return a
+			}
+			// Share its single upgrade request as well.
+			return c.getWithLoader(url, true, source, load, failureSuffix)
 		}
 	}
 	// A stricter local surface can share a successful bitmap without
@@ -281,20 +295,20 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 		failures = failure.failureCount
 	}
 	if c.busy[key] {
-		return nil
+		return fallback
 	}
 	// Sidebar thumbnails are useful, but a large library must never occupy
 	// every worker ahead of the actual playlist/track/player artwork.
 	sidebar := c.sidebarDemand > 0
 	if sidebar && c.sidebarBusy >= 2 {
-		return nil
+		return fallback
 	}
 	// Don't queue offscreen work during rapid scrolling. Each completed
 	// load redraws the app, giving the current viewport the next free slot.
 	select {
 	case c.sem <- struct{}{}:
 	default:
-		return nil
+		return fallback
 	}
 	c.busy[key] = true
 	if sidebar {
@@ -303,6 +317,10 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 	appearanceRev := c.appearanceRev
 	go func() {
 		bmp, img, err := load(c.dir, url, source)
+		provisional := err == errArtQualityFallback
+		if provisional {
+			err = nil
+		}
 		var blurred, matrix *image.RGBA
 		var pal coverPalette
 		var wordmarkInk ui.Color
@@ -334,6 +352,12 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 				return
 			}
 			if err != nil {
+				if fallback != nil {
+					// Even a complete outage must not replace the visible
+					// thumbnail with an empty frame.
+					c.scheduleArtUpgrade(fallback)
+					return
+				}
 				if localAppearanceSource(url) {
 					local, _, _ := strings.Cut(url, "#")
 					if c.badAppearances == nil {
@@ -358,6 +382,12 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 			if blurred != nil {
 				a.backdrop, a.matrixSource = ui.NewBitmap(blurred), matrix
 			}
+			if provisional {
+				if fallback != nil {
+					a.failureCount = fallback.failureCount
+				}
+				c.scheduleArtUpgrade(a)
+			}
 			c.store(key, a)
 			// Shown by the frame post draws, the cover drops its pixels,
 			// which its data decodes again if they are needed.
@@ -366,7 +396,24 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 			}
 		})
 	}()
-	return nil
+	return fallback
+}
+
+// Allow only two additional visible attempts per cached entry; never poll
+// a missing master or permanently small original indefinitely. One shared
+// timer wakes the UI, and only a still-visible entry will start a worker.
+func (c *artCache) scheduleArtUpgrade(a *artwork) {
+	a.failureCount++
+	if a.failureCount > 2 {
+		a.retryAt = time.Time{}
+		return
+	}
+	wait := 15 * time.Second
+	if a.failureCount == 2 {
+		wait = time.Minute
+	}
+	a.retryAt = c.now().Add(wait)
+	c.wakeArtworkRetry(a.retryAt)
 }
 
 // artRelease is how long a cover keeps its pixels once loaded: past the
@@ -382,7 +429,20 @@ var keepArtPixels bool
 // loadArt fetches the cover at url, kept in dir or not, as a bitmap to draw
 // and an image to measure.
 func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
-	_, size, _ := strings.Cut(sized, "#")
+	bmp, img, err := loadRemoteArt(dir, sized, supplied)
+	if err == errArtQualityFallback {
+		err = nil
+	}
+	return bmp, img, err
+}
+
+// Only report an upgrade opportunity if the requested source actually
+// failed and a different, visibly undersized rendition was substituted.
+// A provider's own small original is rendered as-is and never retried.
+var errArtQualityFallback = errors.New("temporary lower-resolution artwork")
+
+func loadRemoteArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
+	primary, size, _ := strings.Cut(sized, "#")
 	want, _ := strconv.Atoi(size)
 	if want <= 0 {
 		want = 640
@@ -395,9 +455,19 @@ func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
 		bmp, img, err = decodeArt(b, want)
 		return err
 	}
+	result := func(src string) (*ui.Bitmap, image.Image, error) {
+		r := img.Bounds()
+		// Full-screen cover previews can ask for larger than the largest
+		// available rendition. A 640px fallback is not an emergency
+		// thumbnail and should not create repeated master requests.
+		if src != primary && max(r.Dx(), r.Dy())*4 < min(want, 640)*3 {
+			return bmp, img, errArtQualityFallback
+		}
+		return bmp, img, nil
+	}
 	for _, src := range spotify.CoverSources(sized, supplied) {
 		if _, err := fetchValidatedCover(dir, src, 0, spotify.Fetch, validate); err == nil {
-			return bmp, img, nil
+			return result(src)
 		} else {
 			failure = err
 		}
@@ -407,7 +477,7 @@ func loadArt(dir, sized, supplied string) (*ui.Bitmap, image.Image, error) {
 	// than adding more network requests or showing an empty square.
 	for _, src := range spotify.CachedCoverAlternates(sized, supplied) {
 		if _, err := readCachedCover(dir, src, 0, validate); err == nil {
-			return bmp, img, nil
+			return result(src)
 		}
 	}
 	return nil, nil, failure
