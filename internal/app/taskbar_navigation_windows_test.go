@@ -63,7 +63,7 @@ func TestTaskbarSettingsNavigation(t *testing.T) {
 				if a.settingsSection != settingsTaskbarLyrics {
 					t.Fatal("lyrics did not open independent sidebar page")
 				}
-				check([]string{"Lyrics preview", "Lyrics placement", "Lyrics style and animation", "Lyrics typography", "Show taskbar lyrics", "Arabic lyrics font", "Lyrics presentation"}, []string{"Player placement", "Player behavior", "Widget theme", "Hide after pausing"})
+				check([]string{"Lyrics preview", "Lyrics placement", "Lyric animation", "Lyrics font", "Show taskbar lyrics", "Arabic lyrics font", "Lyrics presentation"}, []string{"Player placement", "Player behavior", "Widget theme", "Hide after pausing"})
 				// Search opens the appropriate page, rather than a mixed settings card.
 				a.settingsQuery = l10n.T("Hide after pausing")
 				view.Frame()

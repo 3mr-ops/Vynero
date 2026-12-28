@@ -235,6 +235,7 @@ func loadSettings() settings {
 	}
 	s.Zoom = normalizeInterfaceZoom(s.Zoom)
 	s.TaskbarLyricsScale = s.taskbarLyricsScaleValue()
+	s.restoreTaskbarStudioChoices()
 	if !supportedLanguage(s.Language) {
 		s.Language = "en"
 	}

@@ -128,14 +128,22 @@ func TestTaskbarLyricsStyleIndependentSettings(t *testing.T) {
 	a.settings = defaultSettings()
 	a.settings.TaskbarTheme = "theme-velvet"
 	a.settings.TaskbarMode = "timeline"
-	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 800, 700)
+	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 900, 1100)
 	tt.Frame()
-	for _, label := range []string{"Lyrics presentation", "Lyrics background", "Lyrics preview", "Lyrics position", "Word focus", "Nothing dots"} {
+	for _, label := range []string{"Lyrics presentation", "Lyrics background", "Lyrics preview", "Lyrics placement", "Lyric animation"} {
 		if !tt.HasText(label) {
 			t.Fatalf("missing %s", label)
 		}
 	}
+	if err := tt.Click("Lyrics background"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Nothing dots"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Lyrics presentation"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -152,6 +160,10 @@ func TestTaskbarLyricsStyleIndependentSettings(t *testing.T) {
 	if saved.TaskbarLyricsBackground != "nothing" || saved.TaskbarLyricsPresentation != "focus" {
 		t.Fatal("not persisted")
 	}
+	if err := tt.Click("Lyrics background"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Frost"); err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ var taskbarLyricBackgrounds = []struct{ id, label string }{
 	{"", "Contrast wash"}, {"clear", "Clear"}, {"frost", "Frost"}, {"album", "Album wash"}, {"nothing", "Nothing dots"}, {"velvet", "Velvet Room"},
 }
 var taskbarLyricPresentations = []struct{ id, label string }{
-	{"", "Word highlight"}, {"focus", "Word focus"}, {"signal", "Signal reveal"},
+	{"", "Word highlight"}, {"focus", "Word focus"},
 }
 
 func taskbarLyricRepaintWait(playing bool, rate float64, wait time.Duration) time.Duration {
@@ -277,7 +277,7 @@ func drawTaskbarLyricSurface(p *ui.Painter, r ui.Rect, background string, alpha 
 }
 
 var taskbarLyricMotions = []struct{ id, label string }{
-	{"", "Dissolve"}, {"lift", "Line lift"}, {"glide", "Side glide"}, {"pulse", "Word pulse"}, {"sweep", "Signal sweep"}, {"still", "Still"},
+	{"", "Dissolve"}, {"lift", "Line lift"}, {"glide", "Side glide"}, {"pulse", "Word pulse"},
 }
 
 const taskbarCueTick = time.Second / 30

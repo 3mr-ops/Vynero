@@ -220,6 +220,10 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
 			})
 	}
+	if lyricsPage {
+		a.taskbarLyricsOptions(c.Key("taskbar-lyrics-studio"), p)
+		return
+	}
 	cards := make([]settingsCard, 0, 4)
 	defer func() {
 		settingsCards(c, a.settingsContentWidth(c), cards)
@@ -244,13 +248,6 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 				children()
 			})
 		}})
-	}
-	if lyricsPage {
-		card("Lyrics preview", func() { a.taskbarLyricsPreviewOptions(c.Key("taskbar-lyrics-preview"), p) })
-		card("Lyrics placement", func() { a.taskbarLyricsPositionOptions(c.Key("taskbar-lyrics-position"), p) })
-		card("Lyrics style and animation", func() { a.taskbarLyricsStyleOptions(c.Key("taskbar-lyrics-style"), p) })
-		card("Lyrics typography", func() { a.taskbarLyricsTypographyOptions(c.Key("taskbar-lyrics-type"), p) })
-		return
 	}
 	if a.taskbarTab == taskbarTabAppearance {
 		card("Widget theme", func() {

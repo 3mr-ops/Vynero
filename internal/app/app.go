@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"vinyl/internal/localmeta"
+	"vinyl/internal/lyrics"
 	"vinyl/internal/player"
 	"vinyl/internal/qtweb"
 	"vinyl/internal/spotify"
@@ -301,6 +302,9 @@ type app struct {
 	taskbarWidget         *mygo.Window
 	taskbarLyricsPaint    taskbarPhraseCache
 	taskbarLyricsPreview  time.Time
+	taskbarStudioPane     string
+	taskbarStudioLine     lyrics.Line
+	taskbarStudioPaint    taskbarPhraseCache
 	taskbarLyricsWindow   *mygo.Window
 	taskbarLyricsStatus   string
 	taskbarRegionRadius   uintptr

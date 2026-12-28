@@ -23,6 +23,10 @@ func TestExplicitArabicTaskbarEntry(t *testing.T) {
 	if !view.HasText("Arabic lyrics font") {
 		t.Fatal("missing entry")
 	}
+	if err := view.Click(l10n.T("Arabic lyrics font")); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
 	if err := view.Click(l10n.T("Ruqaa · رقعة")); err != nil {
 		t.Fatal(err)
 	}

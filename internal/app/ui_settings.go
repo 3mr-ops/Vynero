@@ -1103,6 +1103,7 @@ func (a *app) settingsPage(c *ui.Context) {
 								a.settingsQuery = ""
 								if entry.tab == taskbarTabLyrics {
 									a.settingsSection = settingsTaskbarLyrics
+									a.taskbarStudioPane = taskbarStudioSearchPane(entry.label)
 									a.settingsTabMoved = true
 									a.pageScroll = ui.ScrollState{}
 									a.openSettings()

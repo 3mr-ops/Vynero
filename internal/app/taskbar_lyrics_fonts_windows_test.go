@@ -149,7 +149,11 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 	if a.settings.TaskbarLyricsFont != "" {
 		t.Fatal("unexpected default")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 800, 700)
+	tt := ui.NewTester(func(c *ui.Context) { a.taskbarLyricsOptions(c, paletteFor(c.Theme())) }, 900, 1100)
+	tt.Frame()
+	if err := tt.Click("Lyrics font"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	for _, label := range []string{"Lyrics font", "Geist Sans", "Editorial Serif", "Nothing Doto"} {
 		if !tt.HasText(label) {
@@ -169,6 +173,10 @@ func TestTaskbarLyricsFontIndependentAndSearch(t *testing.T) {
 	if restored.TaskbarLyricsFont != "doto" {
 		t.Fatal("font change not saved")
 	}
+	if err := tt.Click("Lyrics background"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Frost"); err != nil {
 		t.Fatal(err)
 	}

@@ -14,20 +14,6 @@ import (
 	"vinyl/internal/lyrics"
 )
 
-func (s settings) taskbarLyricsPositionValue() float64 {
-	if s.TaskbarLyricsPosition == nil {
-		return 50
-	}
-	return min(100, max(0, *s.TaskbarLyricsPosition))
-}
-
-func taskbarLyricsWidthValue(width float64) float64 {
-	if width == 0 {
-		return 360
-	}
-	return min(800, max(180, width))
-}
-
 // Keep the full overlay rectangle within the visible part of the taskbar on
 // its actual monitor (including negative desktop coordinates). An auto-hidden
 // bar that only exposes a slim edge has no space for lyrics. The player's
@@ -344,14 +330,11 @@ func (a *app) taskbarLyricsView(c *ui.Context) {
 	})
 }
 func (a *app) taskbarLyricsPlacementSettings(c *ui.Context, p palette) {
+	a.taskbarStudioEnabled(c, p)
+	a.taskbarLyricsPlacementControls(c, p)
+}
+func (a *app) taskbarLyricsPlacementControls(c *ui.Context, p palette) {
 	s := &a.settings
-	label := l10n.T("Show taskbar lyrics")
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(13).Grow(1)
-		if ui.Switch(c.Key("taskbar-lyrics-enabled"), &s.TaskbarLyrics).Label(label).Changed() {
-			a.changed()
-		}
-	})
 	ui.Text(c, l10n.T("Separate synchronized lyrics, fading inside the taskbar. Clicks pass through to Windows; the player stays in place.")).FontSize(12).TextColor(p.muted)
 	position, width := s.taskbarLyricsPositionValue(), taskbarLyricsWidthValue(s.TaskbarLyricsWidth)
 	for _, control := range []struct {
