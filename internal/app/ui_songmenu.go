@@ -226,11 +226,6 @@ func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
 				a.open(route{page: pageLocalFiles, section: a.localGroupID(song, false)})
 			}
 		}
-		if i := localIndex(&a.localFiles, tr.ID); crossfadeHere && i >= 0 {
-			if b.item(l10n.T("Try Adaptive Transition"), iconShuffle) {
-				a.openModelWorkbench(false, i)
-			}
-		}
 		label := l10n.T("Enable Adaptive Transition")
 		if a.localFiles.mixEnabled {
 			label = l10n.T("Disable Adaptive Transition")

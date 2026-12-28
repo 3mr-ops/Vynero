@@ -79,11 +79,6 @@ func (a *app) localLibraryHeader(c *ui.Context, list *localPlaylist) {
 			if m.Item(l10n.T("Playback options")).Icon(a.menuIcon(iconSettings)).Chosen() {
 				q.catalog.dialog = "tools"
 			}
-			if crossfadeHere {
-				if m.Item(l10n.T("Try Adaptive Transition")).Icon(a.menuIcon(iconShuffle)).Chosen() {
-					a.openModelWorkbench(false, -1)
-				}
-			}
 			m.Separator()
 			if m.Item(l10n.T("Clear local queue")).Icon(a.menuIcon(iconQueue)).Disabled(!q.active && q.current < 0 && !q.catalog.scoped).Chosen() {
 				q.catalog.dialog = "clear-queue"

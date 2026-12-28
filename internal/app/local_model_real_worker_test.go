@@ -62,8 +62,10 @@ func TestLocalModelPreviewActualWorker(t *testing.T) {
 	v.Frame()
 	click(t, v, "Add music")
 	click(t, v, "Add local songs")
-	click(t, v, "Library options")
-	click(t, v, "Try Adaptive Transition")
+	// Developer-only preview workbench remains directly reachable by QA,
+	// never as a public playback setting or library action.
+	a.openModelWorkbench(false, 0)
+	v.Frame()
 	if a.route.page != pageModelPreview || p.outgoing != first || p.incoming != second {
 		t.Fatal("queue pair was not prepared in workbench")
 	}

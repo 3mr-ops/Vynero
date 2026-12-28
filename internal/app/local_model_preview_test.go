@@ -36,10 +36,10 @@ func fixturePreviewWAV(sec int) []byte {
 	return b
 }
 
-// Real Settings input reaches the local file chooser, worker argument
+// Internal QA workbench reaches the local file chooser, worker argument
 // boundary, verified private output, audition, and explicit no-overwrite
 // save. No native picker, songs or actual speaker are needed in this fixture.
-func TestLocalModelPreviewSettings(t *testing.T) {
+func TestLocalModelPreviewWorkbench(t *testing.T) {
 	testLanguage(t, "en")
 	was := crossfadeHere
 	crossfadeHere = true
@@ -100,8 +100,7 @@ func TestLocalModelPreviewSettings(t *testing.T) {
 		err := writeLocalPreviewWAV(destination, data)
 		got(err == nil, err)
 	}
-	a.open(route{page: pageSettings})
-	a.settingsSection = settingsAudio
+	a.openModelWorkbench(false, -1)
 	v := ui.NewTester(a.view, 1500, 2500)
 	v.Frame()
 	if p.busy() || len(p.data) > 0 {
@@ -146,13 +145,16 @@ func TestLocalModelPreviewSettings(t *testing.T) {
 		t.Fatal("overwrite allowed")
 	}
 	saveTestFrame(t, v, "Local-AutoMix-settings-fixture.png")
+	a.openModelWorkbench(true, -1)
+	v.Frame()
 	click(t, v, "Choose karaoke audio")
 	click(t, v, "Generate karaoke preview")
 	finish()
 	if p.result.Action != "karaoke-preview" || p.result.Results.Stems != 4 {
 		t.Fatal("karaoke result missing")
 	}
-	click(t, v, "Clear preview")
+	p.clear()
+	v.Frame()
 	if len(p.data) != 0 || p.auditioning {
 		t.Fatal("preview still retained")
 	}

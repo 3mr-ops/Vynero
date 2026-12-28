@@ -58,15 +58,13 @@ func TestLocalToolbarBrowseAndPreview(t *testing.T) {
 			}
 			click(t, v, l10n.T("Cancel"))
 			enter("All local songs")
-			for _, p := range []struct{ label, section string }{{"Try Adaptive Transition", "mix-preview"}} {
-				click(t, v, l10n.T("Library options"))
-				click(t, v, l10n.T(p.label))
-				if a.route.page != pageModelPreview || a.route.section != p.section || a.localModel.processing || a.localFiles.active {
-					t.Fatalf("bad preview navigation: %+v", a.route)
-				}
-				a.back()
-				v.Advance(time.Second)
-				v.Frame()
+			click(t, v, l10n.T("Library options"))
+			if _, ok := v.Find(l10n.T("Try Adaptive Transition")); ok {
+				t.Fatal("developer preview still visible in library menu")
+			}
+			click(t, v, l10n.T("Playback options"))
+			if a.localFiles.catalog.dialog != "tools" {
+				t.Fatal("normal playback options not reachable")
 			}
 		})
 	}
