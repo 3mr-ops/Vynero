@@ -1171,6 +1171,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 									at := pl.SongPosition()
 									for i := range frame {
 										frame[i] = liveLyricWordPaint(l.Words, i, at, nextLine, richSong, folio, jewel, false)
+										frame[i].KeepInParagraph = true
 									}
 									if !hidden && pl.Playing() && pl.Ready() && !pl.Loading() {
 										moving, next := lyricWordMotion(l.Words, at, nextLine, richSong)

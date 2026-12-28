@@ -433,11 +433,18 @@ func (c *context) MeasureText(width float32, spans ...Span) (w, h float32) {
 
 // spanPaint paints the colors and lines of a rich text's spans: styles
 // hold the runes ending each span.
+type inlineLineTransform struct {
+	line      int
+	transform scene.Affine
+}
+
 type spanPaint struct {
-	spans      []Span
-	styles     []text.Span
-	offsets    []Point        // paint-only glyph translations, nil for ordinary RichText
-	transforms []scene.Affine // paint-only inline scale, in DIPs
+	spans          []Span
+	styles         []text.Span
+	offsets        []Point               // paint-only glyph translations, nil for ordinary RichText
+	transforms     []scene.Affine        // paint-only inline scale, in DIPs
+	wrapped        []inlineLineTransform // sparse transforms for split visual lines
+	wrappedOffsets []int                 // start of each span in wrapped
 }
 
 func newSpanPaint(spans []Span) *spanPaint {
@@ -485,7 +492,14 @@ func (sp *spanPaint) at(r int) int {
 	return lo
 }
 
-func (sp *spanPaint) transform(i int, scale float32) scene.Affine {
+func (sp *spanPaint) transform(i, line int, scale float32) scene.Affine {
+	if i >= 0 && i+1 < len(sp.wrappedOffsets) {
+		for _, piece := range sp.wrapped[sp.wrappedOffsets[i]:sp.wrappedOffsets[i+1]] {
+			if piece.line == line {
+				return piece.transform.Pixels(scale)
+			}
+		}
+	}
 	if i >= 0 && i < len(sp.transforms) {
 		return sp.transforms[i].Pixels(scale)
 	}

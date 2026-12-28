@@ -1176,7 +1176,7 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 			}
 			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
 			if sp != nil {
-				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+				glyphTransform = glyphTransform.Mul(sp.transform(k, li, s))
 			}
 			sg := scene.Glyph{
 				X: ix + gi.Left, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
@@ -1371,7 +1371,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			c := sh.color.Alpha(p.opacity)
 			glyphTransform := gs.inlineTransform(p, g.Cluster, moves)
 			if sp != nil {
-				glyphTransform = glyphTransform.Mul(sp.transform(k, s))
+				glyphTransform = glyphTransform.Mul(sp.transform(k, li, s))
 			}
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
 				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+g.Y+sh.y+offset.Y)*s+gs.dy) + gi.Top, W: float32(gi.W), H: float32(gi.H),
