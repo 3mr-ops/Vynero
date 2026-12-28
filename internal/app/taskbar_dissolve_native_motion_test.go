@@ -56,8 +56,17 @@ func TestTaskbarDissolveLongFinalWordFit(t *testing.T) {
 			if w > float32(size[0]-26)+.01 || h > float32(size[1]-3)+.01 || !strings.Contains(cache.dissolve.text, strings.TrimSpace(last.Text)) {
 				t.Fatalf("%q %v clipped actual final phrase: %.2f x %.2f, %q", txt, size, w, h, cache.dissolve.text)
 			}
-			if n, _ := visibleBright(v.Image()); n < 2 {
-				t.Fatalf("no visible final word %q %v", txt, size)
+			im := v.Image()
+			n := 0
+			for i := 3; i < len(im.Pix); i += 4 {
+				// Tiny fitted type can be entirely antialiased (no fully
+				// saturated pixel), but its active ink exceeds half coverage.
+				if im.Pix[i] > 127 {
+					n++
+				}
+			}
+			if n < 10 {
+				t.Fatalf("no visible final word %q %v: %d ink pixels", txt, size, n)
 			}
 			saveTestFrame(t, v, fmt.Sprintf("dissolve-last-word-%dx%d.png", size[0], size[1]))
 		}
