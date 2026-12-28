@@ -299,7 +299,7 @@ func TestDJActualONNXFallback(t *testing.T) {
 			if err := writeNewWAV(b, tc.input); err != nil {
 				t.Fatal(err)
 			}
-			r, e := dispatch(context.Background(), []string{"mix-segment", a, b, w})
+			r, e := dispatch(context.Background(), []string{"mix-segment", a, b, w}, "")
 			if e != nil || !r.OK {
 				t.Fatalf("model failed: %v %v", r, e)
 			}
