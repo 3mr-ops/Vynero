@@ -99,3 +99,32 @@
 .vynero-lightbox-arrow:hover,.vynero-lightbox-arrow:focus-visible{background:#465565;outline:2px solid #d5efef;outline-offset:3px}
 .vynero-lightbox-count{position:absolute;bottom:clamp(9px,2vh,20px);left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid #fff3;border-radius:99px;background:#111720d9;color:#eee;font:600 .75rem/1.2 system-ui}
 .vynero-lightbox-arrow[hidden],.vynero-lightbox-count[hidden]{display:none}
+
+/* Five-client feature matrix: keep Vynero prominent, allow the table alone to scroll. */
+.comparison-matrix{min-inline-size:0;background:#171517;border-color:#514348;gap:14px}
+.comparison-scroll{min-inline-size:0;max-inline-size:100%;overflow-x:auto;border:1px solid #55464c;border-radius:13px;scrollbar-color:#956b7d #1a171b;scrollbar-width:thin}
+.comparison-scroll:focus-visible{outline:2px solid #e8a9b8;outline-offset:3px}
+.comparison-matrix .record-comparison-table{min-inline-size:990px;width:100%;border:0;border-radius:0;overflow:visible;font-size:clamp(.79rem,1.08vw,.91rem);table-layout:fixed}
+.comparison-matrix .compare-feature{width:20%}.comparison-matrix .compare-vynero{width:25%}
+.comparison-matrix .record-comparison-table th,.comparison-matrix .record-comparison-table td{padding:14px 15px;line-height:1.55;border-block-end:1px solid #42353b}
+.comparison-matrix .record-comparison-table thead th{background:#242024;color:#dfcfd5;font:650 .78rem var(--mono);letter-spacing:.035em;text-transform:uppercase;vertical-align:middle}
+.comparison-matrix .record-comparison-table thead th:first-child{width:auto}
+.comparison-matrix .record-comparison-table thead th:nth-child(2){background:#43232e;color:#ffe4e9}
+.comparison-matrix .record-comparison-table thead small{display:block;color:#cebac4;font:400 .72rem var(--sans);letter-spacing:0;text-transform:none;margin-top:3px}
+.comparison-matrix .record-comparison-table tbody th{background:#1d191c;color:#f0eaed;font-weight:650}
+.comparison-matrix .record-comparison-table tbody td{background:#1d191c;color:#cbbec6}
+.comparison-matrix .record-comparison-table tbody td:nth-child(2){background:#2c1e25;color:#ffe8ee;font-weight:650}
+.comparison-matrix .record-comparison-table tr:last-child>*{border-block-end:0}
+.comparison-matrix .comparison-swipe{display:none;color:#d9a8b7;font-size:.81rem}
+@media(max-width:1100px){
+  .comparison-matrix .comparison-swipe{display:block}
+  .comparison-matrix .record-comparison-table th:first-child{position:sticky;inset-inline-start:0;z-index:1;box-shadow:1px 0 #59414c}
+  [dir=rtl] .comparison-matrix .record-comparison-table th:first-child{box-shadow:-1px 0 #59414c}
+}
+@media(max-width:700px){
+  .comparison-matrix .record-comparison-table{min-inline-size:850px;font-size:.8rem}
+  .comparison-matrix .compare-feature{width:128px}.comparison-matrix .compare-vynero{width:210px}
+  .comparison-matrix .record-comparison-table th,.comparison-matrix .record-comparison-table td{padding:12px 10px}
+}
+.comparison-matrix{scroll-margin-block-start:100px}
+@media(max-width:700px){.comparison-matrix{scroll-margin-block-start:160px}}
