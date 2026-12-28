@@ -130,6 +130,7 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
             "Windows resource JSON version mismatch")
     metadata = subprocess.check_output([str(go), "version", "-m", str(exe)], text=True)
     require("\tpath\tvinyl\n" in metadata, "not the Vynero app executable")
+    payload = exe.read_bytes()
     # Official signed portable builds pin the reviewed public key. Do not
     # accidentally publish an unkeyed or not-native-qualified stable build.
     if channel == "stable":
@@ -141,13 +142,16 @@ def verify_candidate(repo: Path, exe: Path, go: Path, expected_commit: str, chan
                 "release-only verification key or native qualification does not match source")
         require("\tbuild\t-tags=vynero_signed_release\n" in metadata,
                 "stable signed portable installer requires the native-qualified release build tag")
-        require(public_key.encode() in exe.read_bytes(), "pinned public key absent from executable")
+        require(public_key.encode() in payload, "pinned public key absent from executable")
+        require("vinyl/internal/app.LocalCandidate=" not in metadata and "main.previewBuild=" not in metadata,
+                "refusing to publish an executable built with private preview/candidate flags")
+        require(b"--vynero-local-model-worker" in payload,
+                "signed portable is missing the built-in local model worker command")
     preview_flag = "main.previewBuild=1" in metadata
     require(preview_flag == (channel == "preview"), "executable profile flag does not match the release channel")
     for field in ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "vcs.modified=false",
                   "vcs.revision=" + expected_commit):
         require("\tbuild\t" + field + "\n" in metadata, f"build metadata missing: {field}")
-    payload = exe.read_bytes()
     expected = coff_resources(git(repo, "show", "HEAD:rsrc_windows_amd64.syso"))
     actual = pe_resources(payload)
     require(expected == actual, "linked resources differ from the committed COFF, including icons")
