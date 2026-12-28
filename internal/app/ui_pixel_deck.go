@@ -28,7 +28,7 @@ var (
 )
 
 func (a *app) etchedDeckActive(w, h float32) bool {
-	return a.lyricsVisualizerMode() == etchedDeckMode && w >= 860 && h >= 560 && a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+	return a.lyricsVisualizerMode() == etchedDeckMode && w >= 860 && h >= 560 && a.npPane != paneStage && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 func deckFraction(pos, dur time.Duration) (float64, bool) {
@@ -117,10 +117,10 @@ func (a *app) pixelDeckPlatter(c *ui.Context, plate float32, cover *ui.Bitmap, t
 			size, angle := r.W*.294, float32(0)
 			label := ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}
 			if !reduced {
-				angle = float32(a.pl.Position()%etchedSpinPeriod) * 360 / float32(etchedSpinPeriod)
+				angle = float32(a.playbackPlayer().Position()%etchedSpinPeriod) * 360 / float32(etchedSpinPeriod)
 				// Paint this drawing only. Lyrics, rack and controls keep
 				// their existing timing rather than rebuilding for each paint.
-				if !hidden && a.nowPlaying && a.pl.Playing() && a.pl.Ready() {
+				if !hidden && a.nowPlaying && a.playbackPlayer().Playing() && a.playbackPlayer().Ready() {
 					p.AnimationFrameRate(activePaintFPS)
 				}
 			}
@@ -183,7 +183,7 @@ func (a *app) etchedDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint ui
 
 func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint ui.Color, palette pixelDeckPalette, left float32) {
 	ink, dim, line := palette.ink, palette.dim, palette.line
-	pos, dur := a.pl.Position(), a.pl.Duration()
+	pos, dur := a.playbackPlayer().Position(), a.playbackPlayer().Duration()
 	percent := "-"
 	if f, ok := deckFraction(pos, dur); ok {
 		percent = strconv.Itoa(int(math.Round(f*100))) + "%"
@@ -210,7 +210,7 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint ui.Color,
 				}
 				a.artistLinks(c.Key("by"), tr.Artists, 12, dim, ink)
 			})
-			if a.pl.HasVideo() {
+			if a.playbackPlayer().HasVideo() {
 				a.mvButton(c)
 			}
 			a.likeButton(c.Key("favorite"), tr, 17, ink)
@@ -226,44 +226,44 @@ func (a *app) pixelDeckControls(c *ui.Context, tr *spotify.Track, tint ui.Color,
 		})
 		ui.Row(c.Key("pixel-commands")).AlignItems(ui.Center).Gap(7).Children(func() {
 			ui.Row(c.Key("pixel-transport")).Direction(ui.LeftToRight).Gap(2).AlignItems(ui.Center).Children(func() {
-				if tr.Episode && !a.isRemote() {
+				if tr.Episode && !a.playbackIsRemote() {
 					a.rateButton(c.Key("rate"), dim, ink, 26)
 				} else {
 					icon, label := iconShuffle, l10n.T("Shuffle")
-					if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
+					if a.playbackPlayer().SmartShuffleActive() && a.smartShuffleAvailable() {
 						icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 					}
-					if deckKey(c.Key("shuffle"), icon, nil, label, 40, palette, a.pl.Shuffle()).
+					if deckKey(c.Key("shuffle"), icon, nil, label, 40, palette, a.playbackPlayer().Shuffle()).
 						PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 						a.toggleTransportShuffle()
 					}
 				}
 				if deckKey(c.Key("previous"), iconPrev, deckPrev, l10n.T("Previous"), 50, palette, false).Clicked() {
-					a.pl.Prev()
+					a.playbackPlayer().Prev()
 				}
 				icon, pixelIcon, label := iconPlay, deckPlay, l10n.T("Play")
-				if a.pl.Playing() {
+				if a.playbackPlayer().Playing() {
 					icon, pixelIcon, label = iconPause, deckPause, l10n.T("Pause")
 				}
 				if deckKey(c.Key("play"), icon, pixelIcon, label, 64, palette, true).Clicked() {
-					a.pl.TogglePlay()
+					a.playbackPlayer().TogglePlay()
 				}
 				if deckKey(c.Key("next"), iconNext, deckNext, l10n.T("Next"), 50, palette, false).Clicked() {
-					a.pl.Next()
+					a.playbackPlayer().Next()
 				}
 				repeat := iconRepeat
-				if a.pl.Repeat() == player.RepeatOne {
+				if a.playbackPlayer().Repeat() == player.RepeatOne {
 					repeat = iconRepeat1
 				}
-				if deckKey(c.Key("repeat"), repeat, nil, l10n.T("Repeat"), 40, palette, a.pl.Repeat() != 0).Clicked() {
-					a.pl.CycleRepeat()
+				if deckKey(c.Key("repeat"), repeat, nil, l10n.T("Repeat"), 40, palette, a.playbackPlayer().Repeat() != 0).Clicked() {
+					a.playbackPlayer().CycleRepeat()
 				}
 			})
 			ui.Spacer(c)
 			a.pixelDeckColorPicker(c, palette)
 			ui.Spacer(c)
 			a.pixelDeckVolume(c, ink, line, min(112, left*.2))
-			if a.connect != nil {
+			if a.connect != nil && !a.localPresentationActive() {
 				a.nowPlayingConnectButton(c, tint)
 			}
 		})

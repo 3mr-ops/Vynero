@@ -12,7 +12,7 @@ import (
 func (a *app) carbonFocusActive(tr *spotify.Track) bool {
 	mode := a.lyricsVisualizerMode()
 	return a.carbonActive() && a.lyricsFull && a.npPane == paneLyrics && !tr.Episode &&
-		(mode == "" || mode == "album") && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		(mode == "" || mode == "album") && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
@@ -20,7 +20,7 @@ func (a *app) carbonFocus(c *ui.Context, tr *spotify.Track, w, h float32) {
 }
 
 func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, h float32) {
-	pl, p := a.pl, a.pal
+	pl, p := a.playbackPlayer(), a.pal
 	padding := min(100, w*.09)
 	lines, _ := pl.Lyrics()
 	mode := carbonScreenLayout(a.settings.CarbonFullscreen)

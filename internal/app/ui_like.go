@@ -64,6 +64,9 @@ func (a *app) likedFrom(ids []string, asked time.Time) {
 // Spotify, which may refuse: the heart goes back then. Signed out, it asks
 // the listener to sign in.
 func (a *app) toggleLike(tr *spotify.Track) {
+	if tr != nil && tr.Local {
+		return
+	}
 	if a.profile == nil {
 		a.showMain()
 		a.openLogin()
@@ -143,6 +146,9 @@ func (a *app) setLiked(id string, like bool) {
 // pops it in on a spring while a ring swells around it and confetti flies
 // out; unliking lets it give a little.
 func (a *app) likeButton(c *ui.Context, tr *spotify.Track, size float32, color ui.Color) ui.Element {
+	if tr != nil && tr.Local {
+		return ui.Box(c).Size(0, 0)
+	}
 	if tr.Episode {
 		// Not liked as songs are: its room stays, empty.
 		return ui.Box(c).Size(size, size)

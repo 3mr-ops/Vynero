@@ -11,7 +11,7 @@ import (
 // or queue panel, album poster at the trailing edge, and one transport dock.
 func (a *app) signalNowPlaying(w, h float32) bool {
 	if a.settings.AppTheme != "signal" || w < 890 || h < 610 ||
-		a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+		a.npPane == paneStage || a.playbackPlayer().ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
 	if a.npPane == paneLyrics {
@@ -140,12 +140,12 @@ func (a *app) signalPlayerPoster(c *ui.Context, tr *spotify.Track, art *artwork,
 					a.nowPlaying = false
 					a.goTo(route{page: pagePlaylist, playlist: tr.Album.ID})
 				}
-				if r := a.pl.Radio(); r != "" {
+				if r := a.playbackPlayer().Radio(); r != "" {
 					a.radioChip(c, r)
 				}
 				a.artistLinks(c.Key("by"), tr.Artists, 14, s.dust, s.ink)
 			})
-			if a.pl.HasVideo() {
+			if a.playbackPlayer().HasVideo() {
 				a.mvButton(c)
 			}
 			a.likeButton(c.Key("like"), tr, 19, s.dust)
@@ -155,7 +155,7 @@ func (a *app) signalPlayerPoster(c *ui.Context, tr *spotify.Track, art *artwork,
 }
 
 func (a *app) signalPlayerDock(c *ui.Context, tint ui.Color, inset float32, s signalSkin) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Column(c.Key("signal-dock")).Shrink(0).Margin(0, inset, 20, inset).Padding(6, 14, 8, 14).Gap(3).
 		Radius(12).Background(s.panel).Border(1, s.line).Children(func() {
 		ui.Row(c).Direction(ui.LeftToRight).Children(func() {
@@ -174,7 +174,7 @@ func (a *app) signalPlayerDock(c *ui.Context, tint ui.Color, inset float32, s si
 			a.transport(c, s.ink, s.dust, s.gold, 26)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).Gap(5).AlignItems(ui.Center).Children(func() {
 				a.volumeSlider(c.Key("signal-volume"), s.dust, s.line, 92)
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c, tint)
 				}
 			})

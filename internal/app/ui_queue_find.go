@@ -129,7 +129,7 @@ func (a *app) queueFindButton(c *ui.Context, q []spotify.Track, order []int, at 
 		}
 		input := l10n.T("Search upcoming tracks")
 		field := ui.TextInput(c.Key("queue-find-input"), &f.query).Label(input).Placeholder(input).Height(30).FillWidth().Background(ui.Hex("#191a1d")).Border(1, white.Alpha(.26)).TextColor(white).AutoFocus()
-		matches := f.matches(q, order, at, a.pl.QueueOrderVersion())
+		matches := f.matches(q, order, at, a.playbackPlayer().QueueOrderVersion())
 		pages := max(1, (len(matches)+queueFindPageSize-1)/queueFindPageSize)
 		f.page = min(f.page, pages-1)
 		lo, hi := f.page*queueFindPageSize, min((f.page+1)*queueFindPageSize, len(matches))

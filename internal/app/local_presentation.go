@@ -1,0 +1,219 @@
+package app
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"vinyl/internal/player"
+	"vinyl/internal/spotify"
+)
+
+func (a *app) localPresentationActive() bool {
+	return a.localFiles.active && a.localFiles.gen > 0 && len(a.localFiles.songs) > 0
+}
+func localID(id int) string { return "local:" + strconv.Itoa(id) }
+func localIndex(q *localQueue, id string) int {
+	for i, s := range q.songs {
+		if localID(s.id) == id || "vynero:local:"+localID(s.id) == id || "vynero:local:artist:"+localID(s.id) == id || "vynero:local:album:"+localID(s.id) == id {
+			return i
+		}
+	}
+	return -1
+}
+func (a *app) playbackPlayer() *player.Player {
+	if !a.localPresentationActive() {
+		return a.pl
+	}
+	q := &a.localFiles
+	if q.presentation == nil {
+		q.presentation = player.NewLocalPresentation(a.localTransportControl)
+	}
+	if q.presentationRev != q.revision || len(q.presentationTracks) != len(q.songs) {
+		q.presentationTracks = make([]spotify.Track, len(q.songs))
+		q.presentationRev = q.revision
+		for i, s := range q.songs {
+			q.presentationTracks[i] = a.localTrack(s)
+		}
+	}
+	q.presentation.Update(q.presentationTracks, q.revision, q.current, time.Duration(q.position*float64(time.Second)), time.Duration(q.duration*float64(time.Second)), q.observed, q.playing, q.shuffle, q.repeat, q.volume)
+	return q.presentation.Player()
+}
+func (a *app) localTrack(s localSong) spotify.Track {
+	d := s.meta.Details
+	title := strings.TrimSpace(d.Title)
+	if title == "" {
+		title = s.name
+	}
+	artist := strings.TrimSpace(d.Artist)
+	if artist == "" {
+		artist = "Unknown artist"
+	}
+	album := strings.TrimSpace(d.Album)
+	if album == "" {
+		album = "Local files"
+	}
+	id := localID(s.id)
+	albumID := "vynero:local:album:" + id
+	if d.Album != "" {
+		h := sha256.Sum256([]byte(strings.ToLower(d.Album + "\x00" + d.AlbumArtist + "\x00" + d.Artist)))
+		albumID = "vynero:local:album:" + hex.EncodeToString(h[:12])
+	}
+	dur := s.meta.DurationMS
+	if s.duration > 0 {
+		dur = int64(s.duration * 1000)
+	}
+	return spotify.Track{Local: true, ID: id, UID: id, Name: title, Artists: []spotify.Artist{{ID: "vynero:local:artist:" + id, Name: artist}}, Album: spotify.Album{ID: albumID, Name: album, PicURL: s.artSource}, Duration: dur, Released: d.Year}
+}
+func (a *app) localTransportControl(action string, value any) bool {
+	q := &a.localFiles
+	if !a.localPresentationActive() {
+		return true
+	}
+	switch action {
+	case "toggle":
+		a.toggleLocal()
+	case "skip_next":
+		a.localSkip(1)
+	case "skip_prev":
+		if q.position > 3 {
+			a.localSeek(0)
+		} else {
+			a.localSkip(-1)
+		}
+	case "seek":
+		if t, ok := value.(time.Duration); ok {
+			a.localSeek(t.Seconds())
+		}
+	case "volume":
+		if v, ok := value.(float64); ok {
+			q.volume = max(0, min(1, v))
+			if q.transport != nil {
+				q.transport.Send("volume", q.volume)
+			}
+		}
+	case "jump":
+		if i, ok := value.(int); ok {
+			a.loadLocal(i)
+		}
+	case "shuffle":
+		if v, ok := value.(bool); ok && !q.mixing {
+			a.shuffleLocal(v)
+		}
+	case "repeat":
+		if v, ok := value.(player.RepeatMode); ok {
+			q.repeat = v
+			if v == player.RepeatOne {
+				q.clearPlan()
+			} else {
+				a.planLocalMix()
+			}
+		}
+	case "reorder":
+		if move, ok := value.(player.QueueMove); ok && !q.mixing {
+			order := make([]int, len(q.songs))
+			for i := range order {
+				order[i] = i
+			}
+			if moved := player.MovedOrder(order, q.current, move.From, move.To); moved != nil {
+				old, _ := q.selected()
+				next := make([]localSong, len(moved))
+				for i, k := range moved {
+					next[i] = q.songs[k]
+				}
+				q.songs = next
+				q.current = slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
+				q.revision++
+				q.clearPlan()
+				a.planLocalMix()
+			}
+		}
+	}
+	return true
+}
+func (a *app) shuffleLocal(on bool) {
+	q := &a.localFiles
+	if q.shuffle == on || q.mixing {
+		return
+	}
+	old, ok := q.selected()
+	if !ok {
+		return
+	}
+	q.shuffle = on
+	if on {
+		rand.Shuffle(len(q.songs), func(i, j int) { q.songs[i], q.songs[j] = q.songs[j], q.songs[i] })
+		i := slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
+		q.songs[0], q.songs[i] = q.songs[i], q.songs[0]
+		q.current = 0
+	} else {
+		slices.SortFunc(q.songs, func(a, b localSong) int { return a.id - b.id })
+		q.current = slices.IndexFunc(q.songs, func(s localSong) bool { return s.id == old.id })
+	}
+	q.revision++
+	q.clearPlan()
+	a.planLocalMix()
+}
+func (a *app) localCurrentEditor() {
+	if s, ok := a.localFiles.selected(); ok {
+		a.openLocalDetails(localID(s.id))
+	}
+}
+func (a *app) localPresentationDetails(tr *spotify.Track) bool {
+	if tr != nil && tr.Local {
+		a.openLocalDetails(tr.ID)
+		return true
+	}
+	return false
+}
+func (a *app) localAlbumDetails(id string) bool {
+	if !strings.HasPrefix(id, "vynero:local:") {
+		return false
+	}
+	for _, s := range a.localFiles.songs {
+		if a.localTrack(s).Album.ID == id {
+			a.openLocalDetails(localID(s.id))
+			return true
+		}
+	}
+	if i := localIndex(&a.localFiles, id); i >= 0 {
+		a.openLocalDetails(localID(a.localFiles.songs[i].id))
+	}
+	return true
+}
+func localUnknownError(id string) error { return fmt.Errorf("unknown selected local recording %q", id) }
+
+func (a *app) localRoute(r route) bool {
+	if strings.HasPrefix(r.playlist, "vynero:local:") {
+		return a.localAlbumDetails(r.playlist)
+	}
+	if strings.HasPrefix(r.artist, "vynero:local:") {
+		return a.localAlbumDetails(r.artist)
+	}
+	if strings.HasPrefix(r.track, "local:") {
+		a.openLocalDetails(r.track)
+		return true
+	}
+	return false
+}
+
+func (a *app) playbackIsRemote() bool { return !a.localPresentationActive() && a.isRemote() }
+func (a *app) presentationCollection() string {
+	if a.localPresentationActive() {
+		return ""
+	}
+	return a.activeCollectionURI()
+}
+func (a *app) leaveLocalPresentation() {
+	a.localFiles.pauseForProvider()
+	a.localFiles.notice = ""
+	a.nowPlaying = false
+	if a.pl != nil {
+		a.volume = a.pl.Volume()
+	}
+}

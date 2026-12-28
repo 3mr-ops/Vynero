@@ -30,6 +30,8 @@ type Album struct {
 }
 
 type Track struct {
+	// Local is an app-only presentation marker; never serialized to provider.
+	Local    bool     `json:"-"`
 	ID       string   `json:"id"` // base62, as in spotify:track:<ID>
 	Name     string   `json:"name"`
 	Artists  []Artist `json:"artists"`
@@ -71,10 +73,20 @@ func (t *Track) Playable() bool { return !t.Unplayable }
 // its name, or its artist's, as Connect gives some tracks.
 func (t *Track) Unnamed() bool         { return t.Name == "" || len(t.Artists) == 0 || t.Artists[0].Name == "" }
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
-func (t *Track) URI() string           { return "spotify:" + t.kind() + ":" + t.ID }
+func (t *Track) URI() string {
+	if t.Local {
+		return "vynero:local:" + t.ID
+	}
+	return "spotify:" + t.kind() + ":" + t.ID
+}
 
 // URL is the track's page on the web player.
-func (t *Track) URL() string { return "https://open.spotify.com/" + t.kind() + "/" + t.ID }
+func (t *Track) URL() string {
+	if t.Local {
+		return ""
+	}
+	return "https://open.spotify.com/" + t.kind() + "/" + t.ID
+}
 
 func (t *Track) kind() string {
 	if t.Episode {

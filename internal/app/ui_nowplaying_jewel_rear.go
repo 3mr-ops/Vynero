@@ -32,7 +32,7 @@ func (a *app) jewelRememberRearIntent(action string, index int) {
 	if s == nil || s.client == nil || s.sourceChanging || s.lost || !a.nowPlaying || a.lyricsVisualizerMode() != jewelCaseMode || !a.carouselProviderControlled() {
 		return
 	}
-	tr := a.pl.Current()
+	tr := a.playbackPlayer().Current()
 	if tr == nil {
 		return
 	}
@@ -42,9 +42,9 @@ func (a *app) jewelRememberRearIntent(action string, index int) {
 		return
 	}
 	if action == "jump" {
-		order, at := a.pl.PlayOrder()
+		order, at := a.playbackPlayer().PlayOrder()
 		// Only an actual adjacent jump is evidence of a one-step navigation.
-		if next, ok := carouselIndex(a.pl.Queue(), order, at+1); ok && index == next {
+		if next, ok := carouselIndex(a.playbackPlayer().Queue(), order, at+1); ok && index == next {
 			action = "skip_next"
 		} else {
 			return
@@ -52,9 +52,9 @@ func (a *app) jewelRememberRearIntent(action string, index int) {
 	}
 	intent := jewelRearIntent{epoch: s.jewelRearEpoch, generation: s.transportGeneration, action: action, before: *tr, expires: time.Now().Add(10 * time.Second)}
 	if action == "skip_next" {
-		order, at := a.pl.PlayOrder()
-		if i, ok := carouselIndex(a.pl.Queue(), order, at+1); ok {
-			intent.target = a.pl.Queue()[i]
+		order, at := a.playbackPlayer().PlayOrder()
+		if i, ok := carouselIndex(a.playbackPlayer().Queue(), order, at+1); ok {
+			intent.target = a.playbackPlayer().Queue()[i]
 		}
 	} else {
 		intent.target = a.carouselProviderPrevious(tr)[0]
@@ -80,7 +80,7 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 	s.mu.RUnlock()
 	// An omitted active_device_id is not a transfer when the local
 	// state-machine still owns playback. A positive other device is.
-	if device == "" && s.ref != nil && !a.pl.IsRemote() {
+	if device == "" && s.ref != nil && !a.playbackPlayer().IsRemote() {
 		device = s.client.ID
 	}
 	user := ""
@@ -91,7 +91,7 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 		*memory = jewelRearHistory{}
 		return stack
 	}
-	scope := a.activeCollectionURI()
+	scope := a.presentationCollection()
 	old := *memory
 	same := jewelSameObserved(old.current, *tr)
 	intent := s.jewelRearIntent
@@ -113,8 +113,8 @@ func (a *app) jewelRetainRear(tr *spotify.Track, stack jewelStack, memory *jewel
 		old = jewelRearHistory{device: device, user: user, scope: scope, epoch: s.jewelRearEpoch}
 		same, pending, adjacentNext, adjacentPrev = false, false, false, false
 	}
-	order, at := a.pl.PlayOrder()
-	q := a.pl.Queue()
+	order, at := a.playbackPlayer().PlayOrder()
+	q := a.playbackPlayer().Queue()
 	var next spotify.Track
 	if i, ok := carouselIndex(q, order, at+1); ok {
 		next = q[i]

@@ -19,7 +19,7 @@ func (a *app) materialTheme() bool {
 // album player on Material themes. Stage, a video and Vertical Player
 // keep precedence where those views take over the main window.
 func (a *app) materialPlayerActive(w, h float32) bool {
-	if a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+	if a.npPane == paneStage || a.playbackPlayer().ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
 	mode := a.lyricsVisualizerMode()
@@ -60,7 +60,7 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 	// Reserve actual header rows on tight/native-caption layouts, plus the
 	// track controls. Nothing below the cover should slide outside the window.
 	reserved := float32(295)
-	if a.pl.Radio() != "" {
+	if a.playbackPlayer().Radio() != "" {
 		reserved += 20
 	}
 	if a.npPane != paneQueue && a.lyricsTranslationNotice() != "" {
@@ -76,7 +76,7 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 			ui.Column(c.Key("album-stage")).Grow(1).MinHeight(0).Center().Children(func() { a.npCover(c, tr, art, side) })
 			ui.Row(c.Key("record")).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
-					if radio := a.pl.Radio(); radio != "" {
+					if radio := a.playbackPlayer().Radio(); radio != "" {
 						a.radioChip(c, radio)
 					}
 					title := func() { metadataText(c, tr.Name).MaxLines(1).FontSize(25).FontWeight(750).TextColor(d.ink) }
@@ -97,7 +97,7 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						a.artistLinks(c.Key("by"), tr.Artists, 14, d.muted, d.ink)
 					}
 				})
-				if a.pl.HasVideo() {
+				if a.playbackPlayer().HasVideo() {
 					a.mvButton(c)
 				}
 				a.nowPlayingSongMenu(c.Key("more"), tr, 18, d.muted, tint)
@@ -106,10 +106,10 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				a.drawScrubber(c.Key("position"), &a.npScrub, d.secondary, d.ink, 23, a.trackAccent(tr, d.primary), true).Grow(1)
 			})
 			ui.Row(c).Direction(ui.LeftToRight).FillWidth().Children(func() {
-				ui.Text(c, clock(a.pl.Position())).FontFeatures("tnum").FontSize(11).TextColor(d.muted)
+				ui.Text(c, clock(a.playbackPlayer().Position())).FontFeatures("tnum").FontSize(11).TextColor(d.muted)
 				ui.Spacer(c)
-				end := "-" + clock(a.pl.Duration()-a.pl.Position())
-				if a.pl.Loading() {
+				end := "-" + clock(a.playbackPlayer().Duration()-a.playbackPlayer().Position())
+				if a.playbackPlayer().Loading() {
 					end = l10n.T("Buffering…")
 				}
 				ui.Text(c, end).FontFeatures("tnum").FontSize(11).TextColor(d.muted)
@@ -118,50 +118,50 @@ func (a *app) materialPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				b := materialDeckButton(c.Key("previous"), l10n.T("Previous"), d.secondary, d.ink, 49, 22)
 				b.Children(func() { identityIcon(c, iconPrev).Size(19, 19) })
 				if b.Clicked() {
-					a.pl.Prev()
+					a.playbackPlayer().Prev()
 				}
 				b = materialDeckButton(c.Key("play"), l10n.T("Play/Pause"), d.primary, d.onPrimary, 54, 18)
-				b.Children(func() { playPause(c, b, a.pl.Playing(), 27) })
+				b.Children(func() { playPause(c, b, a.playbackPlayer().Playing(), 27) })
 				if b.Clicked() {
-					a.pl.TogglePlay()
+					a.playbackPlayer().TogglePlay()
 				}
 				b = materialDeckButton(c.Key("next"), l10n.T("Next"), d.secondary, d.ink, 49, 22)
 				b.Children(func() { identityIcon(c, iconNext).Size(19, 19) })
 				if b.Clicked() {
-					a.pl.Next()
+					a.playbackPlayer().Next()
 				}
 			})
 			ui.Row(c.Key("material-secondary")).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Direction(ui.LeftToRight).Gap(3).AlignItems(ui.Center).Children(func() {
-					if tr.Episode && !a.isRemote() {
+					if tr.Episode && !a.playbackIsRemote() {
 						a.rateButton(c.Key("speed"), d.muted, d.ink, 24)
 					} else {
 						icon, label, fg := iconShuffle, l10n.T("Shuffle"), d.muted
-						if a.pl.Shuffle() {
+						if a.playbackPlayer().Shuffle() {
 							fg = d.ink
 						}
-						if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
+						if a.playbackPlayer().SmartShuffleActive() && a.smartShuffleAvailable() {
 							icon, label = iconSmartShuffle, l10n.T("Smart Shuffle")
 						}
-						if toggleIconButton(c.Key("shuffle"), icon, 17, fg, label, a.pl.Shuffle()).PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
+						if toggleIconButton(c.Key("shuffle"), icon, 17, fg, label, a.playbackPlayer().Shuffle()).PopoverMenu(a.shuffleMenu, a.frostedContextMenu()).Clicked() {
 							a.toggleTransportShuffle()
 						}
 					}
 					icon, fg := iconRepeat, d.muted
-					if a.pl.Repeat() != 0 {
+					if a.playbackPlayer().Repeat() != 0 {
 						fg = d.ink
 					}
-					if a.pl.Repeat() == player.RepeatOne {
+					if a.playbackPlayer().Repeat() == player.RepeatOne {
 						icon = iconRepeat1
 					}
-					if toggleIconButton(c.Key("repeat"), icon, 17, fg, l10n.T("Repeat"), a.pl.Repeat() != 0).Clicked() {
-						a.pl.CycleRepeat()
+					if toggleIconButton(c.Key("repeat"), icon, 17, fg, l10n.T("Repeat"), a.playbackPlayer().Repeat() != 0).Clicked() {
+						a.playbackPlayer().CycleRepeat()
 					}
 					a.likeButton(c.Key("like"), tr, 17, d.muted)
 				})
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					a.volumeSlider(c.Key("volume"), d.ink, d.secondary, min(110, left*.20))
-					if a.connect != nil {
+					if a.connect != nil && !a.localPresentationActive() {
 						a.nowPlayingConnectButton(c, tint)
 					}
 				})

@@ -84,12 +84,12 @@ func (a *app) syncSpectrum(active bool) {
 		return
 	}
 	if a.spectrum != nil {
-		a.spectrum.gain.Store(math.Float64bits(a.pl.Volume()))
+		a.spectrum.gain.Store(math.Float64bits(a.playbackPlayer().Volume()))
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	meter := &spectrumMeter{cancel: cancel}
-	meter.gain.Store(math.Float64bits(a.pl.Volume()))
+	meter.gain.Store(math.Float64bits(a.playbackPlayer().Volume()))
 	a.spectrum = meter
 	go func() {
 		defer meter.done.Store(true)
@@ -286,14 +286,14 @@ func (a *app) spectrumView(c *ui.Context, tint ui.Color, mode string, background
 			if mode == "mosaic" {
 				expected = "spectrum"
 			}
-			if !visible || !a.spectrumWanted || !a.pl.Playing() || a.isRemote() || a.lyricsVisualizerMode() != expected {
+			if !visible || !a.spectrumWanted || !a.playbackPlayer().Playing() || a.playbackIsRemote() || a.lyricsVisualizerMode() != expected {
 				return
 			}
 			if a.spectrum == nil || a.spectrum.done.Load() {
 				a.spectrumVisual.reset()
 				return
 			}
-			owner := spectrumVisualOwner{meter: a.spectrum, track: a.pl.Current(), epoch: a.pl.LocalPlaybackEpoch(), mode: mode, background: background}
+			owner := spectrumVisualOwner{meter: a.spectrum, track: a.playbackPlayer().Current(), epoch: a.playbackPlayer().LocalPlaybackEpoch(), mode: mode, background: background}
 			a.spectrumVisual.paint(p, r, tint, owner, a.spectrum.sample.Load())
 		})
 }

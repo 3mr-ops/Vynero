@@ -35,7 +35,7 @@ func (a *app) syncThumbBar() {
 }
 
 func (a *app) thumbSignature(style nativeIconStyle) string {
-	return fmt.Sprintf("%t:%t:%t:%t:%q:%q", a.pl.Playing(), a.pl.Current() == nil, a.thumbDark, style.highContrast, style.pack, l10n.T("Play"))
+	return fmt.Sprintf("%t:%t:%t:%t:%q:%q", a.playbackPlayer().Playing(), a.playbackPlayer().Current() == nil, a.thumbDark, style.highContrast, style.pack, l10n.T("Play"))
 }
 
 // thumbButtons are the taskbar preview's buttons as the player is now.
@@ -53,14 +53,14 @@ func (a *app) thumbButtonsForStyle(style nativeIconStyle) []mygo.ThumbButton {
 	// The preview is drawn in the taskbar's mode, not the apps'.
 	g := nativeThumbGlyphs(style, a.thumbDark)
 	toggle, tip := g.play, l10n.T("Play")
-	if a.pl.Playing() {
+	if a.playbackPlayer().Playing() {
 		toggle, tip = g.pause, l10n.T("Pause")
 	}
-	idle := a.pl.Current() == nil
+	idle := a.playbackPlayer().Current() == nil
 	return []mygo.ThumbButton{
-		{Icon: g.prev, ToolTip: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.pl.Prev() })},
-		{Icon: toggle, ToolTip: tip, Disabled: idle, Click: run(func() { a.pl.TogglePlay() })},
-		{Icon: g.next, ToolTip: l10n.T("Next"), Disabled: idle, Click: run(func() { a.pl.Next() })},
+		{Icon: g.prev, ToolTip: l10n.T("Previous"), Disabled: idle, Click: run(func() { a.playbackPlayer().Prev() })},
+		{Icon: toggle, ToolTip: tip, Disabled: idle, Click: run(func() { a.playbackPlayer().TogglePlay() })},
+		{Icon: g.next, ToolTip: l10n.T("Next"), Disabled: idle, Click: run(func() { a.playbackPlayer().Next() })},
 	}
 }
 

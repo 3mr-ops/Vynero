@@ -50,6 +50,7 @@ type coverArtworkLoader func(dir, sized, source string) (*ui.Bitmap, image.Image
 
 type artCache struct {
 	appearanceDir     string
+	localReaders      map[string]localArtReader
 	appearanceRev     uint64
 	badAppearances    map[string]bool
 	art               map[string]*artwork
@@ -225,6 +226,14 @@ func (c *artCache) getOriginalCover(source string, pixels int, backdrop bool) *a
 }
 
 func (c *artCache) getWithSource(url string, backdrop bool, source string) *artwork {
+	if localMediaArtSource(url) {
+		key, _, _ := strings.Cut(url, "#")
+		read := c.localReaders[key]
+		if read == nil {
+			return nil
+		}
+		return c.getWithLoader(url, backdrop, source, func(_ string, sized, _ string) (*ui.Bitmap, image.Image, error) { return localArtDecode(read, sized) }, "")
+	}
 	if localAppearanceSource(url) {
 		dir := c.appearanceDir
 		return c.getWithLoader(url, backdrop, source, func(_ string, sized, supplied string) (*ui.Bitmap, image.Image, error) {
@@ -337,7 +346,7 @@ func (c *artCache) getWithLoader(url string, backdrop bool, source string, load 
 				// change. Never leave a visible cover permanently poisoned.
 				// Local import and bounded specialist loaders retain their
 				// existing validation/cache policies.
-				if !localAppearanceSource(url) && failureSuffix == "" && !strings.HasSuffix(url, folderFrontKey) {
+				if !localAppearanceSource(url) && !localMediaArtSource(url) && failureSuffix == "" && !strings.HasSuffix(url, folderFrontKey) {
 					failure.failureCount = min(failures+1, 4)
 					failure.retryAt = failure.used.Add(artworkRetryDelay(failure.failureCount))
 					c.wakeArtworkRetry(failure.retryAt)

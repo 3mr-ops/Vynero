@@ -136,8 +136,8 @@ func (a *app) view(c *ui.Context) {
 		// the container around everything, it comes before a button the
 		// pointer focused, which would take Space as a click; on the
 		// window, it would come after.
-		toggle := a.pl.TogglePlay
-		if (a.route.page == pageLocalFiles || a.localFiles.active) && !a.nowPlaying {
+		toggle := a.playbackPlayer().TogglePlay
+		if a.route.page == pageLocalFiles && !a.localPresentationActive() && !a.nowPlaying {
 			toggle = a.toggleLocal
 		}
 		root.OnShortcut(0, ui.KeySpace, toggle)
@@ -290,6 +290,7 @@ func (a *app) view(c *ui.Context) {
 		a.materialArtworkFlightLayer(c)
 		a.playlistNameDialog(c)
 		a.collectionAppearanceDialog(c)
+		a.localDetailsDialog(c)
 		a.deletePlaylistDialog(c)
 		a.creditsDialogView(c)
 		a.coverPreviewLayer(c)
@@ -301,7 +302,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	// The main view owns the worker. Spectrum demands it directly; visible
 	// Fog needs an actual accelerated paint, not merely a saved preference.
-	spectrumEligible := npOpen && !c.WindowHidden() && a.pl.Playing() && !a.isRemote() && !c.Preferences().ReduceMotion
+	spectrumEligible := npOpen && !c.WindowHidden() && a.playbackPlayer().Playing() && !a.playbackIsRemote() && !c.Preferences().ReduceMotion
 	fogWanted := a.fogSpectrum.finish(spectrumEligible)
 	if !a.spectrumWanted {
 		a.spectrumVisual.reset() // Fog may retain the worker without an explicit visual.
@@ -412,6 +413,9 @@ func (a *app) filterable(pl *spotify.Playlist) bool {
 // go opens a page, remembering the one before for the back button. The
 // page open already is shown too, from under Now Playing.
 func (a *app) open(r route) {
+	if a.localRoute(r) {
+		return
+	}
 	a.nowPlaying = false
 	if r == a.route {
 		return

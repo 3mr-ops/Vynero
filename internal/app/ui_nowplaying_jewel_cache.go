@@ -84,11 +84,11 @@ func (a *app) jewelCachedBook(el ui.Element, tr *spotify.Track, albumOnly bool, 
 			name, creator = meta.DisplayName(), meta.Creator.Nickname
 		}
 	}
-	q := a.pl.Queue()
-	order, at := a.pl.PlayOrder()
-	key := jewelBookKey{queue: jewelQueueKeyFor(q, order, at, a.pl.QueueOrderVersion()), track: tr, detail: detail, meta: meta,
+	q := a.playbackPlayer().Queue()
+	order, at := a.playbackPlayer().PlayOrder()
+	key := jewelBookKey{queue: jewelQueueKeyFor(q, order, at, a.playbackPlayer().QueueOrderVersion()), track: tr, detail: detail, meta: meta,
 		first: first, length: count, context: uri, language: l10n.Language(), albumID: tr.Album.ID, albumName: tr.Album.Name, title: tr.Name,
-		metadataName: name, metadataCreator: creator, albumOnly: albumOnly, remote: a.isRemote(), queueOnly: queueOnly}
+		metadataName: name, metadataCreator: creator, albumOnly: albumOnly, remote: a.playbackIsRemote(), queueOnly: queueOnly}
 	if state.ready && state.key == key {
 		return state.book
 	}

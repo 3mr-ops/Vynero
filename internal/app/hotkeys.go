@@ -17,9 +17,9 @@ var hotkeyActions = []struct {
 	id, label string
 	do        func(*app)
 }{
-	{"play", "Play/Pause", func(a *app) { a.pl.TogglePlay() }},
-	{"next", "Next", func(a *app) { a.pl.Next() }},
-	{"prev", "Previous", func(a *app) { a.pl.Prev() }},
+	{"play", "Play/Pause", func(a *app) { a.playbackPlayer().TogglePlay() }},
+	{"next", "Next", func(a *app) { a.playbackPlayer().Next() }},
+	{"prev", "Previous", func(a *app) { a.playbackPlayer().Prev() }},
 	{"desk", "Show/Hide desktop lyrics", func(a *app) { a.toggleDesk() }},
 }
 

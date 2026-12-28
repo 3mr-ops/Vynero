@@ -32,9 +32,9 @@ func portraitForWidth(w float32, was bool) bool {
 }
 
 func (a *app) portraitAvailable() bool {
-	tr := a.pl.Current()
+	tr := a.playbackPlayer().Current()
 	return tr != nil && !tr.Episode && (a.npPane == paneLyrics || a.npPane == paneMaterialCover) && !a.theater() &&
-		!(a.pl.ShowsVideo() && a.mvPage() != nil)
+		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 type verticalPlayerWindow interface {
@@ -251,7 +251,7 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 				// cover and the lyrics. No second blur, border, or background.
 				ui.Box(c.Key("cover-lit-squircle")).Absolute().Left(0).Right(0).Top(lyricTop * .53).Bottom(0).PassThrough().
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						a.portraitGlow.draw(p, r, glow, halo, visible && a.pl.Playing(), prefs.ReduceMotion, p.Accelerated())
+						a.portraitGlow.draw(p, r, glow, halo, visible && a.playbackPlayer().Playing(), prefs.ReduceMotion, p.Accelerated())
 					})
 			}
 			if bm := bitmap(art); bm != nil {
@@ -352,7 +352,7 @@ func (a *app) portraitTitleBar(c *ui.Context, tint ui.Color, fullWidth bool) {
 }
 
 func (a *app) portraitTransport(c *ui.Context, tr *spotify.Track, tint, accent ui.Color, width float32) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Shrink(1).Gap(2).Children(func() {
 			ui.Text(c, tr.Name).Direction(lyricDirection(tr.Name)).FillWidth().FontSize(15).

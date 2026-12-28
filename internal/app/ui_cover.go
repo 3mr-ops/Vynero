@@ -96,7 +96,7 @@ func (a *app) npCover(c *ui.Context, tr *spotify.Track, art *artwork, size float
 // The Pixel standard faceplate frames its complete flat artwork, without
 // changing the shared cover gestures or explicit record/deck treatments.
 func (a *app) npCoverTreatment(c *ui.Context, tr *spotify.Track, art *artwork, size float32, containFlat bool) {
-	cs, pl := &a.npCoverState, a.pl
+	cs, pl := &a.npCoverState, a.playbackPlayer()
 	far := size * 1.5 // where a cover flies off to
 	fling := func(dir int) {
 		cs.flung = dir
@@ -295,10 +295,10 @@ func (a *app) coverSpinAngle(p *ui.Painter, period time.Duration, active, hidden
 	if !active || p.Preferences().ReduceMotion {
 		return 0
 	}
-	if !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
+	if !hidden && a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading() {
 		p.AnimationFrameRate(activePaintFPS)
 	}
-	return float32(a.pl.Position()%period) * 360 / float32(period)
+	return float32(a.playbackPlayer().Position()%period) * 360 / float32(period)
 }
 
 // styledCover keeps the album art and playback interactions in each presentation.
@@ -345,7 +345,7 @@ func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, tr
 				accent = ui.Hex("#D69BAA")
 			}
 			if art != nil {
-				accent = a.trackAccent(a.pl.Current(), accent)
+				accent = a.trackAccent(a.playbackPlayer().Current(), accent)
 				a.turntableAccent = accent
 			}
 			accent = deck.AnimateColor("deck-tint", accent, ui.Animation{Duration: 320 * time.Millisecond})
@@ -387,7 +387,7 @@ func (a *app) turntableCover(c *ui.Context, art *ui.Bitmap, size, in float32, tr
 				Left(size*0.862-width*0.51).Top(size*0.237-height*0.20).
 				Size(width, height).TransformOrigin(0.51, 0.20)
 			rotation := float32(-10)
-			if track && a.pl.Playing() {
+			if track && a.playbackPlayer().Playing() {
 				rotation = 26
 			}
 			if c.Preferences().ReduceMotion {

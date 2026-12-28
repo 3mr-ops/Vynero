@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"vinyl/internal/localmeta"
 	"vinyl/internal/player"
 	"vinyl/internal/qtweb"
 	"vinyl/internal/spotify"
@@ -64,6 +65,8 @@ type app struct {
 	modelPacks       modelPackState
 	localModel       localModelPreview
 	localFiles       localQueue
+	localMeta        *localmeta.Store
+	localDetails     localDetailsEdit
 	appearanceEditor *appearanceEditor
 	appearanceScope  string
 	appearanceLookup map[string]string
@@ -388,7 +391,9 @@ type app struct {
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
 	if a.pl.Playing() || a.pl.OutputPlaying() {
-		a.localFiles.pauseForProvider()
+		if a.localFiles.active {
+			a.leaveLocalPresentation()
+		}
 	}
 	if a.pl.Playing() || a.pl.IsRemote() {
 		a.localModel.stopAudition()
@@ -530,6 +535,10 @@ func (a *app) syncLocalVolume(v float64) {
 
 func (a *app) setVolume(v float64) {
 	a.volume = v
+	if a.localPresentationActive() {
+		a.localTransportControl("volume", v)
+		return
+	}
 	if !a.isRemote() {
 		a.syncLocalVolume(v)
 	}
@@ -537,6 +546,9 @@ func (a *app) setVolume(v float64) {
 }
 
 func (a *app) syncVolumeBeforeQuit() {
+	if a.localPresentationActive() {
+		return
+	}
 	if !a.isRemote() {
 		a.settings.Volume = a.volume
 	} else if a.hasLocalVolume || a.localVolume > 0 {
@@ -648,6 +660,7 @@ func Run(translationAssets fs.FS) error {
 			return web, err
 		}
 		a.pl.Changed = a.playbackChanged
+		a.pl.MediaTarget = a.playbackPlayer
 		a.pl.ConfirmGapless = a.confirmGapless
 		a.serveScripts()
 		a.applyHotkeys()

@@ -10,13 +10,13 @@ import (
 func (a *app) carbonPlayerActive(w, h float32) bool {
 	mode := a.lyricsVisualizerMode()
 	return a.carbonActive() && w >= 760 && h >= 580 && (mode == "" || mode == "album") &&
-		a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		a.npPane != paneStage && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // The folio gives the reading pane the larger share of the window and
 // keeps interactive, square artwork in a separate sleeve at inline-end.
 func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
-	p, pl := a.pal, a.pl
+	p, pl := a.pal, a.playbackPlayer()
 	inset := min(float32(36), w*.025)
 	mediaW := min(float32(472), w*.32)
 	reserve := float32(255)
@@ -119,7 +119,7 @@ func (a *app) carbonPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint 
 			a.transport(c, p.text, p.muted, p.accent, 24)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Justify(ui.End).Gap(5).Children(func() {
 				a.volumeSlider(c.Key("carbon-volume"), p.muted, p.text.Alpha(.22), min(94, w*.10))
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c, tint)
 				}
 			})
@@ -134,7 +134,7 @@ func (a *app) carbonClock(c *ui.Context, value string, align ui.Align) ui.Elemen
 
 // The accent light only appears when the loaded player reports audible playback.
 func (a *app) carbonPlaybackLamp(c *ui.Context) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	on := pl.Playing() && pl.Ready() && !pl.Loading()
 	p := a.pal
 	led := ui.Box(c.Key("carbon-playback-light")).Size(7, 7).Radius(4).Shrink(0).PassThrough()

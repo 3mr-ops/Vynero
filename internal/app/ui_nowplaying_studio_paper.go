@@ -17,7 +17,7 @@ var (
 
 func (a *app) studioPaperPlayerActive(w, h float32) bool {
 	if a.settings.AppTheme != "studio-paper" || w < 890 || h < 630 ||
-		a.npPane == paneStage || a.pl.ShowsVideo() && a.mvPage() != nil {
+		a.npPane == paneStage || a.playbackPlayer().ShowsVideo() && a.mvPage() != nil {
 		return false
 	}
 	if a.npPane == paneLyrics {

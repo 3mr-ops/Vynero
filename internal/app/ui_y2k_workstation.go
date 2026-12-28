@@ -9,14 +9,14 @@ import (
 func (a *app) y2kPlayerActive(w, h float32) bool {
 	mode := a.lyricsVisualizerMode()
 	return a.y2kActive() && w >= 660 && h >= 565 && !a.lyricsFull && a.npPane != paneStage &&
-		(mode == "" || mode == "album") && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		(mode == "" || mode == "album") && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // The two-window workstation keeps the genuine transport, queue editing,
 // lyrics and sliders. Native narrow and full-screen fallbacks keep the same data.
 func (a *app) y2kPlayer(c *ui.Context, tr *spotify.Track, art *artwork, tint ui.Color, w, h float32) {
 	p := a.pal
-	pl := a.pl
+	pl := a.playbackPlayer()
 	inset := min(19, w*.03)
 	media := min(365, max(213, w*.34))
 	cover := max(95, min(media-38, h-329))

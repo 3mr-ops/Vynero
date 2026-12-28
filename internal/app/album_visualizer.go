@@ -102,10 +102,10 @@ func readAlbumVisualizers(path string) (map[string]string, error) {
 }
 
 func (a *app) currentVisualizerAlbum() (albumVisualizerTarget, bool) {
-	if !a.nowPlaying || a.profile == nil || a.pl == nil {
+	if !a.nowPlaying || a.profile == nil || a.playbackPlayer() == nil {
 		return albumVisualizerTarget{}, false
 	}
-	tr := a.pl.Current()
+	tr := a.playbackPlayer().Current()
 	if tr == nil || tr.Episode || !validVisualizerAlbum(tr.Album.ID) || strings.TrimSpace(a.profile.UserID) == "" {
 		return albumVisualizerTarget{}, false
 	}
@@ -151,8 +151,8 @@ func (a *app) lyricsVisualizerMode() string {
 		global = ""
 	}
 	s := &a.albumVisualizer
-	if global != artworkGlowMode && len(s.modes) != 0 && a.pl != nil && a.profile != nil && a.profile.UserID == s.account {
-		if tr := a.pl.Current(); tr != nil && !tr.Episode {
+	if global != artworkGlowMode && len(s.modes) != 0 && a.playbackPlayer() != nil && a.profile != nil && a.profile.UserID == s.account {
+		if tr := a.playbackPlayer().Current(); tr != nil && !tr.Episode {
 			if mode := s.modes[tr.Album.ID]; mode != "" && albumVisualizerModeAllowed(mode) {
 				return mode
 			}

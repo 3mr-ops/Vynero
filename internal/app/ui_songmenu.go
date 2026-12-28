@@ -188,6 +188,22 @@ func (a *app) songItems(tr *spotify.Track, pid string) func(m *ui.Menu) {
 }
 
 func (a *app) buildSongItems(b menuBuilder, tr *spotify.Track, pid string) {
+	if tr == nil {
+		return
+	}
+	if tr.Local {
+		if b.item(l10n.T("Edit details and artwork"), iconUser) {
+			a.openLocalDetails(tr.ID)
+		}
+		if b.item(l10n.T("Copy song name"), iconCopy) {
+			copyText(tr.Name)
+		}
+		if b.item(l10n.T("Copy song and artist"), iconCopy) {
+			copyText(tr.Name + " - " + tr.ArtistNames())
+		}
+		return
+	}
+
 	if tr.Playable() {
 		// With nothing playing, either plays it: no toast needed. Nor
 		// when Spotify Connect could not take it and said why, such as

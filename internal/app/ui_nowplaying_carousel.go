@@ -27,8 +27,8 @@ var carouselSlide = ui.Animation{Duration: 380 * time.Millisecond, Ease: ui.Cubi
 // Lyrics switches to the centered lyric reader; List keeps the native queue.
 func (a *app) coverCarouselActive(w, h float32) bool {
 	return a.lyricsVisualizerMode() == coverCarouselMode && w >= 720 && h >= 500 &&
-		(a.npPane == paneCarousel || a.npPane == paneLyrics) && a.pl.Current() != nil && !a.pl.Current().Episode &&
-		!(a.pl.ShowsVideo() && a.mvPage() != nil)
+		(a.npPane == paneCarousel || a.npPane == paneLyrics) && a.playbackPlayer().Current() != nil && !a.playbackPlayer().Current().Episode &&
+		!(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // A provider can publish a fresh, current-first projection on every skip.
@@ -244,7 +244,7 @@ func carouselDimensions(w, h float32) (width, side float32) {
 // A title is only claimed when it matches the reported collection URI;
 // an unrelated playlist that contains the same song is not its origin.
 func (a *app) carouselContext(tr *spotify.Track) string {
-	return a.carouselContextForScope(tr, a.activeCollectionURI())
+	return a.carouselContextForScope(tr, a.presentationCollection())
 }
 func (a *app) carouselContextForScope(tr *spotify.Track, id string) string {
 	if id == spotify.LikedURI {
@@ -267,7 +267,7 @@ func (a *app) carouselContextForScope(tr *spotify.Track, id string) string {
 			return l10n.T("Playlist")
 		}
 	}
-	if name := a.pl.Radio(); name != "" {
+	if name := a.playbackPlayer().Radio(); name != "" {
 		return name
 	}
 	return l10n.T("Queue")
@@ -284,7 +284,10 @@ func carouselIndex(q []spotify.Track, order []int, pos int) (int, bool) {
 // Connect's queue is current plus upcoming, not the complete collection.
 // A backward gesture must never wrap to the end of that projected suffix.
 func (a *app) carouselProviderControlled() bool {
-	return a.pl.IsRemote() || a.connect != nil && a.connect.ref != nil && !a.connect.lost
+	if a.localPresentationActive() {
+		return false
+	}
+	return a.playbackPlayer().IsRemote() || a.connect != nil && !a.localPresentationActive() && a.connect.ref != nil && !a.connect.lost
 }
 
 // Actual preceding occurrences, nearest first. For provider-owned queues
@@ -295,7 +298,7 @@ func (a *app) carouselProviderPrevious(tr *spotify.Track) [3]spotify.Track {
 	if tr == nil || state == nil || state.lost || state.client == nil || !a.carouselProviderControlled() {
 		return [3]spotify.Track{}
 	}
-	remote := a.pl.IsRemote()
+	remote := a.playbackPlayer().IsRemote()
 	state.mu.RLock()
 	cluster := state.cluster
 	scope := state.clusterCollectionURI()
@@ -379,25 +382,25 @@ func carouselVisibleWindow(center float32, n int, provider bool, previous *[3]sp
 // The displayed row is a play-order slot, not a track ID (a playlist can
 // contain a song twice). Validate again before submitting to Connect.
 func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurrence ...string) bool {
-	order, at := a.pl.PlayOrder()
-	q := a.pl.Queue()
+	order, at := a.playbackPlayer().PlayOrder()
+	q := a.playbackPlayer().Queue()
 	provider := a.carouselProviderControlled()
 	if provider && (a.connect == nil || a.connect.lost || a.connect.applying || !a.connect.observer || !a.connect.receiver) {
 		a.toast = l10n.T("Connect is reconnecting. Please wait.")
 		return false
 	}
 	if pos == carouselPreviousSlot && expected == -1 && provider && at == 0 {
-		cur := a.pl.Current()
+		cur := a.playbackPlayer().Current()
 		prev := a.carouselProviderPrevious(cur)[0]
 		if cur == nil || cur.ID != currentID || prev.ID == "" || !prev.Playable() || len(expectedOccurrence) != 2 || prev.URI() != expectedOccurrence[0] || prev.UID != expectedOccurrence[1] {
 			return false
 		}
 		a.carouselRememberIntent(pos, &prev)
-		a.pl.PrevTrack()
+		a.playbackPlayer().PrevTrack()
 		return true
 	}
 	i, ok := carouselIndex(q, order, pos)
-	if !ok || i != expected || pos == at || !q[i].Playable() || a.pl.Current() == nil || a.pl.Current().ID != currentID {
+	if !ok || i != expected || pos == at || !q[i].Playable() || a.playbackPlayer().Current() == nil || a.playbackPlayer().Current().ID != currentID {
 		return false
 	}
 	if provider && q[i].UID == "" {
@@ -409,7 +412,7 @@ func (a *app) carouselChoose(pos, expected int, currentID string, expectedOccurr
 	if provider {
 		a.carouselRememberIntent(pos, &q[i])
 	}
-	a.pl.Jump(i)
+	a.playbackPlayer().Jump(i)
 	return true
 }
 
@@ -435,14 +438,14 @@ func carouselWindow(center float32, count int) (lo, hi int) {
 }
 
 func (a *app) carouselStep(from, step int, currentID string) bool {
-	q := a.pl.Queue()
-	order, at := a.pl.PlayOrder()
+	q := a.playbackPlayer().Queue()
+	order, at := a.playbackPlayer().PlayOrder()
 	if at != from || len(order) == 0 || step == 0 {
 		return false
 	}
 	if a.carouselProviderControlled() {
 		if step < 0 && at == 0 {
-			prev := a.carouselProviderPrevious(a.pl.Current())[0]
+			prev := a.carouselProviderPrevious(a.playbackPlayer().Current())[0]
 			return prev.ID != "" && a.carouselChoose(carouselPreviousSlot, -1, currentID, prev.URI(), prev.UID)
 		}
 		for pos := from + step; pos >= 0 && pos < len(order); pos += step {
@@ -536,7 +539,7 @@ func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) 
 	hidden := c.WindowHidden()
 	bed.Draw(func(p *ui.Painter, r ui.Rect) {
 		alpha := float32(.23)
-		phase := a.pl.SongPosition().Seconds() / 9
+		phase := a.playbackPlayer().SongPosition().Seconds() / 9
 		dx, dy := float32(0), float32(0)
 		if lyricsView {
 			alpha = .46
@@ -551,7 +554,7 @@ func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) 
 			cover = coverRect(ui.Rect{X: r.X - r.W*.07 + dx, Y: r.Y - r.H*.07 + dy, W: r.W * 1.14, H: r.H * 1.14}, float32(bw), float32(bh))
 		}
 		p.ImageRegion(bmp, ui.Rect{}, cover, ui.ImageOptions{Tint: white.Alpha(alpha)})
-		if lyricsView && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() && !hidden && !p.Preferences().ReduceMotion {
+		if lyricsView && a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading() && !hidden && !p.Preferences().ReduceMotion {
 			p.AnimationFrameRate(24)
 		}
 	})
@@ -571,8 +574,8 @@ func (a *app) coverCarouselContent(c *ui.Context, tr *spotify.Track, art *artwor
 		a.deepGlassDock(c.Key("carousel-dock"), tr, tint, d, width)
 		return
 	}
-	o, at := a.pl.PlayOrder()
-	q := a.pl.Queue()
+	o, at := a.playbackPlayer().PlayOrder()
+	q := a.playbackPlayer().Queue()
 	valid := false
 	if i, ok := carouselIndex(q, o, at); ok && q[i].ID == tr.ID && q[i].Episode == tr.Episode {
 		valid = true
@@ -693,13 +696,13 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		s.memory = new(carouselPaintMemory)
 	}
 	mem := s.memory
-	scope, device := a.activeCollectionURI(), ""
-	if provider && a.connect != nil {
+	scope, device := a.presentationCollection(), ""
+	if provider && a.connect != nil && !a.localPresentationActive() {
 		a.connect.mu.RLock()
 		device = a.connect.cluster.Active
 		a.connect.mu.RUnlock()
 	}
-	changed := s.first != &q[0] || s.orderFirst != &order[0] || s.version != a.pl.QueueOrderVersion() ||
+	changed := s.first != &q[0] || s.orderFirst != &order[0] || s.version != a.playbackPlayer().QueueOrderVersion() ||
 		s.width != width || s.direction != c.Direction() || s.provider != provider || s.scope != scope || s.device != device
 	if changed {
 		current := carouselOccurrenceOf(tr)
@@ -787,7 +790,7 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 		s.anchor, s.basis = at, 0
 		stage.Jump("position", float32(at))
 	}
-	s.first, s.orderFirst, s.version, s.at, s.direction, s.width = &q[0], &order[0], a.pl.QueueOrderVersion(), at, c.Direction(), width
+	s.first, s.orderFirst, s.version, s.at, s.direction, s.width = &q[0], &order[0], a.playbackPlayer().QueueOrderVersion(), at, c.Direction(), width
 	s.current = carouselOccurrenceOf(tr)
 	reduce := c.Preferences().ReduceMotion
 
@@ -797,8 +800,8 @@ func (a *app) coverCarouselStage(c *ui.Context, tr *spotify.Track, art *artwork,
 	release := func(from, speed float32, now time.Time, cancel bool) {
 		s.pressed, s.dragging, s.scrollDragging = false, false, false
 		goal := s.anchor
-		_, liveAt := a.pl.PlayOrder()
-		if !cancel && s.version == a.pl.QueueOrderVersion() && liveAt == s.at {
+		_, liveAt := a.playbackPlayer().PlayOrder()
+		if !cancel && s.version == a.playbackPlayer().QueueOrderVersion() && liveAt == s.at {
 			want := int(actionBound(float32(carouselSwipeGoal(s.anchor, from, speed, count, reduce))))
 			if want != s.anchor {
 				step := 1
@@ -1242,7 +1245,7 @@ func (a *app) carouselCard(c *ui.Context, tr *spotify.Track, bmp *ui.Bitmap, d d
 // The centered lyric reader follows the same provider timestamps and player
 // clock as every other lyrics view. It never advances a line on a timer alone.
 func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h float32) {
-	lines, loaded := a.pl.Lyrics()
+	lines, loaded := a.playbackPlayer().Lyrics()
 	box := ui.Box(c.Key("carousel-centered-lyrics")).Grow(1).FillWidth().MinHeight(0).Clip()
 	box.Children(func() {
 		if !loaded || len(lines) == 0 {
@@ -1262,10 +1265,10 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				Children(func() { a.lyricsPane(c, tr, h) })
 			return
 		}
-		pos := a.pl.SongPosition()
+		pos := a.playbackPlayer().SongPosition()
 		cur := lyrics.Index(lines, pos)
-		quiet, until := carouselQuiet(lines, cur, pos, a.pl.Duration())
-		if a.pl.Playing() {
+		quiet, until := carouselQuiet(lines, cur, pos, a.playbackPlayer().Duration())
+		if a.playbackPlayer().Playing() {
 			wait := time.Duration(-1)
 			if cur+1 < len(lines) {
 				wait = lines[cur+1].At - pos
@@ -1277,12 +1280,12 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				if cur+1 < len(lines) && lines[cur+1].At-lines[cur].End > 4*time.Second && lines[cur].End+time.Second > pos {
 					wait = min(wait, lines[cur].End+time.Second-pos)
 				}
-				if cur+1 == len(lines) && a.pl.Duration()-lines[cur].End > 4*time.Second && lines[cur].End+time.Second > pos {
+				if cur+1 == len(lines) && a.playbackPlayer().Duration()-lines[cur].End > 4*time.Second && lines[cur].End+time.Second > pos {
 					wait = lines[cur].End + time.Second - pos
 				}
 			}
 			if wait >= 0 {
-				c.After(max(time.Millisecond, time.Duration(float64(wait)/max(.1, a.pl.Rate()))))
+				c.After(max(time.Millisecond, time.Duration(float64(wait)/max(.1, a.playbackPlayer().Rate()))))
 			}
 		}
 		if quiet {
@@ -1307,8 +1310,8 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			var previous *carouselLyricLine
 			if !reduced && cur > 0 && l.At-lines[cur-1].End < 2*time.Second && pos < l.At+450*time.Millisecond {
 				previous = a.carouselLyrics.line(1, tr.ID, &lines[cur-1], c.Theme().Font, size, width)
-				if a.pl.Playing() {
-					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.pl.Rate()))))
+				if a.playbackPlayer().Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
 			}
 			var change time.Duration
@@ -1317,19 +1320,19 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				if l.End > l.At && change-l.End > 4*time.Second {
 					change = l.End + time.Second
 				}
-			} else if l.End > l.At && a.pl.Duration()-l.End > 4*time.Second {
+			} else if l.End > l.At && a.playbackPlayer().Duration()-l.End > 4*time.Second {
 				change = l.End + time.Second
 			}
 			focused := a.settings.LyricsStyle == "focused"
 			hidden := c.WindowHidden()
 			ui.Box(c.Key("current-words")).Width(width).Height(current.height).Role(ui.RoleText).Label(l.Text).
 				Draw(func(p *ui.Painter, r ui.Rect) {
-					at := a.pl.SongPosition()
+					at := a.playbackPlayer().SongPosition()
 					if previous != nil && at >= l.At && at < l.At+450*time.Millisecond {
 						previous.paint(p, r, at, l.At, focused, false, true)
 					}
 					current.paint(p, r, at, change, focused, reduced, false)
-					if a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() && !hidden && !reduced {
+					if a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading() && !hidden && !reduced {
 						moving, next := carouselLyricMoving(&l, at, change, len(current.words))
 						if previous != nil && at < l.At+450*time.Millisecond {
 							moving = true
@@ -1337,18 +1340,18 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 						if moving {
 							p.AnimationFrameRate(activePaintFPS)
 						} else if next > at {
-							p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.pl.Rate()))))
+							p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.playbackPlayer().Rate()))))
 						}
 					}
 				})
-			if reduced && a.pl.Playing() {
+			if reduced && a.playbackPlayer().Playing() {
 				for _, wd := range l.Words {
 					if wd.Start > pos {
-						c.After(max(time.Millisecond, time.Duration(float64(wd.Start-pos)/max(.1, a.pl.Rate()))))
+						c.After(max(time.Millisecond, time.Duration(float64(wd.Start-pos)/max(.1, a.playbackPlayer().Rate()))))
 						break
 					}
 					if wd.End > pos {
-						c.After(max(time.Millisecond, time.Duration(float64(wd.End-pos)/max(.1, a.pl.Rate()))))
+						c.After(max(time.Millisecond, time.Duration(float64(wd.End-pos)/max(.1, a.playbackPlayer().Rate()))))
 						break
 					}
 				}
@@ -1369,19 +1372,19 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 				if pos >= reveal {
 					upcoming = a.carouselLyrics.line(2, tr.ID, &lines[cur+1], c.Theme().Font, previewSize, width)
 					nextBox.Role(ui.RoleText).Label(lines[cur+1].Text)
-				} else if a.pl.Playing() {
-					c.After(max(time.Millisecond, time.Duration(float64(reveal-pos)/max(.1, a.pl.Rate()))))
+				} else if a.playbackPlayer().Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(reveal-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
 			}
 			if !reduced && cur > 0 && !lyrics.IsCredit(l.Text) &&
 				!carouselWasQuietBefore(lines, cur) && pos < l.At+450*time.Millisecond {
 				promoted = a.carouselLyrics.line(3, tr.ID, &lines[cur], c.Theme().Font, previewSize, width)
-				if a.pl.Playing() {
-					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.pl.Rate()))))
+				if a.playbackPlayer().Playing() {
+					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
 			}
 			nextBox.Draw(func(p *ui.Painter, r ui.Rect) {
-				at := a.pl.SongPosition()
+				at := a.playbackPlayer().SongPosition()
 				moving := false
 				var next time.Duration
 				if promoted != nil && at >= l.At && at < l.At+450*time.Millisecond {
@@ -1396,11 +1399,11 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 						next = wake
 					}
 				}
-				if !reduced && !hidden && a.pl.Playing() && a.pl.Ready() && !a.pl.Loading() {
+				if !reduced && !hidden && a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading() {
 					if moving {
 						p.AnimationFrameRate(activePaintFPS)
 					} else if next > at {
-						p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.pl.Rate()))))
+						p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.playbackPlayer().Rate()))))
 					}
 				}
 			})

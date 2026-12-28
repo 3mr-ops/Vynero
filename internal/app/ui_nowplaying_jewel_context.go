@@ -109,6 +109,9 @@ type jewelVisualFrame struct {
 // invalidates the remembered visual data immediately. Missing metadata
 // can only show it during the short transport window, marked Loading.
 func (a *app) jewelPresentation(c *ui.Context, tr *spotify.Track) jewelVisualFrame {
+	if a.localPresentationActive() {
+		return jewelVisualFrame{stack: a.jewelStackSlots(tr)}
+	}
 	f := jewelVisualFrame{scope: a.activeCollectionURI(), stack: a.jewelStackSlots(tr)}
 	s := a.connect
 	if s == nil || tr == nil || s.jewelVisual.scope == "" {

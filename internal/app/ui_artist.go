@@ -25,12 +25,19 @@ func artistURI(id string) string {
 // openArtist opens the page of the artist id names, once the frame is
 // built (goTo).
 func (a *app) openArtist(id string) {
+	if a.localAlbumDetails(id) {
+		return
+	}
 	a.goTo(route{page: pageArtist, artist: artistURI(id)})
 }
 
 // goTo opens the page of r once the frame is built: opening it at once from
 // a link in a list's row would reset the list as it is being built.
-func (a *app) goTo(r route) { a.next = &r }
+func (a *app) goTo(r route) {
+	if !a.localRoute(r) {
+		a.next = &r
+	}
+}
 
 // loadArtist loads the page of the artist uri, unless it has.
 func (a *app) loadArtist(uri string) {

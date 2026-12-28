@@ -16,7 +16,7 @@ var materialCoverMotion = ui.Animation{Duration: 230 * time.Millisecond, Ease: u
 // Material 3 visualizer. Video, Stage and the Vertical Player keep their
 // existing precedence and transitions.
 func (a *app) materialExpandedDefault() bool {
-	if !a.materialTheme() || a.pl.VideoOn() || a.pl.ShowsVideo() || a.theater() {
+	if !a.materialTheme() || a.playbackPlayer().VideoOn() || a.playbackPlayer().ShowsVideo() || a.theater() {
 		return false
 	}
 	mode := a.lyricsVisualizerMode()
@@ -182,7 +182,7 @@ func (a *app) materialExpandedRecord(c *ui.Context, tr *spotify.Track, art *artw
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, 5, 0).Gap(3).Children(func() {
-			if radio := a.pl.Radio(); radio != "" {
+			if radio := a.playbackPlayer().Radio(); radio != "" {
 				a.radioChip(c, radio)
 			}
 			title := func() { metadataText(c, tr.Name).MaxLines(2).FontSize(25).FontWeight(750).TextColor(ink) }
@@ -202,7 +202,7 @@ func (a *app) materialExpandedRecord(c *ui.Context, tr *spotify.Track, art *artw
 			}
 			a.artistLinks(c.Key("by"), tr.Artists, 14, dim, ink)
 		})
-		if a.pl.HasVideo() {
+		if a.playbackPlayer().HasVideo() {
 			a.mvButton(c)
 		}
 		a.likeButton(c.Key("like"), tr, 17, dim)
@@ -211,7 +211,7 @@ func (a *app) materialExpandedRecord(c *ui.Context, tr *spotify.Track, art *artw
 }
 
 func (a *app) materialExpandedSeek(c *ui.Context, tr *spotify.Track, tone tonalDeck, dim ui.Color) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Row(c.Key("material-expanded-seek")).FillWidth().Shrink(0).Direction(ui.LeftToRight).
 		Gap(7).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, clock(pl.Position())).FontSize(11).FontFeatures("tnum").TextColor(dim).Width(38)
@@ -238,7 +238,7 @@ func (a *app) materialExpandedControls(c *ui.Context, tr *spotify.Track, tint ui
 			a.volumeSlider(c.Key("volume"), ink, white.Alpha(.25), 67)
 		})
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-			if a.connect != nil {
+			if a.connect != nil && !a.localPresentationActive() {
 				a.nowPlayingConnectButton(c, tint)
 			}
 			if a.materialDockToggle(c.Key("material-sheet-lyrics"), iconLyrics, lyricsName(tr), lyricsOpen).

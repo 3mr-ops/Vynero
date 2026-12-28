@@ -15,7 +15,7 @@ var iconDeepGlassMode = strokeIcon(`<rect x="2.5" y="6" width="17" height="14" r
 
 func (a *app) deepGlassActive(w, h float32) bool {
 	return a.lyricsVisualizerMode() == deepGlassMode && w >= 865 && h >= 580 &&
-		a.npPane != paneStage && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		a.npPane != paneStage && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 // Use the active artwork's existing blurred companion. Nothing is sampled
@@ -241,7 +241,7 @@ func (a *app) deepGlassTrack(c *ui.Context, tr *spotify.Track, d deepGlassInk, w
 }
 
 func (a *app) deepGlassDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d deepGlassInk, width float32) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	dock := ui.Column(c).Width(width).AlignSelf(ui.Center).Shrink(0).Margin(12, 0, 16, 0).Padding(7, 17, 7, 17).Gap(4)
 	d.surface(dock, c.Direction(), 21, true).Children(func() {
 		ui.Row(c.Key("level-rail")).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
@@ -261,7 +261,7 @@ func (a *app) deepGlassDock(c *ui.Context, tr *spotify.Track, tint ui.Color, d d
 			a.transport(c.Key("transport"), d.ink, d.secondary, d.action, 23)
 			ui.Row(c.Key("sound-actions")).Grow(1).Basis(0).MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
 				a.volumeSlider(c.Key("volume"), d.ink, d.secondary.Alpha(.32), min(126, width*.14))
-				if a.connect != nil {
+				if a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c.Key("connect"), tint)
 				}
 			})

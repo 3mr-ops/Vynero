@@ -59,8 +59,8 @@ func (a *app) lyricsFindAvailable(c *ui.Context) bool {
 	if !a.nowPlaying || a.npPane != paneLyrics || w < 820 || a.portraitActive(w) {
 		return false
 	}
-	lines, loaded := a.pl.Lyrics()
-	return loaded && len(lines) > 0 && !lines[0].Unsynced && a.pl.Current() != nil
+	lines, loaded := a.playbackPlayer().Lyrics()
+	return loaded && len(lines) > 0 && !lines[0].Unsynced && a.playbackPlayer().Current() != nil
 }
 
 func (a *app) showLyricsFind(c *ui.Context) bool {
@@ -85,8 +85,8 @@ func (a *app) lyricsFindButton(c *ui.Context) {
 	if !s.open {
 		return
 	}
-	track := a.pl.Current()
-	lines, _ := a.pl.Lyrics()
+	track := a.playbackPlayer().Current()
+	lines, _ := a.playbackPlayer().Lyrics()
 	s.update(track.ID, lines)
 	p := popoverColors(a.pal.dark)
 	ui.PopoverBase(c.Key("lyrics-find-popup"), trigger, &s.open, func(panel ui.Element) {
@@ -101,7 +101,7 @@ func (a *app) lyricsFindButton(c *ui.Context) {
 		}
 		s.update(track.ID, lines)
 		jump := func(index int) {
-			a.pl.Seek(lines[index].At)
+			a.playbackPlayer().Seek(lines[index].At)
 			s.open = false
 			trigger.Focus()
 		}

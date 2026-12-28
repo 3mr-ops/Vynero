@@ -21,6 +21,9 @@ const (
 // reference owns the queue even when the audio is playing on this PC:
 // another Connect snapshot can replace its local display at any time.
 func (a *app) smartShuffleReason() string {
+	if a.localPresentationActive() {
+		return "Smart Shuffle is unavailable for local files."
+	}
 	tr := a.pl.Current()
 	if tr == nil || tr.ID == "" || tr.Episode || a.profile == nil {
 		return smartNoTrackTip
@@ -71,6 +74,12 @@ func (a *app) smartShuffle() {
 }
 
 func (a *app) shuffleMenu(m *ui.Menu) {
+	if a.localPresentationActive() {
+		if m.Item(l10n.T("Shuffle")).Checked(a.localFiles.shuffle).Chosen() {
+			a.playbackPlayer().ToggleShuffle()
+		}
+		return
+	}
 	// Keep the item actionable even in Spotify-owned mode: selecting it
 	// explains why the provider's feature cannot be switched here.
 	item := m.Item(l10n.T("Smart Shuffle")).Checked(a.smartShuffleAvailable() && a.pl.SmartShuffleActive())
@@ -124,6 +133,10 @@ func (a *app) smartShuffleButton(c *ui.Context, ink, accent ui.Color, side float
 // A transport control displaying the Smart icon should turn that mode off,
 // not silently discard the listener's prior regular-shuffle setting.
 func (a *app) toggleTransportShuffle() {
+	if a.localPresentationActive() {
+		a.playbackPlayer().ToggleShuffle()
+		return
+	}
 	if a.pl.SmartShuffleActive() && a.smartShuffleAvailable() {
 		a.smartShuffle()
 		return

@@ -60,7 +60,7 @@ const npSettle = 600 * time.Millisecond
 // open and whether it has come to rest, open or closed. Call it once a
 // build, before the window's content.
 func (a *app) npState(c *ui.Context) (open, settled bool) {
-	open = a.nowPlaying && a.pl.Current() != nil
+	open = a.nowPlaying && a.playbackPlayer().Current() != nil
 	now := c.Now()
 	w, h := c.Size()
 	jewel := a.jewelCaseActive(w, h)
@@ -68,7 +68,7 @@ func (a *app) npState(c *ui.Context) (open, settled bool) {
 	if open != a.npOpen {
 		a.npFrom = a.genieAmount(now)
 		a.npOpen, a.npChangedAt = open, now
-		if a.connect != nil {
+		if a.connect != nil && !a.localPresentationActive() {
 			a.connect.open = false
 		}
 		a.npSongMenuOpen = false
@@ -113,7 +113,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	// directions, through the same actual-dock Genie as the other decks.
 	// Jewel is already gated on there being no visible native video page;
 	// preferring music videos must not disable the effect on audio tracks.
-	genie := (!a.pl.VideoOn() || jewel) && !materialExpanded
+	genie := (!a.playbackPlayer().VideoOn() || jewel) && !materialExpanded
 	pose, motion := ui.Pose{Y: 60, Fade: 1}, npSpring
 	if materialExpanded {
 		// Pose the same node closed, even before a track opens it. A
@@ -125,7 +125,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		pose = ui.Pose{}
 	}
 	layer.AnimatePose(pose, motion)
-	if !open && settled || a.pl.Current() == nil {
+	if !open && settled || a.playbackPlayer().Current() == nil {
 		a.releaseNowPlayingOriginal()
 		// Closed: nothing to paint or click. Only let the backdrop's
 		// canvases go once they are no longer needed for the close transition.
@@ -140,7 +140,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 	if !open {
 		// On its way out, the window under it takes the clicks.
 		layer.PassThrough()
-		if materialExpanded || (genie && !a.pl.ShowsVideo()) {
+		if materialExpanded || (genie && !a.playbackPlayer().ShowsVideo()) {
 			layer.IgnoreInput(true).AccessHidden(true)
 		}
 	}
@@ -159,7 +159,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 // nowPlayingView fills the window with what plays: its cover over a slow
 // drift of its own colors, the controls, and lyrics that follow the song.
 func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	tr := pl.Current()
 	w, h := c.Size()
 	source := a.trackArtworkSource(tr)
@@ -352,7 +352,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 
 func (a *app) immersiveArtwork(art *artwork) bool {
 	return a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" &&
-		bitmap(art) != nil && !(a.pl.ShowsVideo() && a.mvPage() != nil)
+		bitmap(art) != nil && !(a.playbackPlayer().ShowsVideo() && a.mvPage() != nil)
 }
 
 func artworkWashLayout(width float32) (side, inset, gap float32) {
@@ -378,7 +378,7 @@ func (a *app) nowPlayingArtworkWash(c *ui.Context, cover *ui.Bitmap, width float
 		}}).Children(func() {
 		photo := ui.Image(c, cover).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 			Fit(ui.Cover).Opacity(0.92).PassThrough()
-		a.nowPlayingHero(c, a.pl.Current(), photo, ui.ElementTransition{})
+		a.nowPlayingHero(c, a.playbackPlayer().Current(), photo, ui.ElementTransition{})
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.Hex("#090810").Alpha(0.42), At: 0},
@@ -395,7 +395,7 @@ var nowPlayingPaneTransition = ui.ElementTransition{
 }
 
 func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, w, h float32, pointerIn bool) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	if a.npPane != paneQueue {
 		a.queueAt = -1
 	}
@@ -620,14 +620,14 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 				})
 				ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
 					sliderW := float32(180)
-					if a.connect != nil {
+					if a.connect != nil && !a.localPresentationActive() {
 						sliderW = min(180, max(100, side-88))
 					}
 					if pixel {
-						sliderW = pixelStandardVolumeWidth(side, a.connect != nil)
+						sliderW = pixelStandardVolumeWidth(side, a.connect != nil && !a.localPresentationActive())
 					}
 					a.volumeSlider(c, white.Alpha(0.7), white.Alpha(0.18), sliderW)
-					if a.connect != nil {
+					if a.connect != nil && !a.localPresentationActive() {
 						a.nowPlayingConnectButton(c, tint)
 					}
 				})
@@ -677,7 +677,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 						}
 						lyricsView.Children(func() {
 							a.lyricsPane(c, tr, h)
-							lines, _ := a.pl.Lyrics()
+							lines, _ := a.playbackPlayer().Lyrics()
 							if len(lines) > 0 && !c.Preferences().HighContrast && !a.pal.liquidGlassSelected() && !pixel {
 								drawLyricEdge(c, min(104, h*0.16), true)
 								drawLyricEdge(c, min(166, h*0.25), false)
@@ -744,7 +744,7 @@ const (
 )
 
 func (a *app) npTabWidth(c *ui.Context) float32 {
-	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
+	labels := []string{lyricsName(a.playbackPlayer().Current()), l10n.T("List"), l10n.T("Stage")}
 	if a.lyricsVisualizerMode() == coverCarouselMode {
 		labels[2] = l10n.T("Cover Carousel")
 	}
@@ -757,7 +757,7 @@ func (a *app) npTabWidth(c *ui.Context) float32 {
 }
 
 func (a *app) paneTabs(c *ui.Context, width float32) {
-	labels := []string{lyricsName(a.pl.Current()), l10n.T("List"), l10n.T("Stage")}
+	labels := []string{lyricsName(a.playbackPlayer().Current()), l10n.T("List"), l10n.T("Stage")}
 	if a.npPane != paneQueue {
 		ui.Row(c.Key("visualizer-slot")).Absolute().Start(-39).Top(0).Bottom(0).AlignItems(ui.Center).
 			Children(func() { a.visualizerSelector(c) })
@@ -780,7 +780,7 @@ func (a *app) stageBar(c *ui.Context, tr *spotify.Track, art *artwork, tint, acc
 }
 
 func (a *app) playbackDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint, accent ui.Color, deck bool) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	ui.Column(c).FillWidth().Padding(0, 48, 28, 48).Gap(10).Children(func() {
 		progress := accent.Mix(white, .28)
 		if !deck {
@@ -806,7 +806,7 @@ func (a *app) playbackDeck(c *ui.Context, tr *spotify.Track, art *artwork, tint,
 			a.transport(c, white, white.Alpha(0.45), a.pal.accent, 22)
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				a.volumeSlider(c.Key("stage-volume"), white.Alpha(0.85), white.Alpha(0.22), 64)
-				if deck && a.connect != nil {
+				if deck && a.connect != nil && !a.localPresentationActive() {
 					a.nowPlayingConnectButton(c, tint)
 				}
 				ui.Text(c, clock(pl.Position())+" / "+clock(pl.Duration())).Direction(ui.LeftToRight).FontSize(11.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
@@ -964,7 +964,7 @@ func (a *app) lyricsPaneStyled(c *ui.Context, tr *spotify.Track, h float32, foli
 }
 
 func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio bool, jewelWidth float32) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	lines, loaded := pl.Lyrics()
 	if len(lines) == 0 {
 		col := ui.Column(c).Grow(1)
@@ -1425,7 +1425,7 @@ func (g *lyricGlide) step(c *ui.Context, s *ui.ScrollState) float32 {
 // queuePane lists the whole queue in play order, the track playing marked
 // among the others: a click plays one there, and the list stays as it is.
 func (a *app) queuePane(c *ui.Context) {
-	pl := a.pl
+	pl := a.playbackPlayer()
 	order, at := pl.PlayOrder()
 	spotifyQueue := a.spotifyOwnsUpNext()
 	if spotifyQueue {
@@ -1577,13 +1577,13 @@ func (a *app) queuePane(c *ui.Context) {
 }
 
 func (a *app) lyricsTranslationNotice() string {
-	if a.pl == nil || a.pl.Current() == nil || a.pl.Current().Episode || !a.translationEnabled() || a.pl.HasLyricsTranslation() {
+	if a.playbackPlayer() == nil || a.playbackPlayer().Current() == nil || a.playbackPlayer().Current().Episode || !a.translationEnabled() || a.playbackPlayer().HasLyricsTranslation() {
 		return ""
 	}
 	if a.translationSetup != "" && managedTranslationEndpoint(a.settings.lyricsOptions().Endpoint) {
 		return a.translationSetup
 	}
-	return a.pl.LyricsTranslationStatus()
+	return a.playbackPlayer().LyricsTranslationStatus()
 }
 
 func (a *app) translationEnabled() bool {
