@@ -623,7 +623,7 @@ func (a *app) localDeckEvent(e player.LocalDeckEvent) {
 		a.planLocalMix()
 	}
 }
-func runLocalSegment(ctx context.Context, run func(context.Context, ...string) ([]byte, error), a, b string) (localMixPlan, []byte, error) {
+func runLocalSegment(ctx context.Context, run func(context.Context, ...string) ([]byte, error), a, b string, windows ...int) (localMixPlan, []byte, error) {
 	var plan localMixPlan
 	dir, err := os.MkdirTemp("", "vynero-local-transition-")
 	if err != nil {
@@ -631,7 +631,11 @@ func runLocalSegment(ctx context.Context, run func(context.Context, ...string) (
 	}
 	dst := filepath.Join(dir, "segment.wav")
 	defer func() { os.Remove(dst); os.Remove(dir) }()
-	raw, err := run(ctx, "mix-segment", a, b, dst)
+	args := []string{"mix-segment", a, b, dst}
+	if len(windows) > 0 && windows[0] > 0 {
+		args = append(args, strconv.Itoa(min(30, max(12, windows[0]))))
+	}
+	raw, err := run(ctx, args...)
 	if err != nil {
 		return plan, nil, err
 	}
@@ -785,8 +789,9 @@ func (a *app) planLocalMix() {
 	if post == nil {
 		post = a.post
 	}
+	window := int(a.settings.LocalMixWindow)
 	go func() {
-		plan, b, err := runLocalSegment(ctx, run, old.path, next.path)
+		plan, b, err := runLocalSegment(ctx, run, old.path, next.path, window)
 		cancel()
 		post(func() {
 			q.mixWorkerRunning = false
@@ -809,6 +814,15 @@ func (a *app) planLocalMix() {
 				return
 			}
 			r := plan.Results
+			confidence := a.settings.LocalMixConfidence
+			tempo := a.settings.LocalMixTempoLimit
+			if (a.settings.LocalMixNoFallback && r.ModeID == "smooth-fallback") ||
+				(r.ModeID != "smooth-fallback" && r.Confidence*100 < confidence) ||
+				(a.settings.LocalMixPhraseOnly && r.ModeID != "phrase-blend") ||
+				(tempo > 0 && (r.IncomingSpeed < 1-tempo/100 || r.IncomingSpeed > 1+tempo/100)) {
+				q.mixStatus = "Keeping the original transition for this track."
+				return
+			}
 			if q.position >= r.OutgoingStart-.5 || (q.duration > 0 && r.OutgoingStart >= q.duration) {
 				q.mixStatus = "Transition was not ready; keeping original playback."
 				return

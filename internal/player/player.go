@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -96,15 +97,21 @@ type Player struct {
 	// crossfade is how many seconds a song overlaps the next, 0 for none;
 	// crossing is set while the song after starts over it, and overlap is how
 	// long it fades in over, taken by the song it opens.
-	crossfade   float64
-	autoMix     AutoMixMode
-	mixOutput   *webOut
-	mixSent     AutoMixMode
-	mixLead     float64
-	mixSentLead float64
-	crossing    time.Duration
-	overlap     float64
-	rate        float64 // how fast episodes play, 0 as 1; songs play at their own pace
+	crossfade                   float64
+	adaptivePlaylist            bool
+	linearFade                  bool
+	overlapCue, overlapHeadroom float64
+	overlapRequireReady         bool
+	overlapBass                 bool
+	AlbumPlayback               func() bool
+	autoMix                     AutoMixMode
+	mixOutput                   *webOut
+	mixSent                     AutoMixMode
+	mixLead                     float64
+	mixSentLead                 float64
+	crossing                    time.Duration
+	overlap                     float64
+	rate                        float64 // how fast episodes play, 0 as 1; songs play at their own pace
 
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
@@ -1157,7 +1164,7 @@ func (p *Player) TogglePlay() {
 		// A song in its last second starts again, but not with songs
 		// overlapping: it goes on to its end, and the page starts one that
 		// ended again as it plays.
-		if p.crossfade == 0 && out.Position() >= out.Duration()-time.Second {
+		if p.crossfadeDuration() == 0 && out.Position() >= out.Duration()-time.Second {
 			out.Seek(0)
 		}
 		out.Play()
@@ -1225,8 +1232,52 @@ func (p *Player) SetVolume(v float64) {
 // SetCrossfade sets how many seconds a song overlaps the next, 0 for none.
 func (p *Player) SetCrossfade(secs float64) {
 	p.crossfade = min(max(secs, 0), 12)
+	p.updateCrossfade()
+}
+
+// SetAdaptivePlaylist applies crossfade to regular song queues regardless of album.
+func (p *Player) SetAdaptivePlaylist(enabled bool) {
+	p.adaptivePlaylist = enabled
+	p.updateCrossfade()
+}
+
+func (p *Player) SetLinearFade(linear bool) {
+	p.linearFade = linear
 	if p.Web != nil {
-		p.Web.SetCrossfade(p.crossfade)
+		p.Web.SetFadeCurve(linear)
+	}
+}
+
+func (p *Player) SetOverlapTuning(cue, headroom float64, requireReady, bass bool) {
+	p.overlapCue, p.overlapHeadroom = min(3, max(0, cue)), min(6, max(0, headroom))
+	p.overlapRequireReady = requireReady
+	p.overlapBass = bass
+	p.updateOverlapTuning()
+}
+
+func (p *Player) updateOverlapTuning() {
+	if p.Web != nil {
+		p.Web.send(fmt.Sprintf("vinyl.overlapTuning(%g,%g,%t)", p.overlapCue, p.overlapHeadroom, p.overlapBass))
+	}
+}
+
+func (p *Player) crossfadeDuration() float64 {
+	if p.AlbumPlayback != nil && p.AlbumPlayback() {
+		return 0
+	}
+	return p.configuredCrossfade()
+}
+
+func (p *Player) configuredCrossfade() float64 {
+	if p.adaptivePlaylist && p.crossfade == 0 {
+		return 5
+	}
+	return p.crossfade
+}
+
+func (p *Player) updateCrossfade() {
+	if p.Web != nil {
+		p.Web.SetCrossfade(p.configuredCrossfade())
 	}
 }
 
@@ -1234,7 +1285,8 @@ func (p *Player) SetCrossfade(secs float64) {
 // one that overlaps: a song after a song, each from another album, with the
 // next already found. Otherwise the one ends as it would.
 func (p *Player) nearEnd() {
-	if p.crossfade <= 0 || !p.playing || p.loading || p.showsVideo || p.repeat == RepeatOne || p.track == nil || p.track.Episode || p.feed != nil {
+	seconds := p.crossfadeDuration()
+	if seconds <= 0 || !p.playing || p.loading || p.showsVideo || p.repeat == RepeatOne || p.track == nil || p.track.Episode || p.feed != nil || p.IsRemote() {
 		return
 	}
 	at := p.at + 1
@@ -1246,13 +1298,16 @@ func (p *Player) nearEnd() {
 	}
 	next := p.queue[p.order[at]]
 	// Songs one after the other on an album are made to follow each other.
-	if next.Episode || next.ID == p.track.ID || (next.Album.ID != "" && next.Album.ID == p.track.Album.ID) {
+	if next.Episode || next.ID == p.track.ID || (!p.adaptivePlaylist && next.Album.ID != "" && next.Album.ID == p.track.Album.ID) {
 		return
 	}
 	if p.upNext.id != next.ID || p.upNext.m == nil || time.Since(p.upNext.at) > aheadFresh {
 		return
 	}
-	p.crossing = time.Duration(p.crossfade * float64(time.Second))
+	if p.overlapRequireReady && (p.Web == nil || !p.Web.transitionReady(p.upNext.m)) {
+		return
+	}
+	p.crossing = time.Duration(seconds * float64(time.Second))
 	p.throttles, p.flaky = 0, 0
 	// With Spotify Connect, the song goes on as it does at the end of one: its
 	// state moves on, which loads the next.
@@ -1261,6 +1316,36 @@ func (p *Player) nearEnd() {
 		return
 	}
 	p.load(at)
+}
+
+// PlaylistTransitionStatus describes the current on-device song handoff.
+func (p *Player) PlaylistTransitionStatus() string {
+	out, ok := p.out.(*webOut)
+	if !p.adaptivePlaylist || !ok || p.crossfadeDuration() <= 0 || !p.playing ||
+		p.showsVideo || p.track == nil || p.track.Episode || p.repeat == RepeatOne || p.feed != nil {
+		return ""
+	}
+	out.mu.Lock()
+	mixing := out.adaptiveMixing
+	out.mu.Unlock()
+	if mixing {
+		return "Mixing"
+	}
+	at := p.at + 1
+	if at >= len(p.order) {
+		if p.repeat != RepeatAll || len(p.order) == 0 {
+			return ""
+		}
+		at = 0
+	}
+	next := p.queue[p.order[at]]
+	if next.Episode || next.ID == p.track.ID {
+		return ""
+	}
+	if p.Web != nil && p.upNext.id == next.ID && p.upNext.m != nil && time.Since(p.upNext.at) <= aheadFresh && p.Web.transitionReady(p.upNext.m) {
+		return "Ready"
+	}
+	return "Preparing"
 }
 
 // equalized is an Output that can equalize, as the web player's.
@@ -1591,9 +1676,9 @@ func (p *Player) open(gen int, m *spotify.Media, v *spotify.Video) {
 			p.sync()
 			return
 		}
-		if p.crossfade > 0 {
-			p.Web.SetCrossfade(p.crossfade)
-		}
+		p.updateCrossfade()
+		p.Web.SetFadeCurve(p.linearFade)
+		p.updateOverlapTuning()
 		p.Web.SetLead(p.overlap)
 		p.overlap = 0
 		p.out = p.Web.Open(m)

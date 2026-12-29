@@ -209,6 +209,7 @@ func (a *app) miniView(c *ui.Context) {
 					if tr != nil {
 						artist := tr.ArtistNames()
 						metadataText(c, artist).FontSize(12).TextColor(pal.muted).SingleLine()
+						a.localAdaptiveStatusView(c.Key("adaptive-status"), pal.muted, pal.accent, false)
 					}
 				})
 				ui.Row(c).Direction(ui.LeftToRight).Gap(5).AlignItems(ui.Center).Children(func() {

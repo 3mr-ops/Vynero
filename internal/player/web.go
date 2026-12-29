@@ -363,6 +363,14 @@ func (w *Web) SetCrossfade(secs float64) {
 	w.send(fmt.Sprintf("vinyl.crossfade(%g)", secs))
 }
 
+func (w *Web) SetFadeCurve(linear bool) {
+	curve := "equal-power"
+	if linear {
+		curve = "linear"
+	}
+	w.send(fmt.Sprintf("vinyl.fadeCurve(%q)", curve))
+}
+
 // OpenVideo loads v to play, paused at its start, and returns what plays
 // it: its master playlist is the track's, its other playlists beside it.
 func (w *Web) OpenVideo(v *spotify.Video) Output {
@@ -666,13 +674,26 @@ func (w *Web) forward(rw http.ResponseWriter, r *http.Request, method, target st
 
 // webOut is one track in the page, which reports where it is a few times
 // a second: in between, its position moves on with the clock.
+func (w *Web) transitionReady(media *spotify.Media) bool {
+	w.mu.Lock()
+	prepared, match := w.prepared, w.preparedMedia == media
+	w.mu.Unlock()
+	if !match || prepared == nil {
+		return false
+	}
+	prepared.mu.Lock()
+	defer prepared.mu.Unlock()
+	return prepared.adaptiveReady && prepared.err == ""
+}
+
 type webOut struct {
-	mixRoute string // reported by the active render graph; guarded by mu
-	w        *Web
-	gen      int
-	dur      time.Duration
-	manifest string
-	sources  []string
+	adaptiveReady, adaptiveMixing bool   // protected by mu
+	mixRoute                      string // reported by the active render graph; guarded by mu
+	w                             *Web
+	gen                           int
+	dur                           time.Duration
+	manifest                      string
+	sources                       []string
 	// A music video's: the playlists its manifest names, where its licence
 	// comes from on spclient, and that it is one.
 	playlists map[string]string
@@ -916,6 +937,14 @@ func (o *webOut) event(kind string, t time.Duration, msg string, seq int) {
 	var end func()
 	var system string
 	switch kind {
+	case "transition-ready", "transition-start", "transition-end":
+		if kind == "transition-ready" {
+			o.adaptiveReady = true
+		} else {
+			o.adaptiveMixing = kind == "transition-start"
+		}
+		o.mu.Unlock()
+		return
 	case "mix-route":
 		if msg == "effects" || msg == "transport" {
 			o.mixRoute = msg

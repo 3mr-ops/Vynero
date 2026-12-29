@@ -15,7 +15,8 @@ video { display: block; width: 100%; height: 100%; object-fit: contain; }
 let cur = null, standby = null, volume = 1;
 // fadeSecs is the requested overlap; leaving is the previous song until
 // the new one starts playing or the previous one ends.
-let fadeSecs = 0, leaving = null;
+let fadeSecs = 0, leaving = null, fadeCurve = 'equal-power';
+let incomingCue = 0, overlapHeadroom = 0, overlapBass = false;
 // keySystem decrypts what plays: Widevine, or FairPlay where WebKit plays.
 const ks = typeof location === 'undefined' ? null : /[?&]ks=([^&]*)/.exec(location.search);
 const keySystem = ks ? decodeURIComponent(ks[1]) : 'com.widevine.alpha';
@@ -65,11 +66,18 @@ function startBoundary(t) {
 }
 function finishOverlap() {
   if (leaving) {
+    if (cur) send(cur.gen, 'transition-end');
     const old = leaving;
     leaving = null;
     destroy(old);
   }
   if (cur) {
+    if (cur.overlapShelf) {
+      cur.src.disconnect(cur.overlapShelf);
+      cur.overlapShelf.disconnect();
+      cur.src.connect(eq.pre);
+      cur.overlapShelf = null;
+    }
     clearInterval(cur.ramp);
     cur.lead = 0;
     cur.level = 1;
@@ -83,12 +91,32 @@ function startOverlap(t) {
   const secs = old && !old.a.ended && !old.a.paused ? Math.min(t.lead, old.a.duration - old.a.currentTime) : 0;
   t.lead = 0;
   if (!(secs > 0)) return finishOverlap();
+  send(t.gen, 'transition-start');
   const start = performance.now();
   const oldLevel = old.level;
+  const headroom = overlapHeadroom;
+  if (overlapBass && eq && old.src && t.src) {
+    for (const track of [old, t]) {
+      const filter = eq.ctx.createBiquadFilter();
+      filter.type = 'lowshelf';
+      filter.frequency.value = 160;
+      filter.gain.value = track === t ? -9 : 0;
+      track.src.disconnect(eq.pre);
+      track.src.connect(filter);
+      filter.connect(eq.pre);
+      track.overlapShelf = filter;
+    }
+  }
   t.ramp = setInterval(() => {
     const angle = Math.min(1, (performance.now() - start) / (secs * 1000)) * Math.PI / 2;
-    t.level = Math.sin(angle);
-    old.level = oldLevel * Math.cos(angle);
+    const progress = angle / (Math.PI / 2);
+    const gain = Math.pow(10, -headroom * Math.sin(2 * angle) / 20);
+    if (t.overlapShelf && old.overlapShelf) {
+      t.overlapShelf.gain.setTargetAtTime(-9 * (1 - progress), eq.ctx.currentTime, .02);
+      old.overlapShelf.gain.setTargetAtTime(-9 * progress, eq.ctx.currentTime, .02);
+    }
+    t.level = gain * (fadeCurve === 'linear' ? progress : Math.sin(angle));
+    old.level = oldLevel * gain * (fadeCurve === 'linear' ? 1 - progress : Math.cos(angle));
     setVolume(t);
     setVolume(old);
     if (angle >= Math.PI / 2) finishOverlap();
@@ -108,6 +136,7 @@ function destroy(t) {
   // Its source joined to the equalizer's filters would keep the element,
   // and every track's before it, alive.
   if (t.src) t.src.disconnect();
+  if (t.overlapShelf) t.overlapShelf.disconnect();
   t.a.remove();
 }
 
@@ -491,6 +520,7 @@ window.vinyl = {
     });
     // And plays it again for them, where a long pause may have stopped
     // loading it.
+    a.addEventListener('canplay', () => send(t.gen, 'transition-ready'));
     a.addEventListener('play', () => {
       if (cur !== t || t.want || a.paused) return;
       t.want = true;
@@ -557,6 +587,11 @@ window.vinyl = {
       takeSystemActions();
     }
     cur.lead = lead;
+    if (lead > 0 && incomingCue > 0 && !cur.boundaryHeard && cur.a.readyState >= 2 &&
+        Number.isFinite(cur.a.duration) && cur.a.duration > incomingCue + lead &&
+        cur.a.buffered.length && cur.a.buffered.start(0) <= incomingCue && cur.a.buffered.end(0) > incomingCue) {
+      cur.a.currentTime = incomingCue;
+    }
     cur.level = lead > 0 ? 0 : 1;
     eqAttach(cur);
     setVolume(cur);
@@ -621,6 +656,8 @@ window.vinyl = {
   },
   // crossfade is how many seconds a song overlaps the next, 0 for none.
   crossfade(secs) { fadeSecs = Math.max(0, secs); },
+  fadeCurve(curve) { fadeCurve = curve === 'linear' ? 'linear' : 'equal-power'; },
+  overlapTuning(cue, headroom, bass) { incomingCue = cue; overlapHeadroom = headroom; overlapBass = bass; },
   // Keep the song audible while its replacement opens.
   leave(gen) {
     if (!cur || cur.gen !== gen) return;

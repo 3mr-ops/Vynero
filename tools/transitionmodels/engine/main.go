@@ -78,7 +78,7 @@ func dispatch(ctx context.Context, args []string, notices string) (r response, e
 		}
 		a = generated(n)
 	case "mix-preview", "mix-segment", "queue-transition":
-		if len(args) != 4 {
+		if len(args) != 4 && (r.Action != "mix-segment" || len(args) != 5) {
 			return r, errors.New("select two local WAV, MP3 or FLAC tracks and a new preview WAV destination")
 		}
 		r.Pack = "automix"

@@ -29,4 +29,4 @@ Only write a test for behaviour that can actually break. If the code under test 
 
 ## DISCLAIMER / WARNING
 
-Keep work scoped to the requested task. Avoid unnecessary questions about Adaptive Transition or inspecting unrelated code; review and test relevant behavior when needed.
+Keep work scoped to the requested task. Avoid unnecessary questions about Adaptive Transition or Karaoke, or inspecting unrelated code; review and test relevant behavior when needed.

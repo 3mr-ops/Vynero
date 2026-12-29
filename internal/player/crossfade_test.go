@@ -17,9 +17,11 @@ func TestSongsOverlapAtTheEnd(t *testing.T) {
 		return spotify.Track{ID: id, Album: spotify.Album{ID: album}}
 	}
 	near := func(p *Player) { p.out.(*webOut).event("near", 0, "", 0) }
-	run := func(crossfade float64, queue []spotify.Track, wait bool) []string {
+	run := func(crossfade float64, adaptive, albumPlayback bool, queue []spotify.Track, wait bool) []string {
 		p, _, until := aheadPlayer(t)
 		p.SetCrossfade(crossfade)
+		p.SetAdaptivePlaylist(adaptive)
+		p.AlbumPlayback = func() bool { return albumPlayback }
 		p.PlayQueue(queue, 0)
 		until("track 1 playing", func() bool { return p.out != nil && p.track.ID == "1" })
 		if wait {
@@ -34,9 +36,17 @@ func TestSongsOverlapAtTheEnd(t *testing.T) {
 		return sent(p.Web)
 	}
 
-	got := strings.Join(run(6, []spotify.Track{song("1", "a"), song("2", "b")}, true), " ")
+	got := strings.Join(run(6, false, false, []spotify.Track{song("1", "a"), song("2", "b")}, true), " ")
 	if !strings.Contains(got, "vinyl.leave(1)") || !strings.Contains(got, "vinyl.activate(2,6)") {
 		t.Fatalf("overlapping: sent %q", got)
+	}
+	// The playlist switch opts into a crossfade for consecutive songs from one album.
+	got = strings.Join(run(0, true, false, []spotify.Track{song("1", "a"), song("2", "a")}, true), " ")
+	if !strings.Contains(got, "vinyl.leave(1)") || !strings.Contains(got, "vinyl.activate(2,5)") {
+		t.Fatalf("adaptive playlist overlap: sent %q", got)
+	}
+	if cmds := run(6, true, true, []spotify.Track{song("1", "a"), song("2", "b")}, true); slices.ContainsFunc(cmds, func(s string) bool { return strings.HasPrefix(s, "vinyl.leave(") }) {
+		t.Fatalf("album playback must bypass both overlap settings: %q", cmds)
 	}
 	for name, c := range map[string]struct {
 		secs  float64
@@ -46,7 +56,7 @@ func TestSongsOverlapAtTheEnd(t *testing.T) {
 		"same album": {6, []spotify.Track{song("1", "a"), song("2", "a")}, true},
 		"off":        {0, []spotify.Track{song("1", "a"), song("2", "b")}, true},
 	} {
-		if cmds := run(c.secs, c.queue, c.wait); slices.ContainsFunc(cmds, func(s string) bool { return strings.HasPrefix(s, "vinyl.leave(") }) {
+		if cmds := run(c.secs, false, false, c.queue, c.wait); slices.ContainsFunc(cmds, func(s string) bool { return strings.HasPrefix(s, "vinyl.leave(") }) {
 			t.Fatalf("%s: sent %q", name, cmds)
 		}
 	}

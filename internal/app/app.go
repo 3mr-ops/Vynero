@@ -658,6 +658,7 @@ func Run(translationAssets fs.FS) error {
 		}
 		player.SimplifyLyrics = !readsTraditional(mygo.App.PreferredLanguages())
 		a.pl = player.New(a.post)
+		a.pl.AlbumPlayback = func() bool { return collectionsAlbum(a.activeCollectionURI()) }
 		a.pl.SetLyricsTranslationDemand(false, false)
 		a.pl.SetLyricsOptions(a.settings.lyricsOptions())
 		a.pl.Leads = a.mvLead
@@ -684,6 +685,9 @@ func Run(translationAssets fs.FS) error {
 		a.applyEqualizer()
 		if crossfadeHere {
 			a.pl.SetCrossfade(a.settings.Crossfade)
+			a.pl.SetAdaptivePlaylist(a.settings.AdaptivePlaylist)
+			a.pl.SetLinearFade(a.settings.AdaptiveLinearFade)
+			a.pl.SetOverlapTuning(a.settings.AdaptiveCue, a.settings.AdaptiveHeadroom, a.settings.AdaptiveRequireReady, a.settings.AdaptiveBassExchange)
 			a.settings.AutoMixLead = player.NormalizeAutoMixLead(a.settings.AutoMixLead)
 			a.pl.SetAutoMixLead(a.settings.AutoMixLead)
 			a.pl.SetAutoMix(player.AutoMixMode(a.settings.AutoMix))

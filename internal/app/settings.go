@@ -136,6 +136,18 @@ type settings struct {
 	EQGains [6]float64 `json:"eqGains,omitempty"`
 	// Crossfade is how many seconds a song overlaps the next, 0 for none.
 	Crossfade                  float64 `json:"crossfade,omitempty"`
+	AdaptivePlaylist           bool    `json:"adaptivePlaylist,omitempty"`
+	AdaptiveLinearFade         bool    `json:"adaptiveLinearFade,omitempty"`
+	AdaptiveAdvanced           bool    `json:"adaptiveAdvanced,omitempty"`
+	AdaptiveCue                float64 `json:"adaptiveCue,omitempty"`
+	AdaptiveHeadroom           float64 `json:"adaptiveHeadroom,omitempty"`
+	AdaptiveRequireReady       bool    `json:"adaptiveRequireReady,omitempty"`
+	AdaptiveBassExchange       bool    `json:"adaptiveBassExchange,omitempty"`
+	LocalMixConfidence         float64 `json:"localMixConfidence,omitempty"`
+	LocalMixTempoLimit         float64 `json:"localMixTempoLimit,omitempty"`
+	LocalMixWindow             float64 `json:"localMixWindow,omitempty"`
+	LocalMixPhraseOnly         bool    `json:"localMixPhraseOnly,omitempty"`
+	LocalMixNoFallback         bool    `json:"localMixNoFallback,omitempty"`
 	AutoMix                    string  `json:"autoMix,omitempty"`
 	AutoMixLead                float64 `json:"autoMixLead,omitempty"`
 	LocalAdaptiveTransitionOff bool    `json:"localAdaptiveTransitionOff,omitempty"`

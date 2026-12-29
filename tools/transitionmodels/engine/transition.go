@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 )
 
 const minCueConfidence = .55
@@ -548,14 +549,22 @@ func renderTransition(a, b pcm, c cue) pcm {
 }
 
 func mixResult(t *api, dir string, args []string, audition bool) (map[string]any, string, error) {
-	if len(args) != 3 {
+	if len(args) != 3 && len(args) != 4 {
 		return nil, "", errors.New("select two local WAV, MP3 or FLAC tracks and a new preview WAV destination")
 	}
-	a, base, e := audioWindow(args[0], 20*rate, true)
+	window := 20
+	if len(args) == 4 {
+		value, err := strconv.Atoi(args[3])
+		if err != nil || value < 12 || value > 30 {
+			return nil, "", errors.New("analysis window must be 12 to 30 seconds")
+		}
+		window = value
+	}
+	a, base, e := audioWindow(args[0], window*rate, true)
 	if e != nil {
 		return nil, "", e
 	}
-	b, _, e := audioWindow(args[1], 20*rate, false)
+	b, _, e := audioWindow(args[1], window*rate, false)
 	if e != nil {
 		return nil, "", e
 	}

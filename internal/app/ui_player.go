@@ -701,7 +701,7 @@ func (a *app) playerBar(c *ui.Context) {
 				return
 			}
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(l10n.T("Open Now Playing")).Bind(&a.npDockTrack)
-			if status, ok := a.localAdaptiveStatus(); ok && !a.nowPlaying {
+			if status, ok := a.playbackAdaptiveStatus(); ok && !a.nowPlaying {
 				info.Tooltip(l10n.T("Adaptive Transition") + " · " + l10n.T(status.detail))
 			}
 			if materialDock || carbonDock {

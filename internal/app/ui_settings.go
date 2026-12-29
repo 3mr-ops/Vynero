@@ -27,6 +27,7 @@ const (
 	settingsTaskbar
 	settingsAbout
 	settingsTaskbarLyrics
+	settingsAdaptive
 )
 
 const settingsControls = settingsAudio
@@ -81,6 +82,9 @@ func settingsTabs() []settingsTab {
 		{settingsLyrics, "Lyrics", iconLyrics},
 		{settingsAudio, "Playback & controls", iconVolume},
 		{settingsSystem, "Account & system", iconUser},
+	}
+	if crossfadeHere {
+		tabs = slices.Insert(tabs, 3, settingsTab{settingsAdaptive, "Adaptive Transition", iconShuffle})
 	}
 	switch runtime.GOOS {
 	case "windows":
@@ -1000,7 +1004,36 @@ func (a *app) settingsPage(c *ui.Context) {
 							}
 						})
 					}
-					row(l10n.T("Crossfade between songs"), l10n.T("The end of a song overlaps the start of the next; songs that follow each other on an album don't overlap"), func() {
+				})
+			}
+
+			if crossfadeHere {
+				sectionGroup(settingsAdaptive, l10n.T("Playlist transitions"), func() {
+					row(l10n.T("Adaptive Transition"), l10n.T("Blend songs in playlists. Albums played in order bypass crossfade."), func() {
+						if ui.Switch(c.Key("adaptive-playlist"), &s.AdaptivePlaylist).Label(l10n.T("Adaptive Transition")).Changed() {
+							a.pl.SetAdaptivePlaylist(s.AdaptivePlaylist)
+							a.changed()
+						}
+					})
+					row(l10n.T("Transition preset"), l10n.T("Choose an overlap duration. You can fine-tune it below."), func() {
+						preset := -1
+						switch s.Crossfade {
+						case 2:
+							preset = 0
+						case 5:
+							preset = 1
+						case 8:
+							preset = 2
+						}
+						if segmented(c.Key("adaptive-preset"), &preset, l10n.T("Subtle"), l10n.T("Smooth"), l10n.T("Long")) {
+							if preset >= 0 && preset < 3 {
+								s.Crossfade = []float64{2, 5, 8}[preset]
+								a.pl.SetCrossfade(s.Crossfade)
+								a.changed()
+							}
+						}
+					})
+					row(l10n.T("Crossfade between songs"), l10n.T("Set the overlap length. With Adaptive Transition on, Off uses the 5-second default."), func() {
 						ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, crossfadeLabel(s.Crossfade)).FontSize(12).FontFeatures("tnum").TextColor(settingsSecondary).Width(44).TextAlign(ui.End)
 							if ui.Slider(c.Key("crossfade"), &s.Crossfade, 0, 12).Width(140).Step(1).Label(l10n.T("Crossfade between songs")).Changed() {
@@ -1009,11 +1042,30 @@ func (a *app) settingsPage(c *ui.Context) {
 							}
 						})
 					})
+					row(l10n.T("Advanced mixing"), l10n.T("Show detailed transition controls."), func() {
+						if ui.Switch(c.Key("adaptive-advanced"), &s.AdaptiveAdvanced).Label(l10n.T("Advanced mixing")).Changed() {
+							a.changed()
+						}
+					})
+					if s.AdaptiveAdvanced {
+						a.adaptiveAdvancedRows(c, row, false)
+						row(l10n.T("Fade curve"), l10n.T("Equal power maintains energy; linear reduces the combined level at the midpoint."), func() {
+							curve := 0
+							if s.AdaptiveLinearFade {
+								curve = 1
+							}
+							if segmented(c.Key("adaptive-curve"), &curve, l10n.T("Equal power"), l10n.T("Linear")) {
+								s.AdaptiveLinearFade = curve == 1
+								a.pl.SetLinearFade(s.AdaptiveLinearFade)
+								a.changed()
+							}
+						})
+					}
 				})
-			}
-
-			if crossfadeHere {
-				sectionGroup(settingsAudio, l10n.T("Local playback"), func() { a.adaptiveSettingsRows(c, row) })
+				sectionGroup(settingsAdaptive, l10n.T("Local playback"), func() { a.adaptiveSettingsRows(c, row) })
+				if s.AdaptiveAdvanced {
+					sectionGroup(settingsAdaptive, l10n.T("Local analysis"), func() { a.adaptiveAdvancedRows(c, row, true) })
+				}
 			}
 
 			sectionGroup(settingsSystem, l10n.T("Cache"), func() {

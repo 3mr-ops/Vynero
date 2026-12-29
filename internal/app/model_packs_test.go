@@ -20,7 +20,7 @@ func TestModelPacksPlaybackUI(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
 	a.open(route{page: pageSettings})
-	a.settingsSection = settingsAudio
+	a.settingsSection = settingsAdaptive
 	type request struct {
 		ctx          context.Context
 		action, pack string

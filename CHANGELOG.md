@@ -2,6 +2,13 @@
 
 应用里「设置 › 关于」显示的更新说明来自这里对应版本的一节；发版前先写好，`mygo build` 找不到这一节会停下。
 
+## 1.3.14
+
+- A dedicated Adaptive Transition settings page with overlap presets and fine controls for playlist handoffs.
+- Album playback bypasses crossfade; local tracks retain optional model-based transition analysis and fallback.
+- Advanced local analysis controls: match confidence, tempo limit, analysis window, phrase-only matches and weak blend fallback.
+- Clear playback status and complete English/Arabic labels for the new controls.
+
 ## 1.3.13
 
 - A complete local library: import files or folders, browse and search songs, artists, albums and playlists, customize covers and artist artwork, edit track details and featured artists, and place playlists in Home folders.

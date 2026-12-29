@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
 	"vinyl/internal/player"
@@ -124,10 +126,25 @@ func (a *app) localAdaptiveStatus() (adaptiveStatus, bool) {
 // A static status readout, not another toggle or animation. The full reason is
 // available to assistive technology and in the tooltip even when the dock is
 // narrow. Only local presentation mounts it; streaming playback is untouched.
+func (a *app) playbackAdaptiveStatus() (adaptiveStatus, bool) {
+	if a.localPresentationActive() {
+		return a.localAdaptiveStatus()
+	}
+	if a.pl != nil {
+		if status := a.pl.PlaylistTransitionStatus(); status != "" {
+			return adaptiveStatus{short: status, detail: status, working: status == "Preparing"}, true
+		}
+	}
+	return adaptiveStatus{}, false
+}
+
 func (a *app) localAdaptiveStatusView(c *ui.Context, muted, accent ui.Color, dock bool) {
-	status, ok := a.localAdaptiveStatus()
+	status, ok := a.playbackAdaptiveStatus()
 	if !ok || dock && a.nowPlaying {
 		return
+	}
+	if !a.localPresentationActive() {
+		c.After(250 * time.Millisecond)
 	}
 	title := l10n.T("Adaptive Transition") + " · " + l10n.T(status.short)
 	detail := l10n.T("Adaptive Transition") + " · " + l10n.T(status.detail)
