@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +46,7 @@ var Time float
 var Bass float
 var Still float
 var Flat float
+var CachedPalette float
 var Deep1 vec4
 var Fog1 vec4
 var Deep2 vec4
@@ -152,8 +154,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	d2 := length(uv - Pos2 - (q-vec2(0.5))*0.45)
 	w2 := smoothstep(-0.35, 0.45, d1-d2)
 	swirl := smoothstep(0.35, 0.72, fbm(p*0.38-rise*0.4+vec2(8.3, 2.1)))
-	deep = mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
-	fog = mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
+	if CachedPalette > 0.5 {
+			coord := vec2(w2, swirl) * (image0Size()-vec2(1)) + vec2(0.5)
+			deep = image0Sample(coord).rgb
+			fog = image1Sample(coord).rgb
+		} else {
+			deep = mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
+			fog = mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
+		}
 
 	}
 	c := mix(deep, fog, min(cloud*m*0.94, 1.0))
@@ -322,7 +330,7 @@ func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Co
 		bd.canvas.Draw(p, func(cp *ui.Painter) {
 			box := ui.Rect{W: float32(cw), H: float32(ch)}
 			if fog {
-				bd.fogUniforms.draw(cp, box, pal, drift, bass, false, 0)
+				bd.fogUniforms.draw(cp, box, pal, drift, bass, false, 0, gpu)
 			} else {
 				drawBackdrop(cp, box, art, pal)
 			}
@@ -421,8 +429,9 @@ func drawFogWithRadius(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass f
 // map uniforms, preserving shader inputs; only Time and Bass normally change.
 // This object is owned by one backdrop/view, never shared across windows.
 type fogUniformCache struct {
-	palette coverPalette
-	values  *shader.Values
+	palette    coverPalette
+	values     *shader.Values
+	paletteTex [2]*ui.Canvas
 }
 
 func flatFogPalette(pal coverPalette) float32 {
@@ -432,18 +441,19 @@ func flatFogPalette(pal coverPalette) float32 {
 	return 0
 }
 
-var fogUniforms = sync.OnceValue(func() [12]shader.Uniform {
+var fogUniforms = sync.OnceValue(func() [13]shader.Uniform {
 	s := fogShader()
-	return [12]shader.Uniform{s.Uniform("Time"), s.Uniform("Bass"), s.Uniform("Still"), s.Uniform("Deep1"), s.Uniform("Fog1"), s.Uniform("Deep2"), s.Uniform("Fog2"), s.Uniform("Deep3"), s.Uniform("Fog3"), s.Uniform("Pos1"), s.Uniform("Pos2"), s.Uniform("Flat")}
+	return [13]shader.Uniform{s.Uniform("Time"), s.Uniform("Bass"), s.Uniform("Still"), s.Uniform("Deep1"), s.Uniform("Fog1"), s.Uniform("Deep2"), s.Uniform("Fog2"), s.Uniform("Deep3"), s.Uniform("Fog3"), s.Uniform("Pos1"), s.Uniform("Pos2"), s.Uniform("Flat"), s.Uniform("CachedPalette")}
 })
 
-func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool, radius float32) {
+func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool, radius float32, cachePalette ...bool) {
 	u := fogUniforms()
 	if f.values == nil || f.palette != pal {
 		if f.values == nil {
 			f.values = fogShader().NewValues()
 		}
 		f.palette = pal
+		f.paletteTex = [2]*ui.Canvas{}
 		d1, f1 := fogColors(pal.c1, pal)
 		d2, f2 := fogColors(pal.c2, pal)
 		d3, f3 := fogColors(pal.c3, pal)
@@ -455,7 +465,51 @@ func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift
 		s = 1
 	}
 	f.values.Float(u[0], drift).Float(u[1], min(bass, 1)).Float(u[2], s)
-	fogShader().Draw(p, r, shader.Options{Radius: radius, Values: f.values})
+	var images [4]*ui.Bitmap
+	useLUT := len(cachePalette) > 0 && cachePalette[0] && flatFogPalette(pal) == 0
+	if useLUT {
+		if f.paletteTex[0] == nil {
+			d1, f1 := fogColors(pal.c1, pal)
+			d2, f2 := fogColors(pal.c2, pal)
+			d3, f3 := fogColors(pal.c3, pal)
+			f.paletteTex[0] = fogPaletteTexture(p, d1, d2, d3, .5)
+			f.paletteTex[1] = fogPaletteTexture(p, f1, f2, f3, .6)
+		}
+		images[0], images[1] = f.paletteTex[0].Bitmap(), f.paletteTex[1].Bitmap()
+		f.values.Float(u[12], 1)
+	} else {
+		f.values.Float(u[12], 0)
+	}
+	fogShader().Draw(p, r, shader.Options{Radius: radius, Values: f.values, Images: images})
+}
+
+// Precompute the original vivid palette mix once per cover instead of
+// converting the same three colors to and from Oklab for every fog pixel.
+// The two lookup axes are the original boundary weight and swirl.
+const fogPaletteSize = 128
+
+var fogPaletteShader = sync.OnceValue(func() *shader.Shader {
+	// Use exactly the same color conversion and gamut handling as fogSource.
+	start := strings.Index(fogSource, "func oklab(")
+	end := strings.Index(fogSource, "func Fragment(")
+	return shader.MustCompile(`package main
+var A vec4
+var B vec4
+var C vec4
+var Amount float
+` + fogSource[start:end] + `
+func Fragment(dst vec4, pos vec2) vec4 {
+	uv := (pos-vec2(0.5))/(rectSize()-vec2(1))
+	return vec4(mixVivid(mixVivid(A.rgb, B.rgb, uv.x), C.rgb, uv.y*Amount), 1)
+}`)
+})
+
+func fogPaletteTexture(p *ui.Painter, a, b, c ui.Color, amount float32) *ui.Canvas {
+	canvas := ui.NewCanvas(fogPaletteSize, fogPaletteSize)
+	canvas.Draw(p, func(cp *ui.Painter) {
+		fogPaletteShader().Draw(cp, ui.Rect{W: fogPaletteSize, H: fogPaletteSize}, shader.Options{Uniforms: map[string]any{"A": a, "B": b, "C": c, "Amount": amount}})
+	})
+	return canvas
 }
 
 // fogColors returns the deep shade behind the fog and the fog's own for

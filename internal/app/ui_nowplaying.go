@@ -979,10 +979,11 @@ func smoothWordRamp(t float32) float32 {
 	return clamp01(t * t * t * (10 + t*(-15+6*t)))
 }
 
-func lyricPaintFPS(focused bool) float32 {
-	if focused {
-		return 120
-	}
+// Use the same display-aligned budget as other continuous visualizers. A
+// minimum of 120 on a 180 Hz panel forces *every* refresh, rather than a
+// stable 90 Hz half-rate. The song-clock animation envelope is unchanged;
+// 120 Hz panels still get all 120 refreshes, and 60 Hz panels all 60.
+func lyricPaintFPS(_ bool) float32 {
 	return activePaintFPS
 }
 
