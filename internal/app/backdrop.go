@@ -22,7 +22,7 @@ import (
 // The experimental fog (settings.Fog) makes it alive, as NetEase's mobile
 // player's is: fog of the cover's color, billowing as it rises slowly
 // through a deep shade of it, with specks of dust glinting in it, brighter
-// and thicker with the bass. A shader paints it into a canvas, a third of the
+// and thicker with the bass. A shader paints it into a canvas, roughly a quarter of the
 // window across on the GPU, refresh-aligned while the music plays;
 // the CPU paints it still. Paused, the fog glides to a stop, and the
 // canvas stays as it is.
@@ -43,6 +43,7 @@ const fogSource = `package main
 var Time float
 var Bass float
 var Still float
+var Flat float
 var Deep1 vec4
 var Fog1 vec4
 var Deep2 vec4
@@ -142,12 +143,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	if Still >= 0.5 {
 		m = 1.0
 	}
-	d1 := length(uv - Pos1 + (q-vec2(0.5))*0.45)
+	deep := Deep1.rgb
+	fog := Fog1.rgb
+	// A custom or single-hue palette has no color boundary to compute.
+	if Flat < 0.5 {
+		d1 := length(uv - Pos1 + (q-vec2(0.5))*0.45)
 	d2 := length(uv - Pos2 - (q-vec2(0.5))*0.45)
 	w2 := smoothstep(-0.35, 0.45, d1-d2)
 	swirl := smoothstep(0.35, 0.72, fbm(p*0.38-rise*0.4+vec2(8.3, 2.1)))
-	deep := mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
-	fog := mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
+	deep = mixVivid(mixVivid(Deep1.rgb, Deep2.rgb, w2), Deep3.rgb, swirl*0.5)
+	fog = mixVivid(mixVivid(Fog1.rgb, Fog2.rgb, w2), Fog3.rgb, swirl*0.6)
+
+	}
 	c := mix(deep, fog, min(cloud*m*0.94, 1.0))
 	// A broad glow behind it all, darker at the corners.
 	g := length((uv - vec2(0.5, 0.42)) * vec2(1.0, 1.25))
@@ -177,7 +184,9 @@ var fogShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile
 // backdropFrame is the integration fallback for the first step or a long gap.
 // backdropFPS requests refresh-aligned active painting only on accelerated renderers.
 const backdropFrame = time.Second / 60
-const backdropFPS = 90
+const backdropFPS = 60
+const fogCanvasDivisor = 4.5
+const fogCanvasInterval = time.Second / backdropFPS
 
 // backdropFade is how long another song's backdrop takes to fade in.
 const backdropFade = 700 * time.Millisecond
@@ -187,7 +196,8 @@ const backdropFade = 700 * time.Millisecond
 type backdropCache struct {
 	canvas                    *ui.Canvas
 	before                    *ui.Canvas // the song before's, fading out over it
-	fadeAt                    time.Time  // when it began to
+	fadeAt                    time.Time  // when it began
+	lastCanvasPaint           time.Time
 	art                       *artwork
 	tint                      ui.Color
 	fog                       bool
@@ -248,7 +258,7 @@ func (a *app) backdropOnRenderer(c *ui.Context, art *artwork, tint ui.Color, acc
 func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color, fog, gpu, moving, fade, playing bool, lv [player.Bands]float32, live bool, motion float64) {
 	div := float32(8)
 	if fog && gpu {
-		div = 3
+		div = fogCanvasDivisor
 	}
 	cw, ch := int(r.W/div)+1, int(r.H/div)+1
 	if bd.canvas != nil {
@@ -279,7 +289,14 @@ func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Co
 	}
 	drift := float32(bd.drift)
 	bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35) * float32(motion)
-	if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || bd.gpu != gpu || fog && (drift != bd.paintedDrift || bass != bd.paintedBass) {
+	force := bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || bd.gpu != gpu
+	dynamic := fog && (drift != bd.paintedDrift || bass != bd.paintedBass)
+	// Other animated elements can request 120/180 Hz compositor frames.
+	// Reuse the current fog texture between its own 60 Hz simulation
+	// paints; don't evaluate the expensive shader on every unrelated frame.
+	due := bd.lastCanvasPaint.IsZero() || now.Sub(bd.lastCanvasPaint)+time.Millisecond/2 >= fogCanvasInterval
+	if force || dynamic && (due || !moved && !playing) {
+		bd.lastCanvasPaint = now
 		if bd.canvas == nil {
 			bd.canvas = ui.NewCanvas(cw, ch)
 		}
@@ -376,7 +393,7 @@ func drawFogWithRadius(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass f
 		s = 1
 	}
 	fogShader().Draw(p, r, shader.Options{Radius: radius, Uniforms: map[string]any{
-		"Time": drift, "Bass": min(bass, 1), "Still": s,
+		"Time": drift, "Bass": min(bass, 1), "Still": s, "Flat": flatFogPalette(pal),
 		"Deep1": d1, "Fog1": f1, "Deep2": d2, "Fog2": f2, "Deep3": d3, "Fog3": f3,
 		// The cover shows at the left: its colors lean that way.
 		"Pos1": [2]float32{0.25 + pal.p1[0]*0.35, pal.p1[1]},
@@ -393,9 +410,16 @@ type fogUniformCache struct {
 	values  *shader.Values
 }
 
-var fogUniforms = sync.OnceValue(func() [11]shader.Uniform {
+func flatFogPalette(pal coverPalette) float32 {
+	if pal.c1 == pal.c2 && pal.c2 == pal.c3 {
+		return 1
+	}
+	return 0
+}
+
+var fogUniforms = sync.OnceValue(func() [12]shader.Uniform {
 	s := fogShader()
-	return [11]shader.Uniform{s.Uniform("Time"), s.Uniform("Bass"), s.Uniform("Still"), s.Uniform("Deep1"), s.Uniform("Fog1"), s.Uniform("Deep2"), s.Uniform("Fog2"), s.Uniform("Deep3"), s.Uniform("Fog3"), s.Uniform("Pos1"), s.Uniform("Pos2")}
+	return [12]shader.Uniform{s.Uniform("Time"), s.Uniform("Bass"), s.Uniform("Still"), s.Uniform("Deep1"), s.Uniform("Fog1"), s.Uniform("Deep2"), s.Uniform("Fog2"), s.Uniform("Deep3"), s.Uniform("Fog3"), s.Uniform("Pos1"), s.Uniform("Pos2"), s.Uniform("Flat")}
 })
 
 func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift, bass float32, still bool, radius float32) {
@@ -409,7 +433,7 @@ func (f *fogUniformCache) draw(p *ui.Painter, r ui.Rect, pal coverPalette, drift
 		d2, f2 := fogColors(pal.c2, pal)
 		d3, f3 := fogColors(pal.c3, pal)
 		f.values.Color(u[3], d1).Color(u[4], f1).Color(u[5], d2).Color(u[6], f2).Color(u[7], d3).Color(u[8], f3)
-		f.values.Vec2(u[9], 0.25+pal.p1[0]*0.35, pal.p1[1]).Vec2(u[10], 0.45+pal.p2[0]*0.45, pal.p2[1])
+		f.values.Vec2(u[9], 0.25+pal.p1[0]*0.35, pal.p1[1]).Vec2(u[10], 0.45+pal.p2[0]*0.45, pal.p2[1]).Float(u[11], flatFogPalette(pal))
 	}
 	var s float32
 	if still {

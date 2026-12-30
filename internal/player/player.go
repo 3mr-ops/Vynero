@@ -1920,11 +1920,31 @@ func (p *Player) SetLyricsTranslationDemand(wanted, bundledReady bool) {
 		return
 	}
 	p.lyricsDemandManaged, p.lyricsDemand, p.bundledLyricsReady = true, wanted, bundledReady
-	if !wanted || (p.usesBundledTranslation() && !bundledReady) {
+	if !wanted {
 		p.cancelLyricsTranslation()
 		return
 	}
+	if p.usesBundledTranslation() && !bundledReady {
+		// A managed worker may be deliberately released once its work is
+		// done. Cancel unfinished requests, but don't clear the completed
+		// attempt (including an empty result) just because readiness fell.
+		if p.lyricsTranslating || p.lyricsTranslationCancel != nil {
+			p.cancelLyricsTranslation()
+		}
+		return
+	}
 	p.translateCurrentLyrics()
+}
+
+// NeedsManagedLyricsTranslation reports actual unfinished work for the owned
+// offline worker. A visible surface alone doesn't justify keeping a model
+// alive; cached, missing, or already-attempted lyrics need no new worker.
+func (p *Player) NeedsManagedLyricsTranslation() bool {
+	if !p.usesBundledTranslation() || p.track == nil || p.track.Episode ||
+		!p.lyricsOptions.machineTranslation() || !p.lyricsLoaded || len(p.lyrics) == 0 {
+		return false
+	}
+	return p.lyricsTranslating || (!p.lyricsTranslationTried && !p.HasLyricsTranslation())
 }
 
 func (p *Player) usesBundledTranslation() bool {

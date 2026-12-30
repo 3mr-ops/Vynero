@@ -28,6 +28,9 @@ type bundledTranslationLifecycle struct {
 	bundledInstallCancel context.CancelFunc
 	bundledInstallNote   string
 	lastM2M              bool
+	// Optional launcher seam for deterministic lifecycle tests. Production
+	// uses beginBundledTranslation and its owned process tree.
+	launch func(bool)
 }
 
 type lyricSurfaceDemand struct{ main, desktop, mini bool }
@@ -69,7 +72,11 @@ func (a *app) syncTranslationDemand() {
 	}
 	managed := managedTranslationEndpoint(endpoint)
 	local := bundledTranslationSupported && managed
-	if !wanted || !local || (tr.cycle != nil && tr.cycle.m2m != m2m) {
+	workerWanted := wanted && local && a.pl.NeedsManagedLyricsTranslation()
+	// Preserve the visible-surface demand in Player even after a worker
+	// finishes. Ending only its readiness must not reset a completed attempt
+	// or start translating the same lyrics again.
+	if !workerWanted || (tr.cycle != nil && tr.cycle.m2m != m2m) {
 		if tr.cycle != nil {
 			tr.cycle.cancel()
 		}
@@ -90,8 +97,12 @@ func (a *app) syncTranslationDemand() {
 		a.translationSetup = "Setting up offline lyrics translation."
 	}
 	a.pl.SetLyricsTranslationDemand(wanted, !managed || tr.ready)
-	if wanted && local && tr.cycle == nil && !tr.failed && (m2m || !tr.bundledInstalling) {
-		a.beginBundledTranslation(tr, m2m)
+	if workerWanted && tr.cycle == nil && !tr.failed && (m2m || !tr.bundledInstalling) {
+		if tr.launch != nil {
+			tr.launch(m2m)
+		} else {
+			a.beginBundledTranslation(tr, m2m)
+		}
 	}
 }
 

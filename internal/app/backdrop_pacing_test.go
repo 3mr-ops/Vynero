@@ -15,7 +15,7 @@ import (
 // A deterministic accelerated-demand model, rendered with the software
 // Tester. This asserts cadence and distinct pixels, not native presentation.
 func TestFogPaintPacing(t *testing.T) {
-	for _, tc := range []struct{ hz, want int }{{60, 60}, {90, 90}, {120, 120}, {180, 90}} {
+	for _, tc := range []struct{ hz, want int }{{60, 60}, {90, 45}, {120, 60}, {180, 60}} {
 		t.Run(fmt.Sprintf("%dHz", tc.hz), func(t *testing.T) {
 			now := time.Unix(1_700_000_000, 0)
 			bd := backdropCache{last: now, speed: 1, drift: 2}
@@ -43,7 +43,7 @@ func TestFogPaintPacing(t *testing.T) {
 				}
 			}
 			t.Logf("%d Hz simulated display: scheduled=%d, advancing phases=%d, changed ROI=%d", tc.hz, paints-p0, distinct, changed)
-			if paints-p0 != distinct || distinct != changed || distinct < tc.want-1 || distinct > tc.want+1 {
+			if distinct != changed || distinct < tc.want-1 || distinct > tc.want+1 || paints-p0 < distinct {
 				t.Fatalf("want ~%d exact cadence/ROI changes", tc.want)
 			}
 			if math.Abs(bd.drift-d0-1) > .02 || builds != b0 || bd.canvas != canvas {
