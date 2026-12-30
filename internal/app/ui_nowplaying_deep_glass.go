@@ -44,9 +44,12 @@ func deepGlassBackdrop(c *ui.Context, art *artwork, tint ui.Color) {
 
 // Deep Glass is an optical listening surface, not the app-wide glass theme.
 // Only the existing bounded blur is sampled, with no live backdrop filter.
-func deepGlassOpticalBackdrop(c *ui.Context, art *artwork, tint ui.Color) {
+func deepGlassOpticalBackdrop(c *ui.Context, art *artwork, tint ui.Color, custom bool) {
 	prefs := c.Preferences()
 	base := ui.Hex("#090B10")
+	if custom {
+		base = tint
+	}
 	solid := prefs.HighContrast || prefs.ReduceTransparency
 	if prefs.HighContrast {
 		base = ui.Hex("#050505")

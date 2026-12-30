@@ -90,3 +90,27 @@ func TestCustomLyricsBackgroundSelection(t *testing.T) {
 		t.Fatal("custom color leaked into default backdrop")
 	}
 }
+
+func TestCustomLyricsBackgroundKeepsFog(t *testing.T) {
+	a, view, _ := playingApp()
+	a.nowPlaying = true
+	a.settings.AppTheme = "velvet-room"
+	a.settings.LyricsVisualizer = "album"
+	a.settings.Fog = true
+	a.settings.LyricsTheme = "custom"
+	a.settings.LyricsBackgroundColor = "#184528"
+	for _, pane := range []int{paneLyrics, paneStage} {
+		a.npPane = pane
+		view.Frame()
+		view.Advance(npSettle)
+		if c := a.backdropCache; !c.fog || c.canvas == nil || c.tint != ui.Hex("#184528") || c.art != nil {
+			t.Fatalf("custom background failed to preserve tinted fog in pane %d", pane)
+		}
+	}
+	a.settings.LyricsTheme = "auto"
+	view.Frame()
+	view.Advance(npSettle)
+	if c := a.backdropCache; !c.fog || c.art != nil || c.tint == ui.Hex("#184528") {
+		t.Fatal("theme colors did not restore theme-tinted fog")
+	}
+}

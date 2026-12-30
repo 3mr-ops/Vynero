@@ -211,7 +211,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		}
 		tint, shown = p.accent.Mix(background, 0.57), nil
 	}
-	if a.settings.Fog {
+	if a.settings.Fog && a.settings.LyricsTheme != "auto" {
 		tint, shown = coverTint, coverArt
 	}
 
@@ -265,9 +265,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		}
 		if a.coverCarouselActive(w, h) {
 			a.backdropCache = backdropCache{}
-			if !customBackground {
-				a.coverCarouselBackdrop(c, tint, art)
-			}
+			a.coverCarouselBackdrop(c, tint, art)
 			ui.Column(c.Key("carousel-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
 			return
@@ -278,9 +276,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			if a.settings.LyricsTheme == "dark" {
 				jewelTint = ui.Hex("#252931")
 			}
-			if !customBackground {
-				jewelCaseBackdrop(c, jewelTint)
-			}
+			jewelCaseBackdrop(c, jewelTint)
 			ui.Column(c.Key("jewel-case-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, jewelTint, accent, w, h, pointerIn) })
 			return
@@ -303,9 +299,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		}
 		if a.deepGlassActive(w, h) {
 			a.backdropCache = backdropCache{}
-			if !customBackground {
-				deepGlassOpticalBackdrop(c, coverArt, coverTint)
-			}
+			deepGlassOpticalBackdrop(c, coverArt, chooseLyricsBed(coverTint, customBed, customBackground), customBackground)
 			ui.Column(c.Key("deep-glass-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
 			return
@@ -339,15 +333,15 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		}
 		if a.signalNowPlaying(w, h) {
 			a.backdropCache = backdropCache{}
-			if !customBackground {
-				a.signalPlayerBackdrop(c)
-			}
+			a.signalPlayerBackdrop(c)
 			ui.Column(c.Key("signal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
-		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics && !customBackground {
-			if a.pal.liquidGlassSelected() && !a.settings.Fog {
+		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics {
+			if customBackground {
+				a.backdrop(c, nil, tint)
+			} else if a.pal.liquidGlassSelected() && !a.settings.Fog {
 				a.backdropCache = backdropCache{}
 				deepGlassBackdrop(c, coverArt, coverTint)
 			} else if a.pixelStandardPlayer() && !a.settings.Fog && a.settings.LyricsTheme != "cover" {

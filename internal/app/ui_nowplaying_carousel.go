@@ -495,6 +495,9 @@ func carouselArtBlur(source image.Image) *image.RGBA {
 func (a *app) coverCarouselBackdrop(c *ui.Context, tint ui.Color, art *artwork) {
 	base := ui.Hex("#090D13")
 	prefs := c.Preferences()
+	if custom, ok := a.customLyricsBed(prefs.HighContrast); ok {
+		base = custom
+	}
 	bed := ui.Box(c.Key("carousel-backdrop")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Background(base).PassThrough().AccessHidden(true)
 	if !prefs.HighContrast && !prefs.ReduceTransparency {

@@ -66,6 +66,11 @@ func (a *app) signalColors() signalSkin {
 
 func (a *app) signalPlayerBackdrop(c *ui.Context) {
 	s := a.signalColors()
+	if custom, ok := a.customLyricsBed(c.Preferences().HighContrast); ok {
+		s.top = custom.Mix(white, .08)
+		s.canvas = custom
+		s.bottom = custom.Mix(ui.RGB(0, 0, 0), .35)
+	}
 	ui.Box(c.Key("signal-player-canvas")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().
 		LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 			{Color: s.top, At: 0}, {Color: s.canvas, At: .46}, {Color: s.bottom, At: 1},
