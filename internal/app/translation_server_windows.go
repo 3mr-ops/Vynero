@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -22,7 +24,7 @@ import (
 
 const bundledTranslationSupported = true
 
-func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string, bool)) {
+func runBundledTranslation(ctx context.Context, _ fs.FS, status func(string, bool)) {
 	exe, err := os.Executable()
 	if err != nil {
 		status("Offline translation could not start.", false)
@@ -64,39 +66,22 @@ func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string
 		return
 	}
 	dir := translationRuntime(exe, data)
+	if dir == "" {
+		status(translationSetupRequired, false)
+		return
+	}
 	if err := os.MkdirAll(data, 0700); err != nil {
 		log.Printf("translation profile: %v", err)
+		status("Offline translation could not start.", false)
 		return
 	}
 	output, err := os.Create(filepath.Join(data, "translation.log"))
 	if err != nil {
 		log.Printf("translation server: %v", err)
+		status("Offline translation could not start.", false)
 		return
 	}
 	defer output.Close()
-	if dir == "" {
-		status("Setting up offline lyrics translation.", false)
-		for attempt := 0; attempt < 3; attempt++ {
-			dir, err = installTranslation(ctx, assets, output)
-			if err == nil {
-				break
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			log.Printf("translation setup attempt %d: %v", attempt+1, err)
-			if attempt == 2 {
-				status("Offline translation setup could not finish. Details are in translation.log.", false)
-				return
-			}
-			status("Retrying offline lyrics setup…", false)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(time.Duration(attempt+1) * 5 * time.Second):
-			}
-		}
-	}
 	if ctx.Err() != nil {
 		return
 	}
@@ -108,7 +93,9 @@ func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string
 	cmd := exec.Command(filepath.Join(dir, "python", "python.exe"), "-u", filepath.Join(dir, "serve.py"), player.BundledTranslationPort, data)
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = output, output
-	done, err := startTranslationJob(ctx, cmd)
+	workerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done, err := startTranslationJob(workerCtx, cmd)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Printf("translation server: %v", err)
@@ -116,39 +103,82 @@ func runBundledTranslation(ctx context.Context, assets fs.FS, status func(string
 		}
 		return
 	}
-	client := &http.Client{Timeout: time.Second}
-	tick := time.NewTicker(400 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case err := <-done:
-			if ctx.Err() == nil {
-				log.Printf("translation server: %v", err)
-				status("Offline translation could not start. Details are in translation.log.", false)
-			}
-			return
-		case <-ctx.Done():
-			<-done
-			return
-		case <-tick.C:
-			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, player.BundledTranslationURL+"/languages", nil)
-			response, err := client.Do(req)
-			if err != nil {
-				continue
-			}
-			response.Body.Close()
-			if response.StatusCode != http.StatusOK {
-				continue
-			}
-			status("", true)
-			err = <-done
-			if ctx.Err() == nil {
-				log.Printf("translation server: %v", err)
-				status("Offline translation could not start. Details are in translation.log.", false)
-			}
-			return
+	client := translationReadinessClient()
+	defer client.CloseIdleConnections()
+	err = waitTranslationWorker(ctx, done, cancel, 3*time.Minute, 400*time.Millisecond, func(ctx context.Context) bool {
+		return probeTranslationLanguages(ctx, client, player.BundledTranslationURL)
+	}, func() { status("", true) })
+	if ctx.Err() == nil {
+		log.Printf("translation server: %v", err)
+		if errors.Is(err, errTranslationStartupTimeout) {
+			status(translationStartupTimeout, false)
+		} else {
+			status("Offline translation could not start. Details are in translation.log.", false)
 		}
 	}
+}
+
+func translationReadinessClient() *http.Client {
+	return &http.Client{
+		Timeout:       time.Second,
+		Transport:     &http.Transport{Proxy: nil},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+func probeTranslationLanguages(ctx context.Context, client *http.Client, endpoint string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/languages", nil)
+	if err != nil {
+		return false
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	var languages []struct{ Code string }
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&languages) != nil || len(languages) == 0 {
+		return false
+	}
+	for _, language := range languages {
+		if language.Code == "en" {
+			return true
+		}
+	}
+	return false
+}
+
+// Only the explicit Settings download invokes this installer. Existing
+// complete runtimes are reused; the caller owns the finite setup deadline.
+func prepareBundledTranslation(ctx context.Context, assets fs.FS) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	data, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return err
+	}
+	if translationRuntime(exe, data) != "" {
+		return nil
+	}
+	if err := os.MkdirAll(data, 0700); err != nil {
+		return err
+	}
+	output, err := os.Create(filepath.Join(data, "translation.log"))
+	if err != nil {
+		return err
+	}
+	defer output.Close()
+	dir, err := installTranslation(ctx, assets, output)
+	if err != nil {
+		log.Printf("translation setup: %v", err)
+		return err
+	}
+	if !completeBundledRuntime(dir) {
+		return errors.New("offline setup did not produce a complete runtime")
+	}
+	return nil
 }
 
 func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (string, error) {
@@ -156,7 +186,7 @@ func installTranslation(ctx context.Context, assets fs.FS, output *os.File) (str
 		return "", fmt.Errorf("offline translation assets are unavailable")
 	}
 	local := os.Getenv("LOCALAPPDATA")
-	if local == "" {
+	if !filepath.IsAbs(local) {
 		return "", fmt.Errorf("LOCALAPPDATA is unavailable")
 	}
 	dir := filepath.Join(local, "SpotVerse", "LibreTranslate")
@@ -200,11 +230,27 @@ func translationRuntime(exe, profile string) string {
 		candidates = append(candidates, filepath.Join(local, "SpotVerse", "LibreTranslate"))
 	}
 	for _, path := range candidates {
-		if _, err := os.Stat(filepath.Join(path, "serve.py")); err == nil {
-			if _, err := os.Stat(filepath.Join(path, "python", "python.exe")); err == nil {
-				return path
-			}
+		if completeBundledRuntime(path) {
+			return path
 		}
 	}
 	return ""
+}
+
+func completeBundledRuntime(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	files := []string{"serve.py", filepath.Join("python", "python.exe")}
+	for _, pair := range []string{"en_ar", "ar_en", "de_en", "es_en"} {
+		files = append(files, filepath.Join("models", pair, "model", "model.bin"),
+			filepath.Join("models", pair, "minisbd", strings.Split(pair, "_")[0]+".onnx"))
+	}
+	for _, name := range files {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return false
+		}
+	}
+	return true
 }

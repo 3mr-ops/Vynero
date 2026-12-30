@@ -14,15 +14,25 @@ if (!$InstallDirectory) { $InstallDirectory = Join-Path $env:LOCALAPPDATA 'SpotV
 $InstallDirectory = [IO.Path]::GetFullPath($InstallDirectory)
 $null = New-Item -ItemType Directory -Force (Split-Path -Parent $InstallDirectory)
 $lock = $null
-for($attempt=0; !$lock -and $attempt -lt 600; $attempt++) {
+for($attempt=0; !$lock -and $attempt -lt 30; $attempt++) {
     try { $lock = [IO.File]::Open("$InstallDirectory.setup.lock", 'OpenOrCreate', 'ReadWrite', 'None') }
     catch [IO.IOException] { Start-Sleep -Seconds 2 }
 }
 if(!$lock) { throw 'Another translation setup is still running.' }
 
-if ((Test-Path -LiteralPath (Join-Path $InstallDirectory 'serve.py') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $InstallDirectory 'python\python.exe') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $InstallDirectory 'models\en_ar\model\model.bin') -PathType Leaf)) {
+function Test-OfflineRuntime([string]$root) {
+    $required = @('serve.py', 'python\python.exe')
+    foreach ($pair in @('en_ar', 'ar_en', 'de_en', 'es_en')) {
+        $language = $pair.Split('_')[0]
+        $required += "models\$pair\model\model.bin", "models\$pair\minisbd\$language.onnx"
+    }
+    foreach ($name in $required) {
+        $f = Get-Item -LiteralPath (Join-Path $root $name) -ErrorAction SilentlyContinue
+        if (!$f -or $f.PSIsContainer -or $f.Length -le 0) { return $false }
+    }
+    return $true
+}
+if (Test-OfflineRuntime $InstallDirectory) {
     'Offline translation is already installed. Open Vynero.'
     exit 0
 }
@@ -90,5 +100,24 @@ foreach ($model in $models) {
 }
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'serve-translation.py') -Destination (Join-Path $stage 'serve.py')
-[IO.Directory]::Move($stage, $InstallDirectory)
-'Offline translation is ready. Restart Vynero to use it.'
+if (!(Test-OfflineRuntime $stage)) { throw 'Offline runtime setup is incomplete.' }
+# Preserve any incomplete earlier runtime. Promote only after the new
+# staging directory passes all required-model checks. Restore on failure.
+$previous = $null
+if (Test-Path -LiteralPath $InstallDirectory) {
+    $old = Get-Item -LiteralPath $InstallDirectory -Force
+    if (!$old.PSIsContainer -or ($old.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Offline runtime destination is not a regular directory.'
+    }
+    $previous = "$InstallDirectory.incomplete-$([guid]::NewGuid().ToString('N'))"
+    [IO.Directory]::Move($InstallDirectory, $previous)
+}
+try {
+    [IO.Directory]::Move($stage, $InstallDirectory)
+} catch {
+    if ($previous -and !(Test-Path -LiteralPath $InstallDirectory)) {
+        [IO.Directory]::Move($previous, $InstallDirectory)
+    }
+    throw
+}
+'Offline translation is ready.'

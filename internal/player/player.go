@@ -1169,7 +1169,7 @@ func (p *Player) TogglePlay() {
 		}
 		out.Play()
 	}
-	p.fade.fade(1, fadeIn, nil)
+	p.fade.fade(1, resumeFadeIn, nil)
 	p.sync()
 }
 

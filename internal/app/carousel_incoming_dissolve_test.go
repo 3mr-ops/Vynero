@@ -50,7 +50,9 @@ func TestCarouselIncomingDissolveRetainedLTRAndRTL(t *testing.T) {
 			testLanguage(t, lang)
 			a := newTestApp()
 			a.settings = defaultSettings()
-			a.settings.LyricsStyle = "focused"
+			// Classic retains the line-level stagger when only line cues
+			// exist; Focused uses display-only word interpolation instead.
+			a.settings.LyricsStyle = ""
 			a.pl.Cue([]spotify.Track{{ID: "incoming-fixture", Duration: 90000}})
 			text := "Quiet clouds drift over open water"
 			if lang == "ar" {

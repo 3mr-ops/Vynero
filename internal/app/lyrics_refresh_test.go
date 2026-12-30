@@ -93,7 +93,8 @@ func TestLyricWordMotionStopsBetweenWords(t *testing.T) {
 		{2 * time.Second, 0, true, false, 2 * time.Second},
 		{5 * time.Second, 0, false, false, 0},
 		{5300 * time.Millisecond, 8 * time.Second, true, true, 0},
-		{7600 * time.Millisecond, 8 * time.Second, true, false, 0},
+		{7600 * time.Millisecond, 8 * time.Second, true, true, 0},
+		{8 * time.Second, 8 * time.Second, true, false, 0},
 	} {
 		active, next := lyricWordMotion(words, tc.position, tc.line, tc.rich)
 		if active != tc.active || next != tc.next {

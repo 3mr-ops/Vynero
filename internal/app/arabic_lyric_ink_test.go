@@ -13,7 +13,9 @@ import (
 func joiningInkFixture(words []string, reduced bool, width int) (*ui.Tester, *findTestOutput) {
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.settings.LyricsStyle = "focused"
+	// Classic keeps waiting words visible; Focused intentionally hides
+	// them until their authored cue (covered by the focused reveal test).
+	a.settings.LyricsStyle = ""
 	a.pl.Cue([]spotify.Track{{ID: "arabic-joining-ink", Duration: 90000}})
 	l := lyrics.Line{Text: strings.Join(words, ""), End: 24 * time.Second, Timed: true}
 	for i, s := range words {

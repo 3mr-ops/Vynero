@@ -620,8 +620,11 @@ func (a *app) playerBar(c *ui.Context) {
 	if deskHere && !a.localPresentationActive() {
 		controls += 32 + 4
 	}
+	if crossfadeHere {
+		controls += 36 // Karaoke microphone is visible on every source.
+	}
 	if a.localPresentationActive() {
-		controls += 2 * 36
+		controls += 36 // Back to streaming.
 	}
 	if a.connect != nil && !a.localPresentationActive() {
 		controls += 32 + 4
@@ -867,8 +870,8 @@ func (a *app) playerBar(c *ui.Context) {
 			if toggleIconButton(c.Key("queue"), iconQueue, 16, queueColor, l10n.T("Queue"), queueOpen).Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, paneQueue
 			}
+			a.localKaraokeControl(c.Key("karaoke"), "bar", p.muted)
 			if a.localPresentationActive() {
-				a.localKaraokeControl(c.Key("karaoke"), "bar", p.muted)
 				if iconButton(c.Key("return-streaming"), iconHome, 16, p.muted, l10n.T("Back to streaming")).Clicked() {
 					a.leaveLocalPresentation()
 				}

@@ -231,6 +231,10 @@ func (a *app) nowPlayingPortrait(c *ui.Context, tr *spotify.Track, art *artwork,
 	if contrast {
 		base, bed = ui.Hex("#08090b"), ui.Hex("#08090b")
 	}
+	if custom, enabled := a.customLyricsBed(contrast); enabled {
+		base, bed = custom, custom
+		glow, halo = custom, custom
+	}
 	ui.Row(c.Key("portrait-align")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Stretch).
 		Background(base.Mix(dark, .35)).Children(func() {
 		column := ui.Column(c.Key("artwork-glow-view")).Width(side).FillHeight().Shrink(1).MinWidth(0).Clip().

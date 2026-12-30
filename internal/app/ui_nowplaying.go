@@ -215,6 +215,10 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		tint, shown = coverTint, coverArt
 	}
 
+	customBed, customBackground := a.customLyricsBed(c.Preferences().HighContrast)
+	if customBackground {
+		background, tint, shown = customBed, customBed, nil
+	}
 	if !a.coverCarouselActive(w, h) {
 		a.coverCarousel = carouselMotionState{}
 	}
@@ -256,12 +260,14 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		if deckLayout {
 			deck := pixelDeckColors(a.settings.PixelDeckColor, coverTint, c.Preferences().HighContrast)
 			a.backdropCache = backdropCache{}
-			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(deck.bed).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
+			ui.Column(c.Key("etched-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(chooseLyricsBed(deck.bed, customBed, customBackground)).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, deck.ink, w, h, pointerIn) })
 			return
 		}
 		if a.coverCarouselActive(w, h) {
 			a.backdropCache = backdropCache{}
-			a.coverCarouselBackdrop(c, tint, art)
+			if !customBackground {
+				a.coverCarouselBackdrop(c, tint, art)
+			}
 			ui.Column(c.Key("carousel-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, tint, accent, w, h, pointerIn) })
 			return
@@ -272,7 +278,9 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			if a.settings.LyricsTheme == "dark" {
 				jewelTint = ui.Hex("#252931")
 			}
-			jewelCaseBackdrop(c, jewelTint)
+			if !customBackground {
+				jewelCaseBackdrop(c, jewelTint)
+			}
 			ui.Column(c.Key("jewel-case-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, jewelTint, accent, w, h, pointerIn) })
 			return
@@ -289,20 +297,24 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		if a.materialPlayerActive(w, h) {
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("material-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				Background(a.materialDeckColors(coverTint, c.Preferences().HighContrast).bed).
+				Background(chooseLyricsBed(a.materialDeckColors(coverTint, c.Preferences().HighContrast).bed, customBed, customBackground)).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.deepGlassActive(w, h) {
 			a.backdropCache = backdropCache{}
-			deepGlassOpticalBackdrop(c, coverArt, coverTint)
+			if !customBackground {
+				deepGlassOpticalBackdrop(c, coverArt, coverTint)
+			}
 			ui.Column(c.Key("deep-glass-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, coverTint.Mix(white, .57), w, h, pointerIn) })
 			return
 		}
 		if a.studioPaperPlayerActive(w, h) {
 			a.backdropCache = backdropCache{}
-			studioPaperPlayerBackground(c)
+			if !customBackground {
+				studioPaperPlayerBackground(c)
+			}
 			ui.Column(c.Key("studio-paper-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
@@ -310,29 +322,31 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		if a.carbonPlayerActive(w, h) {
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("carbon-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+				Background(chooseLyricsBed(a.pal.identity.nowPlaying, customBed, customBackground)).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.y2kPlayerActive(w, h) {
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("y2k-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+				Background(chooseLyricsBed(a.pal.identity.nowPlaying, customBed, customBackground)).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.chromePlayerActive(w, h) {
 			a.backdropCache = backdropCache{}
 			ui.Column(c.Key("chrome-player-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				Background(a.pal.identity.nowPlaying).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
+				Background(chooseLyricsBed(a.pal.identity.nowPlaying, customBed, customBackground)).Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
 		if a.signalNowPlaying(w, h) {
 			a.backdropCache = backdropCache{}
-			a.signalPlayerBackdrop(c)
+			if !customBackground {
+				a.signalPlayerBackdrop(c)
+			}
 			ui.Column(c.Key("signal-now-playing-body")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
-		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics {
+		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics && !customBackground {
 			if a.pal.liquidGlassSelected() && !a.settings.Fog {
 				a.backdropCache = backdropCache{}
 				deepGlassBackdrop(c, coverArt, coverTint)
@@ -476,9 +490,9 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *spotify.Track, art *artwork, tin
 		// put tools under them, nor let optional tools move the middle tab.
 		tabsBelow := wing < max(left+48, right+48)
 		toolWidth := float32(176)
-		if a.localPresentationActive() {
+		if crossfadeHere {
 			toolWidth += 36
-			if crossfadeHere {
+			if a.localPresentationActive() {
 				toolWidth += 130
 			}
 		}
@@ -951,15 +965,22 @@ func sungWordEmphasis(pos time.Duration, word lyrics.Word, nextLine time.Duratio
 
 func lyricWordRelease(word lyrics.Word, nextLine time.Duration) time.Duration {
 	duration := max(120*time.Millisecond, word.End-word.Start)
-	normal := max(420*time.Millisecond, min(740*time.Millisecond, duration/2))
-	return max(normal, nextLine-word.Start-duration-400*time.Millisecond)
+	normal := max(580*time.Millisecond, min(960*time.Millisecond, duration*2/3))
+	return max(normal, nextLine-word.Start-duration)
 }
 
 // The slope and acceleration are zero at both ends, including where the
 // growth hands over to the release at the end of the sung word.
 func smoothWordRamp(t float32) float32 {
 	t = clamp01(t)
-	return t * t * t * (10 + t*(-15+6*t))
+	return clamp01(t * t * t * (10 + t*(-15+6*t)))
+}
+
+func lyricPaintFPS(focused bool) float32 {
+	if focused {
+		return 120
+	}
+	return activePaintFPS
 }
 
 func lyricDirection(text string) ui.Direction {
@@ -1039,7 +1060,8 @@ func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration,
 		emphasis := sungWordEmphasis(pos, wd, releaseBefore)
 		if emphasis > 0 {
 			if !current {
-				emphasis *= .16
+				release := lyricWordRelease(wd, releaseBefore)
+				emphasis *= 1 - .84*smoothWordRamp(float32(pos-wd.End)/float32(release))
 			}
 			f.Scale = 1 + .075*emphasis
 			blur := float32(12)
@@ -1050,6 +1072,60 @@ func liveLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration,
 			f.Shadow = ui.NewTextShadow(0, 0, blur, white.Alpha(.55*emphasis))
 		}
 	}
+	return f
+}
+
+// Focused lyrics may animate actual provider-word times or display-only
+// interpolation within an already synchronized line. Never mark estimates
+// as authored or invent word timing for an unsynced text-only source.
+func focusedLineCanReveal(line lyrics.Line) bool {
+	return !line.Unsynced && !line.RestOnly && !lyrics.IsCredit(line.Text) &&
+		(line.Timed && len(line.Words) > 0 || !line.Timed && line.End > line.At && line.Text != "")
+}
+
+func focusedLineDisplayWords(line lyrics.Line) []lyrics.Word {
+	if !focusedLineCanReveal(line) {
+		return nil
+	}
+	if len(line.Words) > 0 {
+		return line.Words // parser already supplied authored or line-spread times
+	}
+	return lyrics.SpreadWords(line.Text, line.At, line.End)
+}
+
+// Focused retains the original sung-word growth and glow, with a gentler release.
+func focusedLyricWordPaint(words []lyrics.Word, i int, pos, nextLine time.Duration, richSong, folio, jewel, reduced bool) ui.InlineSpanFrame {
+	wd := words[i]
+	lit := clamp01(float32((pos - wd.Start).Seconds() / max(.05, (wd.End-wd.Start).Seconds())))
+	opacity := float32(.38 + .62*lit)
+	if richSong {
+		opacity = .46 + .54*smoothWordRamp(lit)
+	}
+	if jewel {
+		if pos >= wd.Start && pos < wd.End {
+			opacity = 1
+		} else if pos >= wd.End {
+			opacity = .86
+		}
+	}
+	f := ui.InlineSpanFrame{Color: white.Alpha(opacity)}
+	if richSong && (!folio || jewel) && !reduced {
+		releaseBefore := time.Duration(0)
+		if i == len(words)-1 {
+			releaseBefore = nextLine
+		}
+		emphasis := sungWordEmphasis(pos, wd, releaseBefore)
+		if emphasis > 0 {
+			f.Scale = 1 + .11*emphasis
+			blur := float32(12)
+			if jewel {
+				f.Scale = 1 + .045*emphasis
+				blur = 9
+			}
+			f.Shadow = ui.NewTextShadow(0, 0, blur, white.Alpha(.55*emphasis))
+		}
+	}
+	f.KeepInParagraph = true // retain safe word geometry and joined RTL ink
 	return f
 }
 
@@ -1090,6 +1166,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 	focused := a.settings.LyricsStyle == "focused" && !tr.Episode
 	lyricSize, translationSize, activeAnchor := float32(30), float32(17), float32(0.3)
 	width, _ := c.Size()
+
 	if focused && len(lines) <= lyricsAll {
 		lyricSize = min(43, max(32, width*0.03))
 		translationSize = lyricSize * 0.52
@@ -1122,6 +1199,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		translationSize = max(12, translationSize*factor)
 	}
 	gap, rest := a.instrumentalGap(c, lines, loaded)
+	plainSource := lines[0].Unsynced
 	if lines[0].Unsynced && focused && pl.Duration() > 0 {
 		lines = a.lyricEstimate.forTrack(tr.ID, lines, pl.Duration())
 	}
@@ -1151,6 +1229,13 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 	if a.lyricTrack != tr.ID {
 		a.lyricTrack, a.lyricAt = tr.ID, -2
 		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
+	}
+	if a.lyricGlide.focused != focused {
+		// Changing presentation while paused must recenter the sung row
+		// in its new layout as well as update the text metrics.
+		a.lyricAt = -2
+		a.lyricGlide = lyricGlide{focused: focused}
+		a.lyricRows = lyricRows{}
 	}
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
 	richSong := focused || jewel
@@ -1186,10 +1271,23 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 			}
 			for i := lo; i < hi; i++ {
 				l := lines[i]
-				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, 12).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
+				// Reserve paint room for the original scaled glyph and 12-DIP
+				// glow. The vertical scroll viewport clips horizontally as
+				// well; its old 12-DIP row gutter visibly cut off the glow.
+				// This is only an ink gutter, not a change to the animation.
+				inkGutter := float32(12)
+				if richSong {
+					inkGutter = 28
+				}
+				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, inkGutter).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
 				on := i == cur
 				if on && rest {
 					line.Label(l10n.T("Instrumental passage"))
+				}
+				// Keep the same shaped word spans before, during and after a cue.
+				focusReveal := focused && !plainSource && focusedLineCanReveal(l)
+				if focusReveal {
+					l.Words = focusedLineDisplayWords(l)
 				}
 				alpha := float32(0.28)
 				if !tr.Episode && cur >= 0 && i > cur+2 {
@@ -1202,6 +1300,11 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 					alpha = 1
 				} else if line.Hovered() {
 					alpha = 0.55
+				}
+				if focusReveal && i > cur {
+					// Waiting spans already have 46% ink. Normalize the
+					// row fade so promotion never dims the whole line.
+					alpha = min(1, alpha/.46)
 				}
 				if line.Hovered() {
 					line.Background(white.Alpha(0.06))
@@ -1223,13 +1326,16 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				if lyricDirection(l.Text) == ui.RightToLeft {
 					origin = 1
 				}
-				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}, PacedFPS: activePaintFPS})
+				rowMotion := ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.06}, PacedFPS: activePaintFPS}
+				if focusReveal {
+					rowMotion = ui.Animation{Duration: 480 * time.Millisecond, Ease: ui.CubicBezier(.2, .7, .25, 1), PacedFPS: activePaintFPS}
+				}
+				line.TransformOrigin(origin, 0.5).AnimatePose(ui.Pose{Scale: scale}, rowMotion)
 				line.Children(func() {
-					if on && !rest && !tr.Episode {
-						ink := white.Alpha(.85)
-						if folio {
-							ink = a.pal.accent
-						}
+					// The rail is part of the explicit Folio-inspired design,
+					// not a universal decoration on every lyric visualizer.
+					if folio && on && !rest && !tr.Episode {
+						ink := a.pal.accent
 						if c.Preferences().HighContrast {
 							ink = a.pal.text
 						}
@@ -1259,7 +1365,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 							})
 							return
 						}
-						showWords := on
+						animateWords := on
 						var nextLine time.Duration
 						if i+1 < len(lines) {
 							nextLine = lines[i+1].At
@@ -1267,17 +1373,20 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 						if richSong && i == cur-1 && len(l.Words) > 0 {
 							last := l.Words[len(l.Words)-1]
 							duration := max(120*time.Millisecond, last.End-last.Start)
-							showWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
+							animateWords = pos < last.Start+duration+lyricWordRelease(last, nextLine)
 						}
-						if showWords && l.Timed && len(l.Words) > 0 {
+						if (animateWords || focusReveal) && (l.Timed || focusReveal) && len(l.Words) > 0 {
 							// Keep the shaped paragraph and its inline word geometry.
 							// Only its ink, glow and scale change with the song clock.
 							reduced := c.Preferences().ReduceMotion
-							paintOnly := !reduced && !tr.Episode
+							paintOnly := !reduced && !tr.Episode && animateWords
 							paragraph := a.lyricFont(ui.RichText(c.Key("words")), l.Text).Direction(lyricDirection(l.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).LetterSpacing(-0.4).JoinedRTLInk(arabicLyric(l.Text))
 							paragraph.Children(func() {
 								for wi, wd := range l.Words {
 									ink := liveLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
+									if focusReveal {
+										ink = focusedLyricWordPaint(l.Words, wi, pos, nextLine, richSong, folio, jewel, reduced)
+									}
 									word := ui.Text(c.Key(wi), wd.Text).TextColor(ink.Color)
 									if !paintOnly && ink.MarkCurrent {
 										word.Underline().DecorationThickness(1.5).UnderlineOffset(2)
@@ -1290,12 +1399,16 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 									at := pl.SongPosition()
 									for i := range frame {
 										frame[i] = liveLyricWordPaint(l.Words, i, at, nextLine, richSong, folio, jewel, false)
+										if focusReveal {
+											frame[i] = focusedLyricWordPaint(l.Words, i, at, nextLine, richSong, folio, jewel, false)
+										}
 										frame[i].KeepInParagraph = true
+										frame[i].NeighborRoom = focusReveal
 									}
 									if !hidden && pl.Playing() && pl.Ready() && !pl.Loading() {
 										moving, next := lyricWordMotion(l.Words, at, nextLine, richSong)
 										if moving {
-											p.AnimationFrameRate(activePaintFPS)
+											p.AnimationFrameRate(lyricPaintFPS(focusReveal))
 										} else if next > 0 {
 											p.After(max(time.Millisecond, time.Duration(float64(next)/pl.Rate())))
 										}
@@ -1310,7 +1423,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 										c.After(max(time.Millisecond, time.Duration(float64(until)/pl.Rate())))
 									}
 								}
-							} else if pl.Playing() {
+							} else if pl.Playing() && animateWords {
 								if wait, ok := wordsWait(&l, pos, pl.Rate()); ok {
 									c.After(wait)
 								}
@@ -1500,7 +1613,8 @@ func (r *lyricRows) measure(i int, e ui.Element) bool {
 // what the glide has still to go, its lag, which settles to nothing within
 // half a pixel.
 type lyricGlide struct {
-	on bool
+	on      bool
+	focused bool // last applied presentation, independently of the song clock
 	// The lag t after start: (a + b·t)·e^(−ωt), in DIPs.
 	a, b  float64
 	start time.Time

@@ -19,15 +19,16 @@ type settings struct {
 	OnboardingTourCompleted bool `json:"onboardingTourCompleted"`
 
 	// Language is empty to follow the system, or zh-Hans / zh-Hant / en / it / ja.
-	Language             string `json:"language"`
-	LyricsProvider       string `json:"lyricsProvider,omitempty"`
-	LyricsLanguage       string `json:"lyricsLanguage,omitempty"`
-	LyricsEndpoint       string `json:"lyricsEndpoint,omitempty"`
-	LyricsEngine         string `json:"lyricsEngine,omitempty"`
-	LyricsSourceLanguage string `json:"lyricsSourceLanguage,omitempty"`
-	LyricsTheme          string `json:"lyricsTheme,omitempty"`
-	LyricsTextSize       string `json:"lyricsTextSize,omitempty"`
-	LyricsStyle          string `json:"lyricsStyle,omitempty"`
+	Language              string `json:"language"`
+	LyricsProvider        string `json:"lyricsProvider,omitempty"`
+	LyricsLanguage        string `json:"lyricsLanguage,omitempty"`
+	LyricsEndpoint        string `json:"lyricsEndpoint,omitempty"`
+	LyricsEngine          string `json:"lyricsEngine,omitempty"`
+	LyricsSourceLanguage  string `json:"lyricsSourceLanguage,omitempty"`
+	LyricsTheme           string `json:"lyricsTheme,omitempty"`
+	LyricsBackgroundColor string `json:"lyricsBackgroundColor,omitempty"`
+	LyricsTextSize        string `json:"lyricsTextSize,omitempty"`
+	LyricsStyle           string `json:"lyricsStyle,omitempty"`
 	// Notch shows the quick player around the notch: the listener turns
 	// it on.
 	Notch bool `json:"notch"`
@@ -151,6 +152,8 @@ type settings struct {
 	AutoMix                    string  `json:"autoMix,omitempty"`
 	AutoMixLead                float64 `json:"autoMixLead,omitempty"`
 	LocalAdaptiveTransitionOff bool    `json:"localAdaptiveTransitionOff,omitempty"`
+	// Explicit cancellation of background model setup is a persistent opt-out.
+	LocalAdaptiveModelDownloadOff bool `json:"localAdaptiveModelDownloadOff,omitempty"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
 	// PodcastRate is how fast episodes play, 0 at their own pace.
@@ -214,7 +217,7 @@ func (s settings) lyricsOptions() player.LyricsOptions {
 
 func defaultSettings() settings {
 	return settings{NotchActivity: true, Appearance: "system", Volume: 0.8, CacheMB: 1024, MVLyrics: true, MVQueue: true, AutoUpdate: true,
-		Language: "en", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true, AutoMixLead: 3}
+		Language: "en", LyricsStyle: "focused", LyricsTheme: "cover", LyricsLanguage: "ar", LyricsEndpoint: player.BundledTranslationURL, TaskbarPosition: 100, TaskbarWidth: 344, GlassIntensity: 1, FogSpeed: 0.45, EQ: true, AutoMixLead: 3}
 }
 
 func settingsPath() (string, error) {
@@ -275,9 +278,12 @@ func loadSettings() settings {
 		}
 		s.CoverStyle = ""
 	}
+	if s.LyricsStyle != "classic" {
+		s.LyricsStyle = "focused"
+	}
 	switch s.LyricsTheme {
-	case "reactive", "visualizer", "scenes":
-		s.LyricsTheme = ""
+	case "reactive", "visualizer", "scenes", "":
+		s.LyricsTheme = "cover"
 	}
 	if s.TaskbarTheme == "liquid" {
 		s.TaskbarTheme = ""

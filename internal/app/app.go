@@ -755,6 +755,7 @@ func Run(translationAssets fs.FS) error {
 		a.boot()
 		if shotHook == nil {
 			a.watchUpdates()
+			a.prepareDefaultAdaptiveModels()
 		}
 		// The notch player is macOS's, over its menu bar: elsewhere it would
 		// hang at the top of the screen as a black box, and the app sits in

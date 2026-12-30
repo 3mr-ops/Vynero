@@ -42,7 +42,7 @@ func TestLanguageSelection(t *testing.T) {
 	setLocale = func(tag string) { tags = append(tags, tag); t.Setenv("MYGO_LOCALE", tag) }
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.settings.Language = "it"
+	a.settings.Language = "ar"
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settings.Volume = 0.37
 	a.open(route{page: pageSettings})

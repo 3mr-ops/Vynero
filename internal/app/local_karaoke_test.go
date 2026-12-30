@@ -86,8 +86,8 @@ func TestLocalKaraokeControlEveryVisualizer(t *testing.T) {
 	a.localFiles.active = false
 	a.pl.Cue([]spotify.Track{{ID: "provider-fixture", Name: "Provider fixture"}})
 	v.Frame()
-	if n := count(v); n != 0 {
-		t.Fatal("provider Karaoke control")
+	if n := count(v); n != 1 {
+		t.Fatalf("provider Karaoke controls %d", n)
 	}
 }
 func fixtureFullKaraoke(seconds int) []byte {
@@ -182,6 +182,69 @@ func TestLocalKaraokePrepareAndSliders(t *testing.T) {
 			}
 			if _, e := os.Stat(dir); !os.IsNotExist(e) {
 				t.Fatal("temporary Karaoke data survived")
+			}
+		})
+	}
+}
+
+// Spotify metadata-only playback must expose the same movable UI controls,
+// without initiating a worker, changing local stems, or adjusting stream volume.
+func TestKaraokeProviderControlsAreUIOnly(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			prior := crossfadeHere
+			crossfadeHere = true
+			defer func() { crossfadeHere = prior }()
+			a, f := karaokeAppFixture(t)
+			defer a.localFiles.close()
+			q := &a.localFiles
+			q.active = false
+			q.karaoke.vocals, q.karaoke.instruments = 77, 65
+			a.pl.Cue([]spotify.Track{{ID: "provider-fixture", Name: "Provider fixture"}})
+			startVolume := a.volume
+			workerCalls := 0
+			q.run = func(context.Context, ...string) ([]byte, error) {
+				workerCalls++
+				return nil, fmt.Errorf("unexpected worker")
+			}
+			v := ui.NewTester(a.view, 1320, 840)
+			v.SetPreferences(ui.Preferences{ReduceMotion: true})
+			if lang == "ar" {
+				v.SetDirection(ui.RightToLeft)
+			}
+			v.Frame()
+			click(t, v, l10n.T("Karaoke"))
+			for _, label := range []string{"Vocals", "Instruments"} {
+				slider, ok := v.AccessByRole(ui.RoleSlider, l10n.T(label))
+				if !ok || slider.Disabled {
+					t.Fatalf("no movable %s slider", label)
+				}
+				v.ClickAt(slider.Bounds.X+slider.Bounds.W*.35, slider.Bounds.Y+slider.Bounds.H/2)
+				v.Frame()
+				after, ok := v.AccessByRole(ui.RoleSlider, l10n.T(label))
+				if !ok || after.Now == slider.Now {
+					t.Fatalf("%s slider did not move: %g", label, after.Now)
+				}
+			}
+			if workerCalls != 0 || f.count("karaokeLevels") != 0 || f.count("karaoke") != 0 || q.karaoke.vocals != 77 || q.karaoke.instruments != 65 || a.volume != startVolume {
+				t.Fatal("streaming UI triggered an audio operation")
+			}
+			if v.HasText(l10n.T("Prepare Karaoke")) {
+				t.Fatal("streaming UI exposed local preparation")
+			}
+			saveTestFrame(t, v, "Karaoke-provider-"+lang+".png")
+			click(t, v, l10n.T("Karaoke"))
+			a.nowPlaying = true
+			for _, mode := range append(append([]string{}, visualizerModes[:]...), prismMode) {
+				a.settings.LyricsVisualizer = mode
+				a.npPane = paneLyrics
+				v.Frame()
+				v.Advance(300 * time.Millisecond)
+				v.Frame()
+				if _, ok := v.AccessByRole(ui.RoleButton, l10n.T("Karaoke")); !ok {
+					t.Errorf("missing Karaoke in %s", mode)
+				}
 			}
 		})
 	}

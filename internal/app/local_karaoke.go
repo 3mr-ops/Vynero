@@ -243,14 +243,15 @@ func (a *app) prepareLocalKaraoke() {
 func (a *app) localKaraokeControl(c *ui.Context, scope string, color ui.Color) {
 	q, p := &a.localFiles, a.pal
 	k := &q.karaoke
-	if !a.localPresentationActive() || q.gen == 0 || !crossfadeHere {
+	local := a.localPresentationActive()
+	if !crossfadeHere {
 		return
 	}
 	if scope == "bar" && a.nowPlaying {
 		return
 	}
 	b := iconButton(c.Key("karaoke-"+scope), karaokeMicIcon, 16, color, l10n.T("Karaoke"))
-	if k.enabled || k.busy() {
+	if local && (k.enabled || k.busy()) {
 		b.TextColor(p.accent)
 	}
 	open := ui.Local(b, "karaoke-popover-"+scope, func() bool { return false })
@@ -269,6 +270,34 @@ func (a *app) localKaraokeControl(c *ui.Context, scope string, color ui.Color) {
 		}
 		panel.Width(280).Radius(12).Padding(12).Gap(8).Background(p.sidebar).Border(1, p.hairline).TextColor(p.text).Label(l10n.T("Karaoke"))
 		ui.Text(c, l10n.T("Karaoke")).FontSize(16).FontWeight(700)
+		volumeLabel := l10n.T("Volume")
+		if !local {
+			volumeLabel = l10n.T("Master volume")
+		}
+		mix := a.volume * 100
+		ui.Row(c.Key("mix-level")).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, volumeLabel).Grow(1).FontSize(12)
+			ui.Textf(c, "%d%%", int(mix)).FontSize(12).FontFeatures("tnum")
+		})
+		if ui.Slider(c.Key("mix-slider"), &mix, 0, 100).Step(1).FillWidth().Label(volumeLabel).Changed() {
+			a.setVolume(mix / 100)
+			a.changed()
+		}
+		if !local {
+			// These are view-local demonstration controls, not streaming DSP.
+			// Never pass them to the player, worker, or local stem state.
+			levels := ui.Local(b, "karaoke-display-levels-"+scope, func() [2]float64 { return [2]float64{100, 100} })
+			for i, label := range []string{"Vocals", "Instruments"} {
+				value := &(*levels)[i]
+				ui.Row(c.Key("display-" + label)).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, l10n.T(label)).Grow(1).FontSize(12)
+					ui.Textf(c, "%d%%", int(*value)).FontSize(12).FontFeatures("tnum")
+				})
+				ui.Slider(c.Key("display-"+label+"-slider"), value, 0, 100).Step(1).FillWidth().Label(l10n.T(label))
+			}
+			ui.Text(c, l10n.T("Stem separation applies to prepared local songs. Streaming audio is unchanged.")).FontSize(11).TextColor(p.muted)
+			return
+		}
 		if k.enabled {
 			levels := []struct {
 				label string

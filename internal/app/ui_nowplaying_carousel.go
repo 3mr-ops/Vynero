@@ -1293,8 +1293,12 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			}
 		}
 		if rest {
-			ui.Row(c.Key("carousel-rest")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Center().Children(func() {
+			ui.Column(c.Key("carousel-rest")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Center().Gap(14).Children(func() {
 				a.instrumentalNotes(c, gap, min(43, max(22, h*.075)), white)
+				if a.settings.LyricsStyle == "focused" && cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) {
+					next := lines[cur+1].Text
+					a.lyricText(c.Key("rest-next"), next).Width(w * .74).Direction(lyricDirection(next)).TextAlign(ui.Center).FontSize(min(32, max(19, h*.048))).FontWeight(700).TextColor(white.Alpha(.46))
+				}
 			})
 			return
 		}
@@ -1302,7 +1306,12 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			return
 		}
 		l := lines[cur]
+		focused := a.settings.LyricsStyle == "focused" && !tr.Episode
+		if focused {
+			l.Words = focusedLineDisplayWords(l)
+		}
 		size := min(64, max(27, min(w*.044, h*.085))) * lyricTextScale(a.settings.LyricsTextSize)
+		previewSize := size * .5
 		reduced := c.Preferences().ReduceMotion
 		// Shape each line a single time. Paint the actual sung-word
 		// envelope/dissolve on the retained glyph geometry at 90Hz.
@@ -1311,10 +1320,14 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			Padding(12, w*.13, 55, w*.13).Center().Gap(16)
 		body.Children(func() {
 			width := w * .74
-			current := a.carouselLyrics.line(0, tr.ID, &lines[cur], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur].Text, c.Theme().Font), size, width)
+			current := a.carouselLyrics.line(0, tr.ID, &l, arabicLyricStack(a.settings.LyricsArabicFont, lines[cur].Text, c.Theme().Font), size, width)
 			var previous *carouselLyricLine
 			if !reduced && cur > 0 && l.At-lines[cur-1].End < 2*time.Second && pos < l.At+450*time.Millisecond {
-				previous = a.carouselLyrics.line(1, tr.ID, &lines[cur-1], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur-1].Text, c.Theme().Font), size, width)
+				prior := lines[cur-1]
+				if focused {
+					prior.Words = focusedLineDisplayWords(prior)
+				}
+				previous = a.carouselLyrics.line(1, tr.ID, &prior, arabicLyricStack(a.settings.LyricsArabicFont, prior.Text, c.Theme().Font), size, width)
 				if a.playbackPlayer().Playing() {
 					c.After(max(time.Millisecond, time.Duration(float64(l.At+450*time.Millisecond-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
@@ -1328,7 +1341,6 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			} else if l.End > l.At && a.playbackPlayer().Duration()-l.End > 4*time.Second {
 				change = l.End + time.Second
 			}
-			focused := a.settings.LyricsStyle == "focused"
 			hidden := c.WindowHidden()
 			ui.Box(c.Key("current-words")).Width(width).Height(current.height).Role(ui.RoleText).Label(l.Text).
 				Draw(func(p *ui.Painter, r ui.Rect) {
@@ -1339,11 +1351,18 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 					current.paint(p, r, at, change, focused, reduced, false)
 					if a.playbackPlayer().Playing() && a.playbackPlayer().Ready() && !a.playbackPlayer().Loading() && !hidden && !reduced {
 						moving, next := carouselLyricMoving(&l, at, change, len(current.words))
+						if focused {
+							wordMoving, wordWait := lyricWordMotion(current.words, at, change, true)
+							moving = moving || wordMoving
+							if wordWait > 0 && (next == 0 || at+wordWait < next) {
+								next = at + wordWait
+							}
+						}
 						if previous != nil && at < l.At+450*time.Millisecond {
 							moving = true
 						}
 						if moving {
-							p.AnimationFrameRate(activePaintFPS)
+							p.AnimationFrameRate(lyricPaintFPS(focused))
 						} else if next > at {
 							p.After(max(time.Millisecond, time.Duration(float64(next-at)/max(.1, a.playbackPlayer().Rate()))))
 						}
@@ -1370,10 +1389,12 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 			// the actual active line enters above and its new preview arrives.
 			var upcoming, promoted *carouselLyricLine
 			var reveal time.Duration
-			previewSize := size * .5
 			nextBox := ui.Box(c.Key("next-words")).Width(width).Height(previewSize*2.5 + 24).Clip()
 			if cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) {
 				reveal = max(l.At, lines[cur+1].At-5*time.Second)
+				if focused {
+					reveal = l.At - time.Second // keep upcoming context readable throughout
+				}
 				if pos >= reveal {
 					upcoming = a.carouselLyrics.line(2, tr.ID, &lines[cur+1], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur+1].Text, c.Theme().Font), previewSize, width)
 					nextBox.Role(ui.RoleText).Label(lines[cur+1].Text)
@@ -1381,7 +1402,7 @@ func (a *app) carouselCenteredLyrics(c *ui.Context, tr *spotify.Track, w, h floa
 					c.After(max(time.Millisecond, time.Duration(float64(reveal-pos)/max(.1, a.playbackPlayer().Rate()))))
 				}
 			}
-			if !reduced && cur > 0 && !lyrics.IsCredit(l.Text) &&
+			if !reduced && !(focused && focusedLineCanReveal(l)) && cur > 0 && !lyrics.IsCredit(l.Text) &&
 				!carouselWasQuietBefore(lines, cur) && pos < l.At+450*time.Millisecond {
 				promoted = a.carouselLyrics.line(3, tr.ID, &lines[cur], arabicLyricStack(a.settings.LyricsArabicFont, lines[cur].Text, c.Theme().Font), previewSize, width)
 				if a.playbackPlayer().Playing() {
@@ -1461,12 +1482,12 @@ type carouselLyricLine struct {
 	at, end             time.Duration
 	size, width, height float32
 	words               []lyrics.Word
-	timed               bool
+	timed, authored     bool
 	layout              *ui.TextLayout
 }
 
 func (cache *carouselLyricCache) line(slot int, track string, l *lyrics.Line, font string, size, width float32) *carouselLyricLine {
-	if old := cache.lines[slot]; old != nil && old.track == track && old.at == l.At && old.end == l.End && old.text == l.Text && old.font == font && old.size == size && old.width == width && old.timed == (len(l.Words) > 0) && sameCarouselWords(old.words, l.Words) {
+	if old := cache.lines[slot]; old != nil && old.track == track && old.at == l.At && old.end == l.End && old.text == l.Text && old.font == font && old.size == size && old.width == width && old.timed == (len(l.Words) > 0) && old.authored == l.Timed && sameCarouselWords(old.words, l.Words) {
 		return old
 	}
 	words := append([]lyrics.Word(nil), l.Words...)
@@ -1500,7 +1521,7 @@ func (cache *carouselLyricCache) line(slot int, track string, l *lyrics.Line, fo
 	}
 	layout := ui.ShapeRichTextWith(spans, ui.Font{Family: font, Size: size, Weight: weight, LineHeight: 1.25}, ui.TextShape{Width: width, Align: ui.Center, Direction: lyricDirection(l.Text)})
 	_, height := layout.Size()
-	result := &carouselLyricLine{track: track, text: l.Text, font: font, at: l.At, end: l.End, size: size, width: width, height: height, words: words, timed: timed, layout: layout}
+	result := &carouselLyricLine{track: track, text: l.Text, font: font, at: l.At, end: l.End, size: size, width: width, height: height, words: words, timed: timed, authored: l.Timed, layout: layout}
 	if slot == 0 {
 		cache.lines[1] = cache.lines[0]
 	} else if slot == 2 {
@@ -1562,6 +1583,32 @@ func (l *carouselLyricLine) paint(p *ui.Painter, r ui.Rect, pos, change time.Dur
 	}
 	p.TextLayoutRepaintScaled(l.layout, r.X, y, white, func(i int) (ui.Color, ui.TextShadow, ui.Point, float32) {
 		w := l.words[i]
+		if focused && l.timed {
+			// A line's outgoing dissolve is retained; its new words use
+			// authored or bounded visual-only cues, not a full-line stagger.
+			ink := focusedLyricWordPaint(l.words, i, pos, change, true, false, false, reduced)
+			if ink.Color.A == 0 {
+				return ink.Color, ui.TextShadow{}, ui.Point{}, 1
+			}
+			out := float32(0)
+			if !reduced {
+				_, out = f.easedWord(i, w.End)
+			}
+			alpha := (1 - out) * tail
+			scale := ink.Scale
+			if scale == 0 {
+				scale = 1
+			}
+			shadow := ui.TextShadow{}
+			if !reduced && alpha > 0 {
+				var releaseBefore time.Duration
+				if i == len(l.words)-1 {
+					releaseBefore = change
+				}
+				shadow = ui.NewTextShadow(0, 0, 9, white.Alpha(.52*alpha*sungWordEmphasis(pos, w, releaseBefore)))
+			}
+			return ink.Color.Alpha(alpha), shadow, ui.Point{Y: -22 * out}, scale
+		}
 		color := float32(1)
 		glow := float32(0)
 		if l.timed {

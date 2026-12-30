@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,44 +122,26 @@ func runM2MTranslation(ctx context.Context, status func(string, bool)) {
 	defer output.Close()
 	cmd := exec.Command(filepath.Join(dir, "python", "python.exe"), "-B", "-X", "utf8", "-u", filepath.Join(dir, "serve.py"), port)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, output, output
-	done, err := startTranslationJob(ctx, cmd)
+	workerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done, err := startTranslationJob(workerCtx, cmd)
 	if err != nil {
 		if ctx.Err() == nil {
 			fail()
 		}
 		return
 	}
-	tick := time.NewTicker(400 * time.Millisecond)
-	defer tick.Stop()
-	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
-	for {
-		select {
-		case <-ctx.Done():
-			<-done
-			return
-		case e := <-done:
-			if ctx.Err() == nil {
-				log.Printf("M2M worker: %v", e)
-				fail()
-			}
-			return
-		case <-tick.C:
-			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, player.M2MTranslationURL+"/languages", nil)
-			res, err := client.Do(req)
-			if err != nil {
-				continue
-			}
-			res.Body.Close()
-			if res.StatusCode != http.StatusOK {
-				continue
-			}
-			status("", true)
-			e := <-done
-			if ctx.Err() == nil {
-				log.Printf("M2M worker: %v", e)
-				fail()
-			}
-			return
+	client := translationReadinessClient()
+	defer client.CloseIdleConnections()
+	err = waitTranslationWorker(ctx, done, cancel, 3*time.Minute, 400*time.Millisecond, func(ctx context.Context) bool {
+		return probeTranslationLanguages(ctx, client, player.M2MTranslationURL)
+	}, func() { status("", true) })
+	if ctx.Err() == nil {
+		log.Printf("M2M worker: %v", err)
+		if errors.Is(err, errTranslationStartupTimeout) {
+			status(translationStartupTimeout, false)
+		} else {
+			fail()
 		}
 	}
 }

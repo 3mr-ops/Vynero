@@ -62,6 +62,10 @@ func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwor
 	edge, top := min(37, max(18, w*.027)), topBar(c)
 	tone := a.materialDeckColors(tint, prefs.HighContrast)
 	wash := tone.bed.Mix(tint, .12)
+	custom, customBackground := a.customLyricsBed(prefs.HighContrast)
+	if customBackground {
+		tone.bed, wash = custom, custom
+	}
 	ink, dim := white, white.Alpha(.68)
 	if prefs.HighContrast {
 		dim = ink
@@ -80,7 +84,7 @@ func (a *app) materialExpandedView(c *ui.Context, tr *spotify.Track, art *artwor
 	}
 	// Paint the cached original-color blur in the sheet's underpaint, not
 	// as an absolute child: flow children must remain above it.
-	if pane == paneLyrics && !prefs.HighContrast && !prefs.ReduceTransparency {
+	if pane == paneLyrics && !prefs.HighContrast && !prefs.ReduceTransparency && !customBackground {
 		if blur := materialNeutralBackdrop(art); blur != nil {
 			sheet.Draw(func(p *ui.Painter, r ui.Rect) {
 				p.Image(blur, r, ui.FillBox)

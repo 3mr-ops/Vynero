@@ -10,7 +10,7 @@ import (
 
 const adaptiveReadinessTitle = "Adaptive Transition model pack"
 
-// Settings provide the actual feature, with an explicit optional model download,
+// Settings show setup progress and manual retries for the actual local feature,
 // not the old synthetic worker controls or separate audio test workbench.
 func (a *app) adaptiveSettingsRows(c *ui.Context, row func(string, string, func())) {
 	q, m := &a.localFiles, &a.modelPacks
@@ -43,7 +43,7 @@ func (a *app) adaptiveSettingsRows(c *ui.Context, row func(string, string, func(
 		switch {
 		case owned:
 			if motionButton(c.Key("adaptive-cancel"), l10n.T("Cancel")).Disabled(m.cancelling).Clicked() {
-				m.abort()
+				a.cancelModelOperation()
 			}
 		case m.known && !m.mixReady:
 			if motionButton(c.Key("adaptive-install"), l10n.T("Download model pack")).Label(l10n.T("Download Adaptive Transition models")).Tooltip(l10n.T("Download Adaptive Transition models")).Disabled(busy).Clicked() {

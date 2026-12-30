@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -70,6 +71,7 @@ type modelPackState struct {
 	operation, pack               string
 	cancel                        context.CancelFunc
 	cancelling                    bool
+	automatic, autoAttempted      bool
 	notice                        string
 	mixTest, karaokeTest          *modelMetrics
 	// Substituted by the offscreen input test; normal execution is always
@@ -97,6 +99,45 @@ func (m *modelPackState) abort() {
 	}
 }
 func (a *app) modelCommand(action, pack string) {
+	a.startModelCommand(action, pack, false)
+}
+
+// First launch checks cached files without touching media. If the default-on
+// local feature has no verified pack, download its pinned models in the
+// existing cancellable worker. At most one automatic attempt per session;
+// failure leaves local playback usable and exposes the manual retry controls.
+func (a *app) prepareDefaultAdaptiveModels() {
+	m, q := &a.modelPacks, &a.localFiles
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" || !crossfadeHere ||
+		a.quitting || a.settings.LocalAdaptiveTransitionOff || a.settings.LocalAdaptiveModelDownloadOff ||
+		m.autoAttempted || m.operation != "" || a.localModel.processing || q.planning || q.mixWorkerRunning ||
+		q.karaoke.busy() || (a.win == nil && m.run == nil) {
+		return
+	}
+	m.autoAttempted = true
+	if m.known {
+		if !m.mixReady {
+			a.startModelCommand("install", "automix", true)
+		}
+		return
+	}
+	q.mixProbeRequested = true
+	a.startModelCommand("status", "", true)
+}
+
+// A deliberate Cancel, unlike closing the app or an offline timeout, opts
+// out of automatic fetching on subsequent launches. Manual installation and
+// the existing local-feature toggle are still available.
+func (a *app) cancelModelOperation() {
+	m := &a.modelPacks
+	if m.automatic {
+		a.settings.LocalAdaptiveModelDownloadOff = true
+		a.settings.save()
+	}
+	m.abort()
+}
+
+func (a *app) startModelCommand(action, pack string, automatic bool) {
 	m := &a.modelPacks
 	if m.operation != "" || a.localModel.processing || (a.localFiles.planning || a.localFiles.mixWorkerRunning || a.localFiles.karaoke.busy()) {
 		return
@@ -119,6 +160,7 @@ func (a *app) modelCommand(action, pack string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	m.operation, m.pack, m.cancel, m.notice, m.cancelling = action, pack, cancel, "", false
+	m.automatic = automatic
 	run := m.run
 	if run == nil {
 		run = invokeModelPack
@@ -135,6 +177,7 @@ func (a *app) modelCommand(action, pack string) {
 			// Cancel never promotes a late success.
 			cancelled = cancelled || m.cancelling
 			m.operation, m.pack, m.cancel, m.cancelling = "", "", nil, false
+			m.automatic = false
 			if cancelled || timedOut || err != nil {
 				m.known, m.mixReady, m.karaokeReady = false, false, false
 				m.mixTest, m.karaokeTest = nil, nil
@@ -145,6 +188,11 @@ func (a *app) modelCommand(action, pack string) {
 					m.notice = "Model operation timed out. Check installation status before retrying."
 				default:
 					m.notice = "Model operation did not complete. Check that the model worker is beside this test app, and retry."
+				}
+				// Turning off, then explicitly back on while cancellation is
+				// pending, starts one new setup after the old child has stopped.
+				if automatic && cancelled && !m.autoAttempted {
+					a.prepareDefaultAdaptiveModels()
 				}
 				return
 			}
@@ -163,6 +211,10 @@ func (a *app) modelCommand(action, pack string) {
 				}
 			}
 			m.notice = ""
+			if automatic && action == "status" && !m.mixReady && !a.quitting &&
+				!a.settings.LocalAdaptiveTransitionOff && !a.settings.LocalAdaptiveModelDownloadOff {
+				a.startModelCommand("install", "automix", true)
+			}
 			a.planLocalMix()
 		})
 	}()
@@ -207,8 +259,8 @@ func (a *app) modelPackDescription(pack string) string {
 	return status
 }
 
-// Model packs require an explicit install/test action. Just drawing this
-// panel, launching the app, or playing a song cannot load models or download.
+// Painting a panel does not start commands. Local Adaptive Transition alone
+// has a separate startup bootstrap; Karaoke remains an explicit installation.
 func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 	m := &a.modelPacks
 	row(l10n.T("Optional audio models"), l10n.T("Download CPU models for local beat analysis and four-stem separation tests. No provider songs are accessed. These tests are separate from Automatic endings and do not enable streaming karaoke."), func() {
@@ -222,7 +274,7 @@ func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 			ui.Row(c).Gap(6).Wrap().Children(func() {
 				if m.operation != "" && m.pack == id {
 					if motionButton(c.Key("models-cancel-"+id), l10n.T("Cancel")).Disabled(m.cancelling).Clicked() {
-						m.abort()
+						a.cancelModelOperation()
 					}
 				} else {
 					if m.ready(id) {
@@ -241,7 +293,7 @@ func (a *app) modelPackRows(c *ui.Context, row func(string, string, func())) {
 	if m.operation == "status" {
 		row(l10n.T("Model files"), l10n.T("Checking downloaded files…"), func() {
 			if motionButton(c.Key("models-cancel-check"), l10n.T("Cancel")).Disabled(m.cancelling).Clicked() {
-				m.abort()
+				a.cancelModelOperation()
 			}
 		})
 	}

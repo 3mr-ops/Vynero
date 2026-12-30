@@ -208,7 +208,7 @@ func sliderInput(n *node) {
 			set(b.lo + float64(max(0, min(1, 1-(y-st.cy)/st.ch)))*(b.hi-b.lo))
 		} else if !settings.vertical && st.cw > 0 {
 			f := (x - st.cx) / st.cw
-			if n.rtl() {
+			if st.rtl {
 				// Right to left, lo is at the right, as AppKit's sliders
 				// and browsers' ranges go.
 				f = 1 - f
@@ -223,9 +223,12 @@ func sliderInput(n *node) {
 	if settings.arrowStep > 0 {
 		arrowStep = settings.arrowStep
 	}
+	// Input follows the direction of the last laid-out rail, just as it
+	// follows its retained dimensions. SliderBase input can run before
+	// a chained Direction override is applied during this build.
 	// The arrows move the knob the way they point.
 	back, forth := KeyLeft, KeyRight
-	if n.rtl() && !settings.vertical {
+	if st.rtl && !settings.vertical {
 		back, forth = forth, back
 	}
 	switch {

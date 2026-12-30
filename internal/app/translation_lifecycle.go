@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -16,13 +18,16 @@ type translationCycle struct {
 }
 
 type bundledTranslationLifecycle struct {
-	assets        fs.FS
-	cycle         *translationCycle
-	ready, failed bool
-	installing    bool
-	installCancel context.CancelFunc
-	installNote   string
-	lastM2M       bool
+	assets               fs.FS
+	cycle                *translationCycle
+	ready, failed        bool
+	installing           bool
+	installCancel        context.CancelFunc
+	installNote          string
+	bundledInstalling    bool
+	bundledInstallCancel context.CancelFunc
+	bundledInstallNote   string
+	lastM2M              bool
 }
 
 type lyricSurfaceDemand struct{ main, desktop, mini bool }
@@ -59,6 +64,7 @@ func (a *app) syncTranslationDemand() {
 	m2m := endpoint == player.M2MTranslationURL
 	if m2m != tr.lastM2M {
 		tr.failed = false
+		a.translationSetup = ""
 		tr.lastM2M = m2m
 	}
 	managed := managedTranslationEndpoint(endpoint)
@@ -67,14 +73,24 @@ func (a *app) syncTranslationDemand() {
 		if tr.cycle != nil {
 			tr.cycle.cancel()
 		}
-		tr.ready, tr.failed = false, false
-		a.translationSetup = ""
+		tr.ready = false
+		// Navigating to Settings must not erase the failure or immediately
+		// retry a missing or hanging worker every time the page changes.
+		if !local || !a.translationEnabled() {
+			tr.failed = false
+			a.translationSetup = ""
+		} else if !tr.failed {
+			a.translationSetup = ""
+		}
 	}
 	if wanted && managed && !bundledTranslationSupported {
 		a.translationSetup = "Offline translation could not start."
 	}
+	if wanted && local && !m2m && tr.bundledInstalling {
+		a.translationSetup = "Setting up offline lyrics translation."
+	}
 	a.pl.SetLyricsTranslationDemand(wanted, !managed || tr.ready)
-	if wanted && local && tr.cycle == nil && !tr.failed {
+	if wanted && local && tr.cycle == nil && !tr.failed && (m2m || !tr.bundledInstalling) {
 		a.beginBundledTranslation(tr, m2m)
 	}
 }
@@ -121,10 +137,106 @@ func (a *app) stopTranslation() {
 		if tr.installCancel != nil {
 			tr.installCancel()
 		}
+		if tr.bundledInstallCancel != nil {
+			tr.bundledInstallCancel()
+		}
 	}
 	a.translationLifecycle = nil
 	if a.pl != nil {
 		a.pl.SetLyricsTranslationDemand(false, false)
+	}
+}
+
+const (
+	translationSetupRequired  = "Offline translation needs setup. Open Settings > Lyrics and choose Download offline translation."
+	translationStartupTimeout = "Offline translation startup timed out. Retry in Settings."
+	translationSetupFailed    = "Offline translation setup could not finish. Details are in translation.log."
+	translationSetupReady     = "Offline translation is ready."
+)
+
+var errTranslationStartupTimeout = errors.New("translation worker startup deadline exceeded")
+
+// An explicit download is allowed to finish while Settings is visible. A
+// freshly installed app never silently downloads an offline runtime merely
+// because Arabic translation is the default.
+func (a *app) setupOfflineTranslation() {
+	tr := a.translationLifecycle
+	if tr == nil || tr.bundledInstalling || tr.cycle != nil {
+		return
+	}
+	tr.bundledInstalling = true
+	tr.bundledInstallNote = "Setting up offline lyrics translation."
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	tr.bundledInstallCancel = cancel
+	go func() {
+		defer cancel()
+		err := prepareBundledTranslation(ctx, tr.assets)
+		mygo.RunOnMain(func() {
+			if a.translationLifecycle != tr {
+				return
+			}
+			tr.bundledInstalling = false
+			tr.bundledInstallCancel = nil
+			if err != nil {
+				tr.bundledInstallNote = translationSetupFailed
+				if !tr.lastM2M {
+					tr.failed, a.translationSetup = true, translationSetupFailed
+				}
+			} else {
+				tr.bundledInstallNote = translationSetupReady
+				if !tr.lastM2M {
+					tr.failed, a.translationSetup = false, ""
+				}
+			}
+			a.redraw()
+		})
+	}()
+}
+
+func (a *app) retryOfflineTranslation() {
+	tr := a.translationLifecycle
+	if tr == nil || tr.cycle != nil || tr.bundledInstalling {
+		return
+	}
+	tr.failed, a.translationSetup = false, ""
+	a.redraw()
+}
+
+// waitTranslationWorker bounds only startup, not the healthy worker lifetime.
+// A timeout or cancellation reaps our own process tree and waits for cleanup.
+func waitTranslationWorker(ctx context.Context, done <-chan error, cancel context.CancelFunc, timeout, cadence time.Duration, probe func(context.Context) bool, ready func()) error {
+	startup := time.NewTimer(timeout)
+	defer startup.Stop()
+	tick := time.NewTicker(cadence)
+	defer tick.Stop()
+	stop := func() { cancel(); <-done }
+	for {
+		select {
+		case <-ctx.Done():
+			stop()
+			return ctx.Err()
+		case err := <-done:
+			return err
+		case <-startup.C:
+			stop()
+			return errTranslationStartupTimeout
+		case <-tick.C:
+			if probe(ctx) {
+				if ctx.Err() != nil {
+					stop()
+					return ctx.Err()
+				}
+				startup.Stop()
+				ready()
+				select {
+				case <-ctx.Done():
+					stop()
+					return ctx.Err()
+				case err := <-done:
+					return err
+				}
+			}
+		}
 	}
 }
 

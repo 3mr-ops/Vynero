@@ -27,7 +27,12 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 	if len(lines) > 0 && !lines[0].Unsynced && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast {
 		prepareCarbonDiagonal()
 	}
-	ui.Column(c.Key("blackout-focus")).Fill().Background(p.identity.nowPlaying).Padding(12, padding, 8, padding).Gap(8).Children(func() {
+	customBed, customBackground := a.customLyricsBed(c.Preferences().HighContrast)
+	if customBackground {
+		p.text = white
+		p.muted = white.Alpha(.65)
+	}
+	ui.Column(c.Key("blackout-focus")).Fill().Background(chooseLyricsBed(p.identity.nowPlaying, customBed, customBackground)).Padding(12, padding, 8, padding).Gap(8).Children(func() {
 		ui.Row(c.Key("focus-navigation")).ZIndex(2).FillWidth().AlignItems(ui.Center).Gap(8).
 			Padding(0, max(0, c.TitleBar().Right-padding), 0, max(0, c.TitleBar().Left-padding)).Children(func() {
 			if mode == "" {
@@ -59,10 +64,18 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 		wideArt := backdrop(art) != nil && w >= 900 && h >= 550 && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency
 		reader := func(c *ui.Context, w float32) {
 			if gap, ok := a.instrumentalGap(c, lines, loaded); ok {
-				ui.Column(c.Key("focus-rest")).Grow(1).FillWidth().Center().Children(func() { a.instrumentalNotes(c, gap, min(42, max(23, w*.052)), p.text) })
+				ui.Column(c.Key("focus-rest")).Grow(1).FillWidth().Center().Gap(14).Children(func() {
+					a.instrumentalNotes(c, gap, min(42, max(23, w*.052)), p.text)
+					cur := lyrics.Index(lines, pl.SongPosition())
+					if a.settings.LyricsStyle == "focused" && cur+1 < len(lines) && !lyrics.IsCredit(lines[cur+1].Text) {
+						next := lines[cur+1].Text
+						a.lyricText(c.Key("rest-next"), next).FillWidth().Direction(lyricDirection(next)).TextAlign(ui.Center).FontSize(min(32, max(19, w*.038))).FontWeight(700).TextColor(p.text.Alpha(.46))
+					}
+				})
 				return
 			}
 			contextInk, unsungInk := carbonFocusSecondaryInk(p.text, p.muted, p.identity.nowPlaying, c.Preferences().HighContrast)
+			focused := a.settings.LyricsStyle == "focused"
 			if len(lines) == 0 || lines[0].Unsynced {
 				a.lyricsPane(c.Key("focus-unsynced"), tr, h)
 			} else {
@@ -105,6 +118,9 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 						if i >= 0 && i < len(lines) {
 							l := lines[i]
 							b := ui.ButtonBase(c.Key(i)).MaxWidthPercent(100).MinHeight(28).FocusRing(true).Radius(4).Center().Label(l.Text)
+							if focused && i > cur && focusedLineCanReveal(l) {
+								b.Opacity(0).IgnoreInput(true).AccessHidden(true)
+							}
 							if allowed {
 								fade := float32(0)
 								if hidden {
@@ -129,6 +145,10 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 					side(cur-1, contextInk, incoming)
 					if cur >= 0 {
 						l := lines[cur]
+						focusReveal := focused && focusedLineCanReveal(l)
+						if focusReveal {
+							l.Words = focusedLineDisplayWords(l)
+						}
 						size := min(74, max(23, min(w*.052, h*.11)))
 						panel := ui.Column(c.Key("current-line").Key(cur)).FillWidth().AlignItems(ui.Center).Gap(3).ZIndex(1)
 						panel.Children(func() {
@@ -157,14 +177,26 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 								})
 							}
 							glyphs.Children(func() {
-								if len(l.Words) > 0 && !c.Preferences().ReduceMotion {
+								if len(l.Words) > 0 && (!c.Preferences().ReduceMotion || focusReveal) {
 									e := ui.RichText(c.Key("focus-words")).MaxWidthPercent(100).Direction(lyricDirection(l.Text)).TextAlign(ui.Center).
-										MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text)
+										MaxLines(3).FontSize(size).FontWeight(700).LineHeight(1.13).Label(l.Text).JoinedRTLInk(arabicLyric(l.Text))
 									carbonLyricTypeface(c, a.lyricFont(e, l.Text), l.Text)
 									e.Children(func() {
 										for i, word := range l.Words {
 											frac := clamp01(float32(float64(pos-word.Start) / float64(max(50*time.Millisecond, word.End-word.Start))))
-											ui.Text(c.Key(i), word.Text).TextColor(unsungInk.Mix(p.text, smoothWordRamp(frac)))
+											span := ui.Text(c.Key(i), word.Text)
+											if focusReveal {
+												ink := focusedLyricWordPaint(l.Words, i, pos, next, true, false, false, c.Preferences().ReduceMotion)
+												span.TextColor(p.text.Alpha(float32(ink.Color.A) / 255))
+												if pos >= word.Start && pos < word.End && !c.Preferences().ReduceMotion {
+													span.TextShadow(0, 0, 9, p.text.Alpha(.52*smoothWordRamp(frac)))
+												}
+												if ink.MarkCurrent {
+													span.Underline().DecorationThickness(1.5).UnderlineOffset(2)
+												}
+											} else {
+												span.TextColor(unsungInk.Mix(p.text, smoothWordRamp(frac)))
+											}
 										}
 									})
 									if pl.Playing() && pl.Ready() && !pl.Loading() {
@@ -195,8 +227,10 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 			// Paint the existing Frost treatment behind the lyrics.
 			ui.Box(c.Key("fullscreen-cover-bed")).Absolute().Start(0).End(0).Top(40).Bottom(78).
 				PassThrough().AccessHidden(true).Children(func() {
-				carbonCoverFrost(c, art, p.identity.nowPlaying, true)
-				if backdrop(art) != nil && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+				if !customBackground {
+					carbonCoverFrost(c, art, p.identity.nowPlaying, true)
+				}
+				if !customBackground && backdrop(art) != nil && !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
 					ui.Box(c.Key("focus-art-shade")).Absolute().Top(0).Bottom(0).Start(0).End(0).
 						Background(p.identity.nowPlaying.Alpha(.43)).PassThrough().AccessHidden(true)
 				}
@@ -212,7 +246,7 @@ func (a *app) carbonFocusArt(c *ui.Context, tr *spotify.Track, art *artwork, w, 
 
 		wideVolume := w-2*padding >= 840
 		ui.Column(c.Key("focus-controls")).ZIndex(2).AlignSelf(ui.Center).Width(min(460, max(190, w-2*padding))).Gap(4).Children(func() {
-			ui.Row(c.Key("focus-time-rail")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c.Key("focus-time-rail")).Direction(ui.LeftToRight).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Box(c.Key("elapsed-cell")).Width(50).Shrink(0).Children(func() {
 					a.carbonClock(c.Key("elapsed"), clock(pl.Position()), ui.Start)
 				})

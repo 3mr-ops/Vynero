@@ -19,6 +19,8 @@ type InlineSpanFrame struct {
 	// its advance box in the paragraph, reserving any external padding
 	// for glyph overhang/antialiasing and glow.
 	KeepInParagraph bool
+	// NeighborRoom opts in to paint-only expansion of the visual row.
+	NeighborRoom bool
 }
 
 // JoinedRTLInk keeps translucent cursive joins from being blended twice.
@@ -45,6 +47,7 @@ func (e Element) AnimatedInlineSpans(frame func(*Painter, []InlineSpanFrame)) El
 	var transforms []scene.Affine
 	var wrapped []inlineLineTransform
 	var wrappedOffsets []int
+	var breathing inlineBreathingScratch
 	n.animatedSpans = true
 	n.paintFn = func(p *Painter, _ Rect) {
 		ts := n.resolvedText()
@@ -109,6 +112,18 @@ func (e Element) AnimatedInlineSpans(frame func(*Painter, []InlineSpanFrame)) El
 				scaled = true
 			}
 			i++
+		}
+		if scaled && n.tl != nil {
+			for _, f := range frames {
+				if f.NeighborRoom {
+					if breathing.build(n, frames, x, y) {
+						clear(transforms)
+						wrapped = append(wrapped[:0], breathing.transforms...)
+						wrappedOffsets = append(wrappedOffsets[:0], breathing.offsets...)
+					}
+					break
+				}
+			}
 		}
 		sp := spanPaint{spans: spans, styles: n.st.spanCache().styles}
 		if scaled {
@@ -196,4 +211,121 @@ func appendBoundedInlineTransforms(dst []inlineLineTransform, para, ch *node, x,
 		dst = append(dst, inlineLineTransform{line: li, transform: transform})
 	}
 	return dst
+}
+
+// The layout and wrapping stay frozen. Each visual row gains only the
+// horizontal room available inside its existing lyric ink gutter. Neighbors
+// are translated with fractional transforms; vertical growth stays intact.
+type inlineBreathingWord struct {
+	span         int
+	box          Rect
+	scale, extra float32
+}
+type inlineBreathingPiece struct {
+	span  int
+	piece inlineLineTransform
+}
+type inlineBreathingScratch struct {
+	words      []inlineBreathingWord
+	pieces     []inlineBreathingPiece
+	transforms []inlineLineTransform
+	offsets    []int
+}
+
+func (b *inlineBreathingScratch) build(para *node, frames []InlineSpanFrame, x, y float32) bool {
+	b.pieces = b.pieces[:0]
+	contentRight := x + max(0, para.w-para.padX())
+	left, right := x, contentRight
+	if para.parent != nil && para.parent.parent != nil {
+		row := para.parent.parent
+		left -= min(5, max(0, x-row.x-5))
+		right += min(5, max(0, row.x+row.w-contentRight-5))
+	}
+	for li, line := range para.tl.Lines {
+		rowY := y + line.Y
+		b.words = b.words[:0]
+		total := float32(0)
+		i := 0
+		for ch := para.first; ch != nil; ch = ch.next {
+			var box Rect
+			for _, part := range ch.frags {
+				if part.Y < rowY-.01 || part.Y > rowY+.01 || part.W <= 0 {
+					continue
+				}
+				if box.W == 0 {
+					box = part
+				} else {
+					box = union(box, part)
+				}
+			}
+			if box.W > 0 && box.H > 0 {
+				scale := max(1, frames[i].Scale)
+				extra := box.W * (scale - 1)
+				b.words = append(b.words, inlineBreathingWord{span: i, box: box, scale: scale, extra: extra})
+				total += extra
+			}
+			i++
+		}
+		if total <= 0 || len(b.words) == 0 {
+			continue
+		}
+		slices.SortFunc(b.words, func(a, c inlineBreathingWord) int {
+			if a.box.X < c.box.X {
+				return -1
+			}
+			if a.box.X > c.box.X {
+				return 1
+			}
+			return 0
+		})
+		// A disconnected bidi span can enclose other spans. Fall back to
+		// the existing bounded per-span paint rather than moving its joins.
+		for j := 1; j < len(b.words); j++ {
+			prev, cur := b.words[j-1].box, b.words[j].box
+			if prev.X+prev.W > cur.X+.5 {
+				return false
+			}
+		}
+		first, last := b.words[0].box, b.words[len(b.words)-1].box
+		rowLeft, rowRight := first.X, last.X+last.W
+		if rowLeft < left-.5 || rowRight > right+.5 {
+			return false
+		}
+		// Limit the added room, not the vertical scale. The full row never
+		// extends outside its existing safe bounds, even at maximal glow.
+		room := min(total, max(0, (right-left)-(rowRight-rowLeft)))
+		factor := room / total
+		shift := max(left-rowLeft, min(right-rowRight-room, -room*.5))
+		for _, w := range b.words {
+			extra := w.extra * factor
+			cx, cy := w.box.X+w.box.W*.5, w.box.Y+w.box.H*.5
+			dx := shift + extra*.5
+			if dx != 0 || w.scale != 1 {
+				transform := scene.Translation(cx+dx, cy).Mul(scene.Scaling(1+extra/w.box.W, w.scale)).Mul(scene.Translation(-cx, -cy))
+				b.pieces = append(b.pieces, inlineBreathingPiece{span: w.span, piece: inlineLineTransform{line: li, transform: transform}})
+			}
+			shift += extra
+		}
+	}
+	if len(b.pieces) == 0 {
+		return false
+	}
+	slices.SortFunc(b.pieces, func(a, c inlineBreathingPiece) int {
+		if a.span != c.span {
+			return a.span - c.span
+		}
+		return a.piece.line - c.piece.line
+	})
+	b.transforms = b.transforms[:0]
+	b.offsets = slices.Grow(b.offsets[:0], len(frames)+1)[:len(frames)+1]
+	j := 0
+	for i := range frames {
+		b.offsets[i] = len(b.transforms)
+		for j < len(b.pieces) && b.pieces[j].span == i {
+			b.transforms = append(b.transforms, b.pieces[j].piece)
+			j++
+		}
+	}
+	b.offsets[len(frames)] = len(b.transforms)
+	return true
 }

@@ -112,8 +112,8 @@ func (q *localQueue) initialize(volume float64) {
 	}
 }
 
-// Local-only, enabled by default for this user-requested feature. Do not
-// probe or load the optional model merely because the application started.
+// Local-only, enabled by default. The separate startup setup verifies and
+// downloads its model pack; initializing queue state never touches media.
 func (a *app) initializeLocalQueue() {
 	q := &a.localFiles
 	if !q.initialized {
@@ -711,21 +711,25 @@ func (a *app) localKeepsAlbumTransition() bool {
 }
 
 func (a *app) setLocalAdaptiveTransition(enabled bool) {
-	q := &a.localFiles
+	q, m := &a.localFiles, &a.modelPacks
+	wasOff := a.settings.LocalAdaptiveTransitionOff
 	q.mixEnabled = enabled
 	a.settings.LocalAdaptiveTransitionOff = !enabled
+	if enabled && wasOff {
+		// An explicit re-enable authorizes setup again after cancel or opt-out.
+		a.settings.LocalAdaptiveModelDownloadOff = false
+		m.autoAttempted = false
+	}
 	a.settings.save()
 	if !enabled {
+		if m.automatic {
+			m.abort()
+		}
 		q.clearPlan()
 		q.mixStatus = ""
 		return
 	}
-	// The listener explicitly enabled the optional feature. Checking cached
-	// pack integrity is offline; do not download or load a model at startup.
-	if !a.modelPacks.known && a.modelPacks.operation == "" {
-		q.mixProbeRequested = true
-		a.modelCommand("status", "")
-	}
+	a.prepareDefaultAdaptiveModels()
 	a.planLocalMix()
 }
 

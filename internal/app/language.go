@@ -17,8 +17,6 @@ var languageOptions = []struct {
 	label string
 }{
 	{"en", "English"},
-	{"it", "Italiano"},
-	{"ja", "日本語"},
 	{"ar", "العربية"},
 }
 

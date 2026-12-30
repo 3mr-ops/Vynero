@@ -397,7 +397,7 @@ func updateReviewLines(md string) []string {
 // Search uses translated aliases as well as common English update terms;
 // matching opens the complete review, not a detached install action.
 func (a *app) aboutSettingsMatch(query string) bool {
-	for _, term := range []string{"About & Updates", "About", "Updates", "What's new", "Release notes", "Credits", "Version", "Vynero", "Check for updates", "Check for a new version", "Check automatically", "Update and restart", "Download update", "Restart now", "Install update", "New version "} {
+	for _, term := range []string{"About & Updates", "About", "Updates", "What's new", "Release notes", "Credits", "License & notices", "Version", "Vynero", "Mero", "3mr-ops", "Developed and maintained by", "Project links", "Official website", "Source repository", "See all releases", "Check for updates", "Check for a new version", "Check automatically", "Update and restart", "Download update", "Restart now", "Install update", "New version "} {
 		if strings.Contains(strings.ToLower(term), query) || strings.Contains(strings.ToLower(l10n.T(term)), query) {
 			return true
 		}
@@ -406,7 +406,7 @@ func (a *app) aboutSettingsMatch(query string) bool {
 }
 
 // releaseVersion is shared by the app and its version label.
-const releaseVersion = "1.3.14"
+const releaseVersion = "1.3.15"
 
 var PrivatePreview bool      // set before app startup for the isolated Windows preview
 var ReusePreviewProfile bool // explicit official Windows launch against the existing isolated profile
@@ -435,17 +435,82 @@ func appVersion() string {
 	return releaseVersion
 }
 
-// aboutRows identifies the installed application and credits. Update actions
-// appear separately below it in the same About & Updates tab.
+// aboutRows identifies the installed application without confusing the
+// isolated preview with a signed, public release.
 func (a *app) aboutRows(c *ui.Context, row func(label, desc string, control func())) {
-	row(l10n.T("Vynero")+" "+appVersion(), l10n.T("A Spotify desktop player. Not affiliated with Spotify."), func() { brandMark(c.Key("about-brand"), 44) })
-	row(l10n.T("Credits"), l10n.T("Original project and third-party notices are included with the source."), func() {})
+	p := a.pal
+	channel := l10n.T("Stable release")
+	if PrivatePreview || LocalCandidate != "" {
+		channel = l10n.T("Preview build")
+	}
+	ui.Row(c.Key("about-hero")).Padding(20, 20).Gap(16).AlignItems(ui.Center).Children(func() {
+		brandMark(c.Key("about-brand"), 70)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
+			ui.Text(c, l10n.T("Vynero")).FontSize(28).FontWeight(750).TextColor(p.text).Role(ui.RoleHeading).Level(3)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+				ui.Text(c, l10n.T("Version")+" "+releaseVersion).FontSize(13.5).FontWeight(600).TextColor(p.text)
+				ui.Row(c).Radius(7).Background(p.accent.Alpha(.13)).Padding(4, 9).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(3).Background(p.accent).Shrink(0)
+					ui.Text(c, channel).FontSize(12).FontWeight(650).TextColor(p.accent)
+				})
+			})
+			ui.Text(c, l10n.T("A Spotify desktop player. Not affiliated with Spotify.")).FontSize(12.5).TextColor(p.muted).LineHeight(1.4)
+			ui.Row(c).Margin(4, 0, 0, 0).Gap(5).AlignItems(ui.Center).Wrap().Children(func() {
+				ui.Text(c, l10n.T("Developed and maintained by")).FontSize(12.5).TextColor(p.muted)
+				ui.Text(c, "Mero (3mr-ops)").FontSize(14).FontWeight(700).TextColor(p.text).Direction(ui.LeftToRight)
+			})
+		})
+	})
+}
+
+// Constant public URLs only. A link opens in the browser solely on a user's click.
+var openAboutLink = mygo.Shell.OpenExternal
+
+func (a *app) aboutLink(c *ui.Context, key, label, address string) {
+	visible := l10n.T("Open")
+	if key == "preview-release-link" {
+		visible = l10n.T(label)
+	}
+	if motionButton(c.Key(key), visible).Label(l10n.T(label)).Clicked() {
+		if err := openAboutLink(address); err != nil {
+			a.upd.err, a.upd.detail = l10n.T("Could not open the project link."), err.Error()
+		}
+	}
+}
+
+func (a *app) aboutCredits(c *ui.Context, row func(label, desc string, control func())) {
+	row("AGPL-3.0", l10n.T("License, source attribution and third-party notices are included with the package."), func() {})
+}
+
+func (a *app) aboutLinks(c *ui.Context, row func(label, desc string, control func())) {
+	row(l10n.T("Official website"), l10n.T("Features and downloads"), func() {
+		a.aboutLink(c, "about-website", "Open website", "https://3mr-ops.github.io/Vynero/")
+	})
+	row(l10n.T("Source repository"), l10n.T("Source code and issue tracker"), func() {
+		a.aboutLink(c, "about-repository", "Open repository", "https://github.com/3mr-ops/Vynero")
+	})
+	row(l10n.T("See all releases"), l10n.T("Previous release notes and signed downloads"), func() {
+		a.aboutLink(c, "about-releases", "Open releases", "https://github.com/3mr-ops/Vynero/releases")
+	})
 }
 
 func (a *app) updateRows(c *ui.Context, row func(label, desc string, control func())) {
 	p := a.pal
 	u := &a.upd
+	if u.installPortable != nil {
+		ui.Row(c.Key("update-in-place-status")).Padding(12, 14).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(9, 9).Radius(4.5).Background(p.accent).Shrink(0)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, l10n.T("In-place updates enabled")).FontSize(14).FontWeight(650).TextColor(p.text)
+				ui.Text(c, l10n.T("Verified updates replace the existing application files and preserve your profile.")).FontSize(12).TextColor(p.muted)
+			})
+		})
+	}
 	switch {
+	case !u.enabled && PrivatePreview:
+		row(l10n.T("Test build"), l10n.T("Test builds are updated separately. Official releases update in place."), func() {
+			a.aboutLink(c, "preview-release-link", "Open releases", "https://github.com/3mr-ops/Vynero/releases")
+		})
 	case !u.enabled:
 		row(l10n.T("This copy cannot update itself"), l10n.T("Use an updated Vynero package from your verified release source."), func() {})
 	case u.stage == updateAvailable:

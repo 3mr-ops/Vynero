@@ -6,10 +6,12 @@ import (
 	"time"
 )
 
-// How long pausing and resuming fade the music out and in.
+// Manual pause/resume use a brief anti-click ramp. Keep the longer
+// startup/recovery fade independent so track transitions are unchanged.
 const (
-	fadeOut = 180 * time.Millisecond
-	fadeIn  = 260 * time.Millisecond
+	fadeOut      = 40 * time.Millisecond
+	resumeFadeIn = 65 * time.Millisecond
+	fadeIn       = 260 * time.Millisecond
 )
 
 // fader sets the volume of the player playing: the listener's volume and

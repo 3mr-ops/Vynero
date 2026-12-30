@@ -63,10 +63,10 @@ func TestAnimatedWrappedLyricsEdge(t *testing.T) {
 						im := view.Image()
 						left, right, body := 0, 0, 0
 						for y := 0; y < 250; y++ {
-							if im.RGBAAt(40, y).R > 129 {
+							if im.RGBAAt(40, y).R > 2 {
 								left++
 							}
-							if im.RGBAAt(w+39, y).R > 129 {
+							if im.RGBAAt(w+39, y).R > 2 {
 								right++
 							}
 							for x := 40; x < w+40; x++ {
@@ -78,10 +78,10 @@ func TestAnimatedWrappedLyricsEdge(t *testing.T) {
 						if pos == 8*time.Second-10*time.Millisecond && !reduced {
 							saveTestFrame(t, view, fmt.Sprintf("wrapped-%s-%d.png", tc.name, w))
 						}
-						// Dark glow may reach the edge. Bright letter ink
-						// may not, nor may a fix simply discard the word.
+						// Neither glyphs nor glow may visibly reach the hard
+						// scroll scissor, nor may a fix discard the word.
 						if left > 0 || right > 0 || body < 1000 {
-							t.Fatalf("%v reduced=%t: letter pixels clipped at viewport edge (left %d, right %d, visible %d)", pos, reduced, left, right, body)
+							t.Fatalf("%v reduced=%t: glyph/glow pixels clipped at viewport edge (left %d, right %d, visible %d)", pos, reduced, left, right, body)
 						}
 					}
 				}

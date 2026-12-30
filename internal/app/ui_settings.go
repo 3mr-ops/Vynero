@@ -337,7 +337,7 @@ func (a *app) settingsPage(c *ui.Context) {
 					glyph = iconTuneSettings
 				case l10n.T("Cache"):
 					glyph = iconDatabaseSettings
-				case l10n.T("About"), l10n.T("Updates"):
+				case l10n.T("About"), l10n.T("Updates"), l10n.T("License & notices"), l10n.T("Project links"):
 					glyph = iconInfoSettings
 				case l10n.T("Global shortcuts"):
 					glyph = iconKeyboardSettings
@@ -661,10 +661,22 @@ func (a *app) settingsPage(c *ui.Context) {
 				selectOption("lyrics-source", l10n.T("Preferred lyrics provider"), "", &s.LyricsProvider,
 					[]string{"", "netease", "lrclib"}, []string{"Spotify", "NetEase", "LRCLIB"})
 				selectOption("lyrics-style", l10n.T("Lyrics style"), l10n.T("Classic uses a standard scrolling list. Focused enlarges the lyrics and draws attention to the current line."), &s.LyricsStyle,
-					[]string{"", "focused"}, []string{l10n.T("Classic lyrics"), l10n.T("Focused lyrics")})
-				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Automatic follows the app theme, or the cover colors with Simple. Dark uses a plain dark background; Cover art colors always uses the artwork."), &s.LyricsTheme,
-					[]string{"", "dark", "cover"},
-					[]string{l10n.T("Automatic"), l10n.T("Dark"), l10n.T("Cover art colors")})
+					[]string{"focused", "classic"}, []string{l10n.T("Focused lyrics"), l10n.T("Classic lyrics")})
+				selectOption("lyrics-theme", l10n.T("Lyrics background"), l10n.T("Theme colors follows the app theme. Cover art colors follows the current artwork. Dark uses a plain dark background."), &s.LyricsTheme,
+					[]string{"cover", "auto", "dark", "custom"},
+					[]string{l10n.T("Cover art colors"), l10n.T("Theme colors"), l10n.T("Dark"), l10n.T("Custom color")})
+				if s.LyricsTheme == "custom" {
+					row(l10n.T("Lyrics background color"), l10n.T("Choose any color. Light colors are shaded for readable lyrics."), func() {
+						color, ok := customThemeColor(s.LyricsBackgroundColor)
+						if !ok {
+							color = ui.Hex("#392F54")
+						}
+						if ui.ColorPicker(c.Key("lyrics-background-color"), &color).Label(l10n.T("Lyrics background color")).Width(180).Changed() {
+							s.LyricsBackgroundColor = paletteHex(color)
+							a.changed()
+						}
+					})
+				}
 				row(l10n.T("Lyric text size"), l10n.T("Adjust Now Playing and taskbar lyrics without resizing the rest of the app."), func() { a.lyricSizeSelect(c.Key("lyric-text-size")) })
 				if s.usesM2M() {
 					codes, labels := m2mLanguageOptions("off", l10n.T("Off [2]"))
@@ -698,6 +710,34 @@ func (a *app) settingsPage(c *ui.Context) {
 						row(label, hint, func() {
 							if motionButton(c.Key("m2m-install"), l10n.T("Download M2M100")).Disabled(tr.installing).Clicked() {
 								a.installM2M()
+							}
+						})
+					}
+				}
+				if tr := a.translationLifecycle; tr != nil && a.translationEnabled() && managedTranslationEndpoint(s.lyricsOptions().Endpoint) {
+					if runtime.GOOS == "windows" && !s.usesM2M() {
+						hint := "Download the required files once, then translate on this device."
+						if tr.bundledInstallNote != "" {
+							hint = tr.bundledInstallNote
+						}
+						retry := tr.failed && a.translationSetup != translationSetupRequired && a.translationSetup != translationSetupFailed
+						action := "Download offline translation"
+						if retry {
+							action = "Retry"
+						}
+						row(l10n.T("Offline translation"), l10n.T(hint), func() {
+							if motionButton(c.Key("offline-translation-setup"), l10n.T(action)).Disabled(tr.bundledInstalling || tr.cycle != nil).Clicked() {
+								if retry {
+									a.retryOfflineTranslation()
+								} else {
+									a.setupOfflineTranslation()
+								}
+							}
+						})
+					} else if s.usesM2M() && tr.failed {
+						row(l10n.T("Offline translation"), l10n.T(a.translationSetup), func() {
+							if motionButton(c.Key("offline-m2m-retry"), l10n.T("Retry")).Disabled(tr.cycle != nil).Clicked() {
+								a.retryOfflineTranslation()
 							}
 						})
 					}
@@ -1117,6 +1157,8 @@ func (a *app) settingsPage(c *ui.Context) {
 			if query == "" {
 				sectionGroup(settingsAbout, l10n.T("About"), func() { a.aboutRows(c, row) })
 				sectionGroup(settingsAbout, l10n.T("Updates"), func() { a.updateRows(c, row) })
+				sectionGroup(settingsAbout, l10n.T("License & notices"), func() { a.aboutCredits(c, row) })
+				sectionGroup(settingsAbout, l10n.T("Project links"), func() { a.aboutLinks(c, row) })
 			}
 			if query == "" {
 				switch a.settingsSection {
@@ -1129,7 +1171,7 @@ func (a *app) settingsPage(c *ui.Context) {
 				case settingsSystem:
 					cards = orderSettingsCards(cards, l10n.T("Account [2]"), l10n.T("System settings"), l10n.T("Cache"))
 				case settingsAbout:
-					cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Updates"))
+					cards = orderSettingsCards(cards, l10n.T("About"), l10n.T("Updates"), l10n.T("License & notices"), l10n.T("Project links"))
 				}
 				settingsCards(c, a.settingsContentWidth(c), cards)
 			}

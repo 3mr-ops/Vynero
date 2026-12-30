@@ -21,6 +21,7 @@ func TestLyricsSettingsSelection(t *testing.T) {
 	testLanguage(t, "en")
 	a := newTestApp()
 	a.settings = defaultSettings()
+	a.settings.LyricsStyle = "classic"
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.open(route{page: pageSettings})
 	view := ui.NewTester(a.view, 1180, 1450)
@@ -215,8 +216,8 @@ func TestFocusedLyricWordFollowsDuration(t *testing.T) {
 		sungWordEmphasis(1200*time.Millisecond, short, 0) <= sungWordEmphasis(1200*time.Millisecond, held, 0) ||
 		sungWordEmphasis(2*time.Second, held, 0) != 1 ||
 		sungWordEmphasis(2010*time.Millisecond, held, 0) < 0.99 ||
-		sungWordEmphasis(2250*time.Millisecond, held, 0) != 0.5 ||
-		sungWordEmphasis(2500*time.Millisecond, held, 0) != 0 {
+		sungWordEmphasis(2250*time.Millisecond, held, 0) <= 0.5 ||
+		sungWordEmphasis(2700*time.Millisecond, held, 0) != 0 {
 		t.Fatal("word emphasis did not follow the sung interval")
 	}
 }
@@ -225,10 +226,10 @@ func TestFocusedLyricWordFollowsDuration(t *testing.T) {
 func TestFocusedLyricLastWordSettlesBeforeNextLine(t *testing.T) {
 	word := lyrics.Word{Start: time.Second, End: 2 * time.Second}
 	next := 6 * time.Second
-	if sungWordEmphasis(3800*time.Millisecond, word, next) != 0.5 ||
-		sungWordEmphasis(5500*time.Millisecond, word, next) <= 0 ||
-		sungWordEmphasis(5600*time.Millisecond, word, next) != 0 {
-		t.Fatal("last-word release did not span the gap up to 400 ms before the next line")
+	if sungWordEmphasis(4*time.Second, word, next) != 0.5 ||
+		sungWordEmphasis(5900*time.Millisecond, word, next) <= 0 ||
+		sungWordEmphasis(6*time.Second, word, next) != 0 {
+		t.Fatal("last-word release did not span the gap until the next line")
 	}
 }
 
@@ -279,5 +280,34 @@ func TestWideLyricsScaleByView(t *testing.T) {
 	wash, wide := height(1910, "artwork-wash"), height(1910, "")
 	if wash <= compact || wash >= wide || wash > compact*1.23 {
 		t.Fatalf("Artwork Wash should be slightly larger than compact regular lyrics, but smaller than regular wide lyrics: %v / %v / %v", wash, compact, wide)
+	}
+}
+
+func TestFocusedThreeSecondGapKeepsSmoothPaint(t *testing.T) {
+	words := []lyrics.Word{{Start: time.Second, End: 2 * time.Second}, {Start: 2 * time.Second, End: 3 * time.Second}}
+	next := 6 * time.Second
+	if lyricWordRelease(words[1], next) != 3*time.Second {
+		t.Fatal("release must use the complete three-second gap")
+	}
+	for _, hz := range []int{90, 120, 180} {
+		frame := time.Second / time.Duration(hz)
+		last := float32(1)
+		for pos := 3 * time.Second; pos < next; pos += frame {
+			emphasis := sungWordEmphasis(pos, words[1], next)
+			if emphasis > last+0.000002 || last-emphasis > .012 {
+				t.Fatalf("jump at %v (%dHz): %v -> %v", pos, hz, last, emphasis)
+			}
+			if moving, _ := lyricWordMotion(words, pos, next, true); !moving {
+				t.Fatalf("paint stopped before the next lyric at %v", pos)
+			}
+			last = emphasis
+		}
+	}
+	mid := focusedLyricWordPaint(words, 1, 4500*time.Millisecond, next, true, false, false, false)
+	if mid.Scale < 1.05 || mid.Scale > 1.06 || mid.Shadow == (ui.TextShadow{}) {
+		t.Fatalf("the outgoing word should still be scaling and glowing halfway: %+v", mid)
+	}
+	if moving, _ := lyricWordMotion(words, next, next, true); moving {
+		t.Fatal("paint did not settle at the next cue")
 	}
 }
