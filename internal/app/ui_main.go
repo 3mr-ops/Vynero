@@ -181,11 +181,7 @@ func (a *app) view(c *ui.Context) {
 		if p.liquidGlassSelected() {
 			a.frostedAppShell(c, page, p, npOpen && npSettled)
 		} else if glassOn {
-			page.LinearGradient(ui.LinearGradient{Angle: 125, Stops: []ui.GradientStop{
-				{Color: p.bg.Mix(p.sidebar.Mix(p.accent, 0.30), glassStrength), At: 0},
-				{Color: p.bg, At: 0.55},
-				{Color: p.bg.Mix(p.accent, 0.20*glassStrength), At: 1},
-			}})
+			page.LinearGradient(browsingPageGradient(p, glassStrength))
 		}
 		page.Children(func() {
 			if npOpen && npSettled {
@@ -214,7 +210,11 @@ func (a *app) view(c *ui.Context) {
 				} else if glassOn && !sidebarAnimating {
 					material := a.liquidGlass(p.sidebar)
 					material.Tint = p.sidebar.Alpha(0.46)
-					side.Material(material)
+					cache := ui.Local(side, "static-browsing-glass", func() browsingGlassCache { return browsingGlassCache{} })
+					gradient := browsingPageGradient(p, glassStrength)
+					side.Draw(func(paint *ui.Painter, r ui.Rect) {
+						cache.paint(paint, r, w, h, corners.panel, gradient, material)
+					})
 				} else if sidebarAnimating || !c.Vibrancy() || customTheme != nil {
 					side.Background(p.sidebar)
 				}

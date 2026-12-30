@@ -24,6 +24,7 @@ type scrubState struct {
 	active bool // dragged since the last frame, to seek once let go
 	level  barState
 	wisps  [smokeWisps]smokeWisp
+	trail  smokeTrailCache
 }
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
@@ -92,7 +93,7 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	if !workstation && smoke.A > 0 && a.settings.Smoke && !c.Preferences().ReduceMotion && pl.Playing() && !pl.Loading() && !st.active {
 		smoking = 1
 	}
-	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
+	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond, PacedFPS: activePaintFPS})
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		at := st.v
 		if !st.active {
@@ -134,7 +135,7 @@ func (a *app) drawSeek(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			lv, live := pl.Levels()
 			st.level.step(p.Now(), lv, live)
 			bass := st.level.group(0, 6)
-			drawSmoke(p, &st.wisps, head, cy, p.Now(), bass, smoke, smoking)
+			st.trail.paint(p, &st.wisps, head, cy, bass, smoke, smoking)
 			// The glow of the head, swelling with the bass, and its core.
 			glow := 9 + 8*bass
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
