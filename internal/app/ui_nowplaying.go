@@ -338,19 +338,28 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 				Children(func() { a.nowPlayingBody(c, tr, art, coverTint, accent, w, h, pointerIn) })
 			return
 		}
+		cachedGlass := false
+		paintBackdrop := func(art *artwork, tint ui.Color) {
+			if a.pal.identity == nil && a.settings.GlassIntensity > 0 {
+				a.backdrop(c, art, tint, a.liquidGlass(tint))
+				cachedGlass = true
+			} else {
+				a.backdrop(c, art, tint)
+			}
+		}
 		if darkLyrics := (a.npPane == paneLyrics || a.npPane == paneStage) && a.settings.LyricsTheme == "dark"; !darkLyrics {
 			if customBackground {
-				a.backdrop(c, nil, tint)
+				paintBackdrop(nil, tint)
 			} else if a.pal.liquidGlassSelected() && !a.settings.Fog {
 				a.backdropCache = backdropCache{}
 				deepGlassBackdrop(c, coverArt, coverTint)
 			} else if a.pixelStandardPlayer() && !a.settings.Fog && a.settings.LyricsTheme != "cover" {
 				a.backdropCache = backdropCache{}
 			} else {
-				a.backdrop(c, shown, tint)
+				paintBackdrop(shown, tint)
 			}
 		}
-		if a.pal.identity == nil && a.settings.GlassIntensity > 0 {
+		if !cachedGlass && a.pal.identity == nil && a.settings.GlassIntensity > 0 {
 			ui.Box(c.Key("glass-pane")).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				PassThrough().Radius(14).Material(a.liquidGlass(tint))
 		}

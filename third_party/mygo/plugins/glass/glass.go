@@ -181,6 +181,42 @@ func Paint(p *ui.Painter, r ui.Rect, radius float32, g Glass) {
 	paint(p, r, [4]float32{radius, radius, radius, radius}, g)
 }
 
+// PaintReducedBackdrop applies the same optical material to an already-soft
+// backdrop texture. Logical pane dimensions retain the original large-pane
+// tone; optical distances are converted to texture pixels before resampling.
+// It is used only for a decorative background, never interactive glass or
+// content beneath controls.
+func PaintReducedBackdrop(p *ui.Painter, box ui.Rect, radius float32, g Glass, relativeScale float32) {
+	if relativeScale <= 0 || relativeScale >= 1 {
+		Paint(p, box, radius, g)
+		return
+	}
+	radii := [4]float32{radius, radius, radius, radius}
+	if p.Preferences().ReduceTransparency {
+		paintOpaque(p, box, radii, g)
+		return
+	}
+	scale := p.Scale() * relativeScale
+	mat := paneMaterial(min(box.W, box.H)/relativeScale, scale, g.Clarity, g.Style == Clear, p.Theme().Dark)
+	mat.rimWidth *= relativeScale
+	if p.Preferences().HighContrast {
+		mat.rim = min(mat.rim+.15, 1)
+		mat.rimWidth = max(mat.rimWidth, 1.5*relativeScale)
+	}
+	if g.Tint.A > 0 {
+		mat.tint, mat.wideTint = p.EffectColor(g.Tint)
+		mat.tint[3] = min(mat.tint[3]*.88, 1)
+		mat.wideTint[3] = min(mat.wideTint[3]*.88, 1)
+	}
+	if g.scaled {
+		if g.strength == 0 {
+			return
+		}
+		mat = mat.withStrength(g.strength, scale)
+	}
+	p.Effect(Effect, box, radii, mat.blur, mat.params())
+}
+
 // paint paints a pane of glass over box, rounded by radii.
 //
 // Its material follows macOS 27's, measured from NSGlassEffectView: the

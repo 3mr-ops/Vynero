@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -194,30 +195,32 @@ const backdropFade = 700 * time.Millisecond
 // backdropCache is the backdrop as last painted, and where the fog's
 // drift and its pulse are.
 type backdropCache struct {
-	canvas                    *ui.Canvas
-	before                    *ui.Canvas // the song before's, fading out over it
-	fadeAt                    time.Time  // when it began
-	lastCanvasPaint           time.Time
-	art                       *artwork
-	tint                      ui.Color
-	fog                       bool
-	gpu                       bool
-	paintedDrift, paintedBass float32
-	fogUniforms               fogUniformCache
-	drift                     float64 // the clouds' time, in seconds, which stops on pause
-	speed                     float64 // how fast drift goes: 1 playing, 0 paused
-	level                     barState
-	last                      time.Time
+	canvas                                             *ui.Canvas
+	before                                             *ui.Canvas // the song before's, fading out over it
+	fadeAt                                             time.Time  // when it began
+	lastCanvasPaint                                    time.Time
+	glassMaterial                                      glass.Glass
+	glassActive, glassDark, glassContrast, glassOpaque bool
+	art                                                *artwork
+	tint                                               ui.Color
+	fog                                                bool
+	gpu                                                bool
+	paintedDrift, paintedBass                          float32
+	fogUniforms                                        fogUniformCache
+	drift                                              float64 // the clouds' time, in seconds, which stops on pause
+	speed                                              float64 // how fast drift goes: 1 playing, 0 paused
+	level                                              barState
+	last                                               time.Time
 }
 
 // backdrop paints the backdrop behind Now Playing, still or fog.
-func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
-	a.backdropOnRenderer(c, art, tint, (*ui.Painter).Accelerated)
+func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color, materials ...glass.Glass) {
+	a.backdropOnRenderer(c, art, tint, (*ui.Painter).Accelerated, materials...)
 }
 
 // The native renderer supplies the acceleration capability at paint time; the
 // offscreen regression can supply it without relying on a physical GPU.
-func (a *app) backdropOnRenderer(c *ui.Context, art *artwork, tint ui.Color, accelerated func(*ui.Painter) bool) {
+func (a *app) backdropOnRenderer(c *ui.Context, art *artwork, tint ui.Color, accelerated func(*ui.Painter) bool, materials ...glass.Glass) {
 	// Bind the same active transport as the visible Now Playing view, once per
 	// layout. Retained paints only read it; they do not rebuild the local queue.
 	pl := a.playbackPlayer()
@@ -249,13 +252,13 @@ func (a *app) backdropOnRenderer(c *ui.Context, art *artwork, tint ui.Color, acc
 				}
 			}
 		}
-		a.backdropCache.draw(p, r, art, tint, fog, gpu, moving, visible && !still, playing, lv, live, motion)
+		a.backdropCache.draw(p, r, art, tint, fog, gpu, moving, visible && !still, playing, lv, live, motion, materials...)
 	})
 }
 
 // draw owns cached pixels and refresh-aligned motion. gpu/moving are separate:
 // software and WARP never animate, but their existing still Fog remains visible.
-func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color, fog, gpu, moving, fade, playing bool, lv [player.Bands]float32, live bool, motion float64) {
+func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color, fog, gpu, moving, fade, playing bool, lv [player.Bands]float32, live bool, motion float64, materials ...glass.Glass) {
 	div := float32(8)
 	if fog && gpu {
 		div = fogCanvasDivisor
@@ -289,7 +292,14 @@ func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Co
 	}
 	drift := float32(bd.drift)
 	bass := min(0.85, bd.level.group(0, 6)*1.25+bd.level.group(6, 16)*0.35) * float32(motion)
-	force := bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || bd.gpu != gpu
+	hasGlass := len(materials) > 0
+	var g glass.Glass
+	if hasGlass {
+		g = materials[0]
+	}
+	prefs := p.Preferences()
+	glassChanged := hasGlass != bd.glassActive || hasGlass && (g != bd.glassMaterial || bd.glassDark != p.Theme().Dark || bd.glassContrast != prefs.HighContrast || bd.glassOpaque != prefs.ReduceTransparency)
+	force := bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || bd.gpu != gpu || glassChanged
 	dynamic := fog && (drift != bd.paintedDrift || bass != bd.paintedBass)
 	// Other animated elements can request 120/180 Hz compositor frames.
 	// Reuse the current fog texture between its own 60 Hz simulation
@@ -297,6 +307,7 @@ func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Co
 	due := bd.lastCanvasPaint.IsZero() || now.Sub(bd.lastCanvasPaint)+time.Millisecond/2 >= fogCanvasInterval
 	if force || dynamic && (due || !moved && !playing) {
 		bd.lastCanvasPaint = now
+		bd.glassActive, bd.glassMaterial, bd.glassDark, bd.glassContrast, bd.glassOpaque = hasGlass, g, p.Theme().Dark, prefs.HighContrast, prefs.ReduceTransparency
 		if bd.canvas == nil {
 			bd.canvas = ui.NewCanvas(cw, ch)
 		}
@@ -314,6 +325,10 @@ func (bd *backdropCache) draw(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Co
 				bd.fogUniforms.draw(cp, box, pal, drift, bass, false, 0)
 			} else {
 				drawBackdrop(cp, box, art, pal)
+			}
+			if hasGlass {
+				ratio := min(float32(cw)/max(r.W, 1), float32(ch)/max(r.H, 1))
+				glass.PaintReducedBackdrop(cp, box, 14*ratio, g, ratio)
 			}
 		})
 	}
