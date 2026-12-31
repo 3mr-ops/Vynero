@@ -3,6 +3,7 @@
 </p>
 
 <h1 align="center">Vynero</h1>
+<p align="center"><a href="https://github.com/3mr-ops/Vynero/releases"><img alt="Windows app downloads from GitHub, including SpotVerse" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2F3mr-ops%2FVynero%2Fvynero-pages%2Fdocs%2Fvynero%2Fdownload-count.json&amp;cacheSeconds=300"></a></p>
 
 <p align="center">An independent Spotify desktop player with expressive lyrics, album-art visualizers, and a Windows taskbar player.</p>
 
