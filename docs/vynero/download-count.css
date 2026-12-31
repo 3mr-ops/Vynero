@@ -1,0 +1,3 @@
+.hero-download-count{display:inline-flex;align-items:baseline;gap:.45rem;margin:.75rem 0 0;padding:.48rem .8rem;border:1px solid rgba(255,255,255,.16);border-radius:8px;font-size:.92rem;color:inherit;background:rgba(255,255,255,.045);font-variant-numeric:tabular-nums}
+.hero-download-count strong{font-size:1.28rem;font-weight:750;color:inherit}
+.hero-download-count small{font-size:.72rem;opacity:.72}
