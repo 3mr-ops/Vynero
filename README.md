@@ -18,9 +18,11 @@
 | Space | What you can do |
 | --- | --- |
 | **Home & library** | Rearrange Home sections and widgets, pin playlist folders, switch between list and grid views, and use search suggestions. |
-| **Local files** | Import WAV, MP3 and FLAC folders, discover artists/albums, edit local track details and cover art, create playlists, and use optional offline Adaptive Transition and Karaoke. |
-| **Lyrics & artwork** | Switch between Lyrics, Stage, and List. Try Focused lyrics, translation, desktop lyrics, or artwork modes such as turntable, cassette, CD, and Spectrum Cover. |
-| **Appearance & players** | Change themes, icons, and colors. Use the compact mini player or choose from 20 Windows taskbar appearances. |
+| **Local files** | Import WAV, MP3 and FLAC files or folders, browse artists and albums, edit track details and featured artists, personalize covers and artist pictures, and organize local playlists in Home folders. |
+| **Adaptive Transition** | Dedicated settings, 2/5/8-second presets, manual overlap, advanced playlist controls and album playback bypass. Optional beat and phrase-matched offline analysis is available for local files. |
+| **Local Karaoke** | Download the optional model pack, prepare a local song, and adjust vocal and instrument levels independently. Processing stays on your device. |
+| **Lyrics & artwork** | Switch between Lyrics, Stage, and List. Try Focused lyrics, translation, animated desktop/taskbar lyrics with English and Arabic fonts, or visualizers such as turntable, cassette, CD, and Spectrum Cover. |
+| **Appearance & players** | Change themes, icons and colors with live previews. Customize artist images and transparent titles, use the compact mini player, or choose from 20 Windows taskbar appearances. |
 | **Playback & queue** | Search and reorder the queue, undo changes, set a sleep timer, use shortcuts, and review optional local listening stats, and queue streaming tracks after local playback. |
 | **Lyric Quote Studio** | Select lines, style the text and artwork, and copy or save the quote as a PNG. The app supports English and Arabic RTL. |
 
