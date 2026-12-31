@@ -1,5 +1,5 @@
 Vynero optional transition models
-Model binaries are not included with the app. A user-initiated download retrieves
+Model binaries are not included with the app. Local Adaptive Transition setup may download its pack when enabled; Karaoke requires an explicit install. Downloads retrieve
 the precise artifacts from https://github.com/TeamBitChord/BitChord/releases/tag/v1.12 .
 BitChord / Orchard upstream export and integration credit: TeamBitChord / Kushagra
 Singh and Orchard / SFG545. No Android/Kotlin source is incorporated in this worker.

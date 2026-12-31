@@ -1,6 +1,6 @@
 # Optional Vynero model worker (private candidate)
 
-Go-native Windows x64 process with Microsoft ONNX Runtime CPU and a Linux x64 developer-test target. No Python or ONNX model is bundled. Starting Vynero does not load the DLL, run any inference, or require the packs. Never captures a player's audio, requests a stream, intercepts audio, scans a library, or uses third-party credentials. The model weights arrive only after an explicit Install.
+Go-native Windows x64 process with Microsoft ONNX Runtime CPU and a Linux x64 developer-test target. No Python or ONNX model is bundled. Starting Vynero does not load the DLL, run any inference, or require the packs. Never captures a player's audio, requests a stream, intercepts audio, scans a library, or uses third-party credentials. Karaoke weights arrive only after an explicit Install. When local Adaptive Transition is enabled (the default), its missing verified model pack may be downloaded in the background; cancel setup or disable Adaptive Transition in Settings to opt out. No models are bundled, and all inference applies only to authorized local files.
 
 | Optional download | Pinned artifact | Bytes |
 |---|---|---:|
