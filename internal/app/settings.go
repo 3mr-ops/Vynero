@@ -233,14 +233,7 @@ func loadSettings() settings {
 	s := defaultSettings()
 	s.m2mInstalled = m2mReady()
 	if path, err := settingsPath(); err == nil {
-		if b, err := os.ReadFile(path); err == nil {
-			// An existing settings file predates the tour unless it explicitly records an unfinished tour.
-			s.OnboardingTourCompleted = true
-			json.Unmarshal(b, &s)
-		} else if !os.IsNotExist(err) {
-			// An unreadable profile is not evidence that this is a first launch.
-			s.OnboardingTourCompleted = true
-		}
+		s = readPersistedSettings(path, s)
 		s.path = path
 		var ae error
 		s.appearances, ae = readAppearanceIndex(appearanceDir(path))
@@ -314,7 +307,7 @@ func (s settings) save() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	return persistSettings(path, b)
 }
 
 // applyAppearance makes the windows light, dark, or follow the system.
