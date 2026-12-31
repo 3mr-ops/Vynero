@@ -63,6 +63,7 @@ func TestFocusedLyricsChangesActualSurface(t *testing.T) {
 					}
 					return r.H
 				}
+				a.settings.LyricsStyle = "classic"
 				classic := rowHeight()
 				a.settings.LyricsStyle = "focused"
 				focused := rowHeight()
@@ -72,7 +73,7 @@ func TestFocusedLyricsChangesActualSurface(t *testing.T) {
 				if got := a.pl.SongPosition(); got != time.Second {
 					t.Fatalf("switching presentation changed the song clock: %v", got)
 				}
-				a.settings.LyricsStyle = ""
+				a.settings.LyricsStyle = "classic"
 				if got := rowHeight(); got != classic {
 					t.Fatalf("Classic layout not restored: %.1f vs %.1f", got, classic)
 				}
