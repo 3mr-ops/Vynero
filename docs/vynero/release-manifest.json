@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
   "release": {
-    "tag": "v1.3.20",
+    "tag": "v1.3.21",
     "channel": "stable",
-    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.20",
-    "source_commit": "1c813eb34ab1f4cf3c0bc95a1aaa5c41424126db",
-    "source_tree": "3b4823b2c7a65ffde5dd7d0d8b36559689a76c49",
+    "url": "https://github.com/3mr-ops/Vynero/releases/tag/v1.3.21",
+    "source_commit": "ce1365d75d6eb218b98769b8499b9cc1d509beb2",
+    "source_tree": "431a5045d92cda6e4b90b233f9304d34e2f3c966",
     "source_archive": {
-      "file": "Vynero-1.3.20-exact-source.zip",
-      "size_bytes": 35411332,
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.20/Vynero-1.3.20-exact-source.zip",
-      "sha256": "06948376b6e9446da099bafa1b93b71a00808ccc6ed9abc4187d502dbbd1aa8e"
+      "file": "Vynero-1.3.21-exact-source.zip",
+      "size_bytes": 35465004,
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.21/Vynero-1.3.21-exact-source.zip",
+      "sha256": "1dfb0390bbb43c375d8c5bfa7c061cafa875d8d17e8e20584a9be4c6baa9f0d9"
     },
-    "published_on": "2026-12-31"
+    "published_on": "2027-01-01"
   },
   "downloads": [
     {
       "platform": "windows",
       "architecture": "x64",
       "kind": "portable-zip",
-      "file": "Vynero-1.3.20-windows-x64.zip",
-      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.20/Vynero-1.3.20-windows-x64.zip",
-      "sha256": "80ed0d3aeea9e92cc593e12a394fd703078e94070b382262162dba14d71bdacd",
-      "size_bytes": 22015385,
-      "ed25519_signature": "TE4Q8S+OL39rMld5SRlP3YDgdOXIOh1lamXL+1qEzArebBuxDHCUrNu1SdDLSYzZ9hWlcLt1oT74e9BWXiPhBA==",
+      "file": "Vynero-1.3.21-windows-x64.zip",
+      "url": "https://github.com/3mr-ops/Vynero/releases/download/v1.3.21/Vynero-1.3.21-windows-x64.zip",
+      "sha256": "2803675a8dec97f85a18d04e9223ac368cafd9e7fbdc7d42fbd138fd7be05239",
+      "size_bytes": 22092461,
+      "ed25519_signature": "rw0TrmcDwvWq+QhCf9OhHcYt+gh/ovuhNALUUGhH9xCb6IeR9sVVinXYQb//6a7V9TeS3jjK6zE6dyMukzHOAg==",
       "ed25519_public_key": "A36GwbQ2E6fKoz2JxnhFWK0XdtJAura4zmDfG9noLNk="
     }
   ],
