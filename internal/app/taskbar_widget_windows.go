@@ -18,29 +18,31 @@ import (
 )
 
 var (
-	taskbarUser32      = windows.NewLazySystemDLL("user32.dll")
-	taskbarForeground  = taskbarUser32.NewProc("GetForegroundWindow")
-	taskbarShellWindow = taskbarUser32.NewProc("GetShellWindow")
-	taskbarClassName   = taskbarUser32.NewProc("GetClassNameW")
-	taskbarMonitor     = taskbarUser32.NewProc("MonitorFromWindow")
-	taskbarMonitorInfo = taskbarUser32.NewProc("GetMonitorInfoW")
-	taskbarFrameBounds = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
-	taskbarDWM         = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
-	findTaskbarWindow  = taskbarUser32.NewProc("FindWindowW")
-	findTaskbarChild   = taskbarUser32.NewProc("FindWindowExW")
-	taskbarGetRect     = taskbarUser32.NewProc("GetWindowRect")
-	taskbarDPI         = taskbarUser32.NewProc("GetDpiForWindow")
-	taskbarGetWindow   = taskbarUser32.NewProc("GetWindow")
-	taskbarWindowPID   = taskbarUser32.NewProc("GetWindowThreadProcessId")
-	taskbarGetStyle    = taskbarUser32.NewProc("GetWindowLongW")
-	taskbarSetPos      = taskbarUser32.NewProc("SetWindowPos")
-	taskbarShow        = taskbarUser32.NewProc("ShowWindow")
-	taskbarIsWindow    = taskbarUser32.NewProc("IsWindow")
-	taskbarIsVisible   = taskbarUser32.NewProc("IsWindowVisible")
-	taskbarSetRegion   = taskbarUser32.NewProc("SetWindowRgn")
-	taskbarGDI         = windows.NewLazySystemDLL("gdi32.dll")
-	taskbarRoundRect   = taskbarGDI.NewProc("CreateRoundRectRgn")
-	taskbarDeleteGDI   = taskbarGDI.NewProc("DeleteObject")
+	taskbarUser32       = windows.NewLazySystemDLL("user32.dll")
+	taskbarForeground   = taskbarUser32.NewProc("GetForegroundWindow")
+	taskbarShellWindow  = taskbarUser32.NewProc("GetShellWindow")
+	taskbarClassName    = taskbarUser32.NewProc("GetClassNameW")
+	taskbarMonitor      = taskbarUser32.NewProc("MonitorFromWindow")
+	taskbarMonitorInfo  = taskbarUser32.NewProc("GetMonitorInfoW")
+	taskbarFrameBounds  = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")
+	taskbarDWM          = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
+	findTaskbarWindow   = taskbarUser32.NewProc("FindWindowW")
+	findTaskbarChild    = taskbarUser32.NewProc("FindWindowExW")
+	taskbarGetRect      = taskbarUser32.NewProc("GetWindowRect")
+	taskbarResizeCursor = taskbarUser32.NewProc("GetCursorPos")
+	taskbarResizeButton = taskbarUser32.NewProc("GetAsyncKeyState")
+	taskbarDPI          = taskbarUser32.NewProc("GetDpiForWindow")
+	taskbarGetWindow    = taskbarUser32.NewProc("GetWindow")
+	taskbarWindowPID    = taskbarUser32.NewProc("GetWindowThreadProcessId")
+	taskbarGetStyle     = taskbarUser32.NewProc("GetWindowLongW")
+	taskbarSetPos       = taskbarUser32.NewProc("SetWindowPos")
+	taskbarShow         = taskbarUser32.NewProc("ShowWindow")
+	taskbarIsWindow     = taskbarUser32.NewProc("IsWindow")
+	taskbarIsVisible    = taskbarUser32.NewProc("IsWindowVisible")
+	taskbarSetRegion    = taskbarUser32.NewProc("SetWindowRgn")
+	taskbarGDI          = windows.NewLazySystemDLL("gdi32.dll")
+	taskbarRoundRect    = taskbarGDI.NewProc("CreateRoundRectRgn")
+	taskbarDeleteGDI    = taskbarGDI.NewProc("DeleteObject")
 )
 
 type taskbarRect struct{ left, top, right, bottom int32 }
@@ -272,6 +274,9 @@ func (a *app) syncTaskbarWidget() {
 		return
 	}
 	if !a.settings.MiniTaskbar {
+		a.finishTaskbarResize(false)
+		a.taskbarSnapEpoch++
+		a.closeTaskbarFlyout()
 		a.taskbarPausedAt = time.Time{}
 		if a.taskbarWidget != nil {
 			w := a.taskbarWidget
@@ -323,6 +328,8 @@ func (a *app) syncTaskbarWidget() {
 	a.taskbarRefreshTimer = timer
 }
 func (a *app) hideTaskbarWidget() {
+	a.finishTaskbarResize(false)
+	a.closeTaskbarFlyout()
 	if a.taskbarWidget != nil {
 		taskbarShow.Call(a.taskbarWidget.NativeHandle(), 0)
 	}
@@ -447,7 +454,7 @@ func taskbarWidgetFrame(bounds taskbarRect, dpi int32, preferred, position float
 	}
 	px := func(dp int32) int32 { return dp * dpi / 96 }
 	bw, bh := bounds.right-bounds.left, bounds.bottom-bounds.top
-	length := px(int32(taskbarPreferredWidth(preferred)))
+	length := int32(taskbarPreferredWidth(preferred)*float64(dpi)/96 + .5)
 	if bh > bw {
 		inset := min(px(12), max(0, bw-px(24)))
 		width, height := min(px(40), bw-inset), min(length, bh)
@@ -458,16 +465,31 @@ func taskbarWidgetFrame(bounds taskbarRect, dpi int32, preferred, position float
 		y := taskbarWidgetLeft(bounds.top, bounds.bottom, height, position)
 		return taskbarRect{x, y, x + width, y + height}, true, true
 	}
-	width, height := min(length, bw), min(px(46), bh-px(2))
+	// Preserve breathing room on a normal 48-DIP bar. Very slim bars
+	// retain a minimum usable height rather than being clipped or hidden.
+	inset := min(px(8), max(0, bh-px(23)))
+	width, height := min(length, bw), min(px(36), bh-inset)
 	if width < px(164) || height < px(23) || bw <= bh {
 		return taskbarRect{}, false, false
 	}
 	x := taskbarWidgetLeft(bounds.left, bounds.right, width, position)
-	y := bounds.top + (bh-height+px(5)+1)/2
+	y := bounds.top + (bh-height)/2
 	return taskbarRect{x, y, x + width, y + height}, false, true
 }
 
 func (a *app) placeTaskbarWidget() {
+	// The native grip owns geometry until release. The normal 100-ms taskbar
+	// poll must not reorder or reconstruct its window mid-drag.
+	if a.taskbarSizing {
+		left, _, _ := taskbarResizeButton.Call(1)
+		right, _, _ := taskbarResizeButton.Call(2)
+		if (left|right)&0x8000 != 0 {
+			return
+		}
+		// Recover if native capture was lost (e.g. the shell hid the bar).
+		a.finishTaskbarResize(false)
+		a.settings.save()
+	}
 	bar := taskbarHandleForDisplay(a.settings.TaskbarDisplay)
 	bounds, ok := taskbarBounds(bar)
 	if !ok {
@@ -518,13 +540,7 @@ func (a *app) placeTaskbarWidget() {
 		if vertical {
 			content = ui.View(a.sideTaskbarView)
 		}
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: appName + " \u00b7 " + l10n.T("Taskbar player"),
-			Width: int(width * 96 / int32(dpi)), Height: int(height * 96 / int32(dpi)),
-			Hidden: true, Frameless: true, DisableShadow: true, Transparent: !vertical,
-			DisableResize: vertical, UseContentSize: vertical,
-			SkipTaskbar: true, Content: content,
-		})
+		w := mygo.NewWindow(taskbarWidgetWindowOptions(frame, int32(dpi), vertical, content))
 		a.taskbarWidget = w
 		a.taskbarRegionRadius = ^uintptr(0)
 		hwnd := w.NativeHandle()
@@ -545,6 +561,12 @@ func (a *app) placeTaskbarWidget() {
 
 	visible, _, _ := taskbarIsVisible.Call(hwnd)
 	corner := uintptr(min(width, height, int32(taskbarAppearanceRadius(a.settings.TaskbarTheme, a.settings.TaskbarRadius)*2*float32(dpi)/96+0.5)))
+	if !vertical {
+		// A Win32 region clips with integer pixels and destroys the renderer's
+		// fractional alpha at a rounded corner. Horizontal widgets already
+		// use a transparent per-pixel surface, so let its AA edge show through.
+		corner = 0
+	}
 	if r, ok := taskbarBounds(hwnd); ok && visible != 0 &&
 		r.left == left && r.top == top && r.right-r.left == width && r.bottom-r.top == height && a.taskbarRegionRadius == corner {
 		if taskbarPlaceWindow(hwnd, bar, 0, 0, 0, 0, taskbarNoMove|taskbarNoSize) {
@@ -555,15 +577,32 @@ func (a *app) placeTaskbarWidget() {
 	// Use a single screen-space placement for every theme. Show without
 	// activation in the same call so a second show cannot move the popup.
 	taskbarPlaceWindow(hwnd, bar, left, top, width, height, taskbarShowWindow)
-	// Clip any native fringe to the same rounded bounds as the content.
-	if region, _, _ := taskbarRoundRect.Call(0, 0, uintptr(width), uintptr(height), corner, corner); region != 0 {
-		if ok, _, _ := taskbarSetRegion.Call(hwnd, region, 1); ok == 0 {
-			taskbarDeleteGDI.Call(region)
-		} else {
+	// A side widget is an opaque native window and still needs its region.
+	// Never install a binary region on the per-pixel-alpha horizontal strip.
+	if vertical || a.taskbarRegionRadius != corner {
+		if taskbarApplyWindowRegion(hwnd, width, height, corner, vertical) {
 			a.taskbarRegionRadius = corner
 		}
 	}
 	a.taskbarWidget.Invalidate()
+}
+
+// Keep only the native side window's region. A transparent horizontal window
+// relies on the renderer's premultiplied-alpha rounded surface instead.
+func taskbarApplyWindowRegion(hwnd uintptr, width, height int32, corner uintptr, vertical bool) bool {
+	if !vertical {
+		ok, _, _ := taskbarSetRegion.Call(hwnd, 0, 1)
+		return ok != 0
+	}
+	region, _, _ := taskbarRoundRect.Call(0, 0, uintptr(width), uintptr(height), corner, corner)
+	if region == 0 {
+		return false
+	}
+	if ok, _, _ := taskbarSetRegion.Call(hwnd, region, 1); ok == 0 {
+		taskbarDeleteGDI.Call(region)
+		return false
+	}
+	return true
 }
 
 func taskbarRadius(value *float64) float32 {
@@ -643,8 +682,9 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 						}
 					}
 				})
-				if info.Clicked() {
-					a.showMain()
+				info.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
+				if !a.dragTaskbarMedia(info, true) && info.Clicked() {
+					a.toggleTaskbarFlyout()
 				}
 			}
 			control := func(key string, icon *ui.SVG, size float32, label string) ui.Element {
@@ -684,7 +724,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 					a.playbackPlayer().Next()
 				}
 			})
-			if height >= 310 {
+			if height >= 164 {
 				hint := fmt.Sprintf("%d%% · %s", int(a.volume*100+0.5), l10n.T("Scroll to change"))
 				volume := ui.ButtonBase(c.Key("volume")).Size(controlWidth, button).Shrink(0).Radius(999).
 					Center().Label(l10n.T("Volume")).Description(hint).TextColor(muted)
@@ -696,16 +736,27 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 					}
 				})
 				volume.HandleInput(a.scrollVolume)
+				volume.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
 				if volume.Clicked() {
-					a.openTaskbarSettings()
+					a.openTaskbarVolume()
 				}
 			}
-			if control("settings", iconSettings, 13, l10n.T("Settings")).Clicked() {
-				a.openTaskbarSettings()
+			if mode == "timeline" && height >= 250 && control("playlist-player", iconQueue, 13, l10n.T("Playlist player")).Clicked() {
+				a.toggleTaskbarFlyout()
+			}
+			if height >= 280 {
+				gear := control("settings", iconSettings, 13, l10n.T("Settings"))
+				gear.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
+				if gear.Clicked() {
+					a.openTaskbarSettings()
+				}
 			}
 			grip := ui.Box(c.Key("taskbar-resize")).Absolute().Left(4).Right(4).Height(5).
 				Cursor(ui.CursorResizeNS).Label(l10n.T("Taskbar player width"))
 			onTop := a.settings.taskbarPositionValue() >= 50
+			if a.taskbarSizing {
+				onTop = a.taskbarResize.leading
+			}
 			if onTop {
 				grip.Top(0)
 			} else {
@@ -714,19 +765,7 @@ func (a *app) sideTaskbarView(c *ui.Context) {
 			if grip.Hovered() || a.taskbarSizing {
 				taskbarResizeMark(c, grip, ink.Alpha(0.55), false)
 			}
-			if _, dy, dragging := grip.Dragged(); dragging {
-				if onTop {
-					dy = -dy
-				}
-				if !a.taskbarSizing {
-					a.settings.TaskbarWidth = taskbarPreferredWidth(float64(height))
-				}
-				a.settings.TaskbarWidth = taskbarPreferredWidth(a.settings.TaskbarWidth + float64(dy))
-				a.taskbarSizing = true
-			} else if a.taskbarSizing {
-				a.taskbarSizing = false
-				a.changed()
-			}
+			a.resizeTaskbarGrip(grip, true, onTop)
 		})
 }
 
@@ -842,8 +881,11 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 					}
 				})
 			})
-			if info.Clicked() && !preview {
-				a.showMain()
+			if !preview {
+				info.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
+			}
+			if !preview && !a.dragTaskbarMedia(info, false) && info.Clicked() {
+				a.toggleTaskbarFlyout()
 			}
 		}
 		if mode == "timeline" {
@@ -891,12 +933,16 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		})
 		utility := ui.Row(c.Key("utility")).AlignItems(ui.Center).Gap(3).Shrink(0)
 		utility.Children(func() {
-			if !compact {
+			{
+				volumeWidth := float32(31)
+				if compact {
+					volumeWidth = 23
+				}
 				hint := fmt.Sprintf("%d%% · %s", int(a.volume*100+0.5), l10n.T("Scroll to change"))
-				volume := ui.ButtonBase(c.Key("volume")).Size(31, controlHeight).Shrink(0).Radius(999).
+				volume := ui.ButtonBase(c.Key("volume")).Size(volumeWidth, controlHeight).Shrink(0).Radius(999).
 					Center().Label(l10n.T("Volume")).Description(hint).TextColor(muted)
 				volume.Children(func() {
-					if !preview && volume.Hovered() {
+					if !compact && !preview && volume.Hovered() {
 						ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(10).FontWeight(700).SingleLine()
 					} else {
 						identityIconAt(c, volumeIcon(a.volume), 14)
@@ -904,14 +950,25 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 				})
 				if !preview {
 					volume.HandleInput(a.scrollVolume)
+					volume.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
 				}
 				if volume.Clicked() && !preview {
-					a.openTaskbarSettings()
+					a.openTaskbarVolume()
 				}
 			}
-			gear := control("settings", iconSettings, 13, 23, l10n.T("Settings"))
-			if gear.Clicked() && !preview {
-				a.openTaskbarSettings()
+			if !preview && mode == "timeline" && width >= 340 {
+				if control("playlist-player", iconQueue, 13, 23, l10n.T("Playlist player")).Clicked() {
+					a.toggleTaskbarFlyout()
+				}
+			}
+			if width >= 260 {
+				gear := control("settings", iconSettings, 13, 23, l10n.T("Settings"))
+				if !preview {
+					gear.PopoverMenu(a.taskbarMediaMenu, a.frostedContextMenu())
+				}
+				if gear.Clicked() && !preview {
+					a.openTaskbarSettings()
+				}
 			}
 		})
 		if preview {
@@ -920,6 +977,9 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		grip := ui.Box(c.Key("taskbar-resize")).Absolute().Top(4).Bottom(4).Width(6).
 			Cursor(ui.CursorResizeEW).Label(l10n.T("Taskbar player width"))
 		onLeft := a.settings.taskbarPositionValue() >= 50
+		if a.taskbarSizing {
+			onLeft = a.taskbarResize.leading
+		}
 		if onLeft {
 			grip.Left(0)
 		} else {
@@ -928,19 +988,7 @@ func (a *app) drawTaskbar(c *ui.Context, width, height float32, preview bool) {
 		if grip.Hovered() || a.taskbarSizing {
 			taskbarResizeMark(c, grip, foreground.Alpha(0.55), true)
 		}
-		if dx, _, dragging := grip.Dragged(); dragging {
-			if onLeft {
-				dx = -dx
-			}
-			if !a.taskbarSizing {
-				a.settings.TaskbarWidth = taskbarPreferredWidth(float64(width))
-			}
-			a.settings.TaskbarWidth = taskbarPreferredWidth(a.settings.TaskbarWidth + float64(dx))
-			a.taskbarSizing = true
-		} else if a.taskbarSizing {
-			a.taskbarSizing = false
-			a.changed()
-		}
+		a.resizeTaskbarGrip(grip, false, onLeft)
 	})
 }
 

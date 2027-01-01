@@ -127,7 +127,19 @@ func (a *app) requestMissingFolderStackCover(c *ui.Context, bed ui.Element, f pl
 		if pl == nil || pl.ID != uri || !validFolderPlaylist(uri) {
 			continue
 		}
-		source := pl.CoverURL
+		source := a.appearanceArt(pl.ID, pl.CoverURL)
+		if localAppearanceSource(source) {
+			if a.cachedFolderArtwork(source) == nil {
+				if bounds.W <= 0 {
+					if w > 0 && h > top+bottom {
+						c.AnimationFrame()
+					}
+					return
+				}
+				a.art.getCover(source, 320, false)
+				return
+			}
+		}
 		if source == "" {
 			continue
 		}

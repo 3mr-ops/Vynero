@@ -138,6 +138,13 @@ func (a *app) albumVisualizerScope(c *ui.Context) {
 }
 
 func (a *app) chooseVisualizer(mode string) {
+	if mode != artworkGlowMode && a.nowPlaying && (a.settings.LyricsVisualizer == artworkGlowMode || a.portraitShowing || a.portraitCompact) {
+		a.verticalPlayer.restoreRequested = true
+		a.portraitCompact = false
+	}
+	if mode == artworkGlowMode {
+		a.verticalPlayer.restoreRequested = false
+	}
 	a.settings.LyricsVisualizer = mode
 	if a.nowPlaying && mode == coverCarouselMode {
 		a.npPane = paneCarousel

@@ -90,6 +90,7 @@ type settings struct {
 	LyricsVisualizer      string                   `json:"lyricsVisualizer,omitempty"`
 	PixelDeckColor        string                   `json:"pixelDeckColor,omitempty"`
 	MiniVisible           bool                     `json:"miniVisible,omitempty"`
+	PortraitTop           bool                     `json:"portraitTop,omitempty"`
 	MiniTop               bool                     `json:"miniTop,omitempty"`
 	MiniTaskbar           bool                     `json:"miniTaskbar,omitempty"`
 	TaskbarSide           string                   `json:"taskbarSide,omitempty"`
@@ -104,6 +105,7 @@ type settings struct {
 	TaskbarTheme          string                   `json:"taskbarTheme,omitempty"`
 	TaskbarPalette        string                   `json:"taskbarPalette,omitempty"`
 	TaskbarMode           string                   `json:"taskbarMode,omitempty"`
+	TaskbarFlyoutGrid     bool                     `json:"taskbarFlyoutGrid,omitempty"`
 	TaskbarLyrics         bool                     `json:"taskbarLyrics,omitempty"`
 	TaskbarLyricsPosition *float64                 `json:"taskbarLyricsPosition,omitempty"`
 	TaskbarLyricsWidth    float64                  `json:"taskbarLyricsWidth,omitempty"`

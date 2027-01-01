@@ -135,6 +135,7 @@ func (a *app) nowPlayingLayer(c *ui.Context, open, settled bool) {
 		a.mvShown = false
 		a.backdropCache = backdropCache{}
 		a.portraitGlow = portraitGlowCache{}
+		a.verticalPlayer.art = portraitArtState{}
 		a.portraitCompact, a.portraitShowing = false, false
 		return
 	}
@@ -165,9 +166,17 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 	w, h := c.Size()
 	a.syncNoLyricsReader()
 	source := a.trackArtworkSource(tr)
-	wash := a.immersiveArtwork()
+	portraitRoute := !a.carbonFocusActive(tr) && a.portraitActive(w)
+	wash := a.immersiveArtwork() && !portraitRoute
 	var art, shown *artwork
-	if wash {
+	if portraitRoute {
+		a.artworkWash = artworkWashState{}
+		art = a.portraitNowPlayingCover(source, artPixels(w, c.PixelScale()))
+		shown = a.verticalPlayer.art.present(c, tr, source, art, a.accountGen)
+		art = shown
+		a.npArt, a.npArtSource = shown, a.verticalPlayer.art.source
+	} else if wash {
+		a.verticalPlayer.art = portraitArtState{}
 		resolved := a.washArtworkResolved(tr)
 		if resolved {
 			art = a.nowPlayingCover(source)
@@ -178,6 +187,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 		art = shown
 		a.npArt, a.npArtSource = shown, a.artworkWash.source
 	} else {
+		a.verticalPlayer.art = portraitArtState{}
 		a.artworkWash = artworkWashState{}
 		if a.jewelCaseActive(w, h) {
 			art = a.jewelNowPlayingCover(c, tr, w, h, false)
@@ -239,7 +249,7 @@ func (a *app) nowPlayingView(c *ui.Context, mayOmitBase bool) {
 			return
 		}
 		a.carbonScreenArtwork = carbonScreenArt{}
-		portrait := a.portraitActive(w)
+		portrait := portraitRoute
 		if a.portraitShowing != portrait {
 			a.portraitShowing = portrait
 			a.lyricAt = -2
@@ -1186,7 +1196,10 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		}
 	}
 	if a.portraitShowing {
-		lyricSize, translationSize, activeAnchor = min(29, max(21, width*.064)), min(16, max(13, width*.035)), .16
+		lyricSize, translationSize, activeAnchor = min(36, max(28, width*.084)), min(18, max(14, width*.042)), .10
+		if a.verticalPlayer.landscape {
+			lyricSize, translationSize, activeAnchor = min(54, max(42, width*.028)), min(25, max(18, width*.012)), .30
+		}
 	}
 	if a.npPane == paneLyrics && a.lyricsVisualizerMode() == "artwork-wash" && !tr.Episode {
 		lyricSize += min(4, 2+max(0, width-800)*.003)
@@ -1201,6 +1214,15 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		factor := lyricTextScale(a.settings.LyricsTextSize)
 		lyricSize *= factor
 		translationSize = max(12, translationSize*factor)
+		if a.portraitShowing {
+			// Preserve the global size choice, but keep the compact reader legible.
+			lyricSize = max(24, lyricSize)
+			translationSize = max(13, translationSize)
+			if a.verticalPlayer.landscape {
+				lyricSize = max(40, lyricSize)
+				translationSize = max(16, translationSize)
+			}
+		}
 	}
 	gap, rest := a.instrumentalGap(c, lines, loaded)
 	plainSource := lines[0].Unsynced
@@ -1212,8 +1234,12 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 			a.lyricTrack, a.lyricAt = tr.ID, -2
 			a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
 		}
-		ui.Scroll(c.Key("plain-lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, 24, 0).Children(func() {
-			ui.Column(c).FillWidth().Gap(16).Padding(10, 12).Children(func() {
+		plainScrollInset, plainGutter := float32(8), float32(12)
+		if a.portraitShowing {
+			plainScrollInset, plainGutter = 0, portraitReaderInset
+		}
+		ui.Scroll(c.Key("plain-lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, plainScrollInset, 24, 0).Children(func() {
+			ui.Column(c).FillWidth().Gap(16).Padding(10, plainGutter).Children(func() {
 				for _, line := range lines {
 					a.lyricText(c, line.Text).Direction(lyricDirection(line.Text)).FillWidth().TextAlign(ui.Start).FontSize(lyricSize).FontWeight(800).LineHeight(1.25).TextColor(white.Alpha(0.85))
 					if line.Translation != "" {
@@ -1244,12 +1270,20 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 	lag := a.lyricGlide.step(c, &a.lyricScroll)
 	richSong := focused || jewel
 
-	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
+	scrollInset := float32(8)
+	if a.portraitShowing {
+		scrollInset = 0
+	}
+	scroll := ui.Scroll(c.Key("lyrics")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, scrollInset, h*0.5, 0)
 	// Long lyrics, as an episode's transcript, thousands of lines, are built
 	// only about what shows, and the lines above and below make room as
 	// tall as they are (lyricRows).
 	lo, hi := 0, len(lines)
 	var rows *lyricRows
+	landscapeLead := float32(0)
+	if a.portraitShowing && a.verticalPlayer.landscape {
+		landscapeLead = h * .30
+	}
 	box := scroll.Bounds()
 	if len(lines) > lyricsAll {
 		rows = &a.lyricRows
@@ -1258,7 +1292,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		if view <= 0 {
 			view = h
 		}
-		shown := a.lyricScroll.Y + lag
+		shown := a.lyricScroll.Y + lag - landscapeLead
 		lo, hi = rows.span(shown-view, shown+2*view)
 	}
 	var active ui.Element
@@ -1266,7 +1300,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 	// The lines, held back by how far the glide to the line sung has still
 	// to go (lyricGlide).
 	scroll.Children(func() {
-		ui.Column(c).FillWidth().Gap(lyricGap).Translate(0, -lag).Children(func() {
+		ui.Column(c).FillWidth().Gap(lyricGap).Padding(landscapeLead, 0, 0, 0).Translate(0, -lag).Children(func() {
 			if lo > 0 {
 				ui.Box(c.Key("above")).Height(rows.top(lo) - lyricGap)
 			}
@@ -1280,7 +1314,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				// well; its old 12-DIP row gutter visibly cut off the glow.
 				// This is only an ink gutter, not a change to the animation.
 				inkGutter := float32(12)
-				if richSong {
+				if richSong || a.portraitShowing {
 					inkGutter = 28
 				}
 				line := ui.ButtonBase(c.Key(i)).Column().FillWidth().AlignItems(ui.Start).Padding(10, inkGutter).Radius(12).Gap(6).FocusRing(false).Label(l.Text)
@@ -1300,10 +1334,18 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				if richSong && (i == cur-1 || i == cur+1) {
 					alpha = 0.46
 				}
+				if a.portraitShowing {
+					// Upcoming lyrics remain readable in the narrow viewport. Focused
+					// spans retain their original per-word ink, scaling and timing.
+					alpha = portraitLyricAlpha(i, cur)
+				}
 				if on {
 					alpha = 1
 				} else if line.Hovered() {
 					alpha = 0.55
+					if a.portraitShowing {
+						alpha = max(portraitLyricAlpha(i, cur), alpha)
+					}
 				}
 				if focusReveal && i > cur {
 					// Waiting spans already have 46% ink. Normalize the
@@ -1467,7 +1509,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 				return // not laid out yet: the next frame scrolls
 			}
 			if cur >= 0 {
-				target = rows.top(cur) - box.H*activeAnchor
+				target = landscapeLead + rows.top(cur) - box.H*activeAnchor
 			}
 		} else if active.Valid() {
 			// Where the glide is going, without where it still is.
@@ -1483,7 +1525,7 @@ func (a *app) lyricsPaneSized(c *ui.Context, tr *spotify.Track, h float32, folio
 		// Measured lines above cur can differ from their guessed height
 		// (e.g. under Windows font metrics or wrapped text): adjust the
 		// glide target while the listener has not scrolled away.
-		target := min(max(0, rows.top(cur)-box.H*activeAnchor), a.lyricScroll.MaxY)
+		target := min(max(0, landscapeLead+rows.top(cur)-box.H*activeAnchor), a.lyricScroll.MaxY)
 		if math.Abs(float64(target-a.lyricGlide.target)) > 0.5 {
 			a.lyricGlide.to(c, &a.lyricScroll, target)
 		}

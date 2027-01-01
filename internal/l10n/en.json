@@ -1,4 +1,13 @@
 {
+  "Playlist layout": "Playlist layout",
+  "Playlist player": "Playlist player",
+  "Open Vynero": "Open Vynero",
+  "Change cover in Vynero": "Change cover in Vynero",
+  "Change cover in Spotify": "Change cover in Spotify",
+  "Refresh cover from Spotify": "Refresh cover from Spotify",
+  "Refreshing your Spotify playlists.": "Refreshing your Spotify playlists.",
+  "In Spotify, click your playlist image, choose a photo and save. Vynero refreshes the Spotify cover when you return.": "In Spotify, click your playlist image, choose a photo and save. Vynero refreshes the Spotify cover when you return.",
+  "Your local cover stays visible until you select Use original picture in Vynero.": "Your local cover stays visible until you select Use original picture in Vynero.",
   "Theme colors follows the app theme. Cover art colors follows the current artwork. Dark uses a plain dark background.": "Theme colors follows the app theme. Cover art colors follows the current artwork. Dark uses a plain dark background.",
   "Lyrics background color": "Lyrics background color",
   "Choose any color. Light colors are shaded for readable lyrics.": "Choose any color. Light colors are shaded for readable lyrics.",

@@ -217,7 +217,7 @@ func (a *app) taskbarSettingsPage(c *ui.Context, p palette) {
 			LinearGradient(ui.LinearGradient{Angle: 145, From: p.bg.Mix(p.text, 0.08), To: p.bg, Oklab: true}).
 			Children(func() {
 				ui.Text(c, l10n.T("Taskbar preview")).FontSize(12).FontWeight(650).TextColor(p.text).AlignSelf(ui.Center)
-				a.drawTaskbar(c.Key("taskbar-preview"), width, 40, true)
+				a.drawTaskbar(c.Key("taskbar-preview"), width, 36, true)
 			})
 	}
 	if lyricsPage {

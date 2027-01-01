@@ -1149,6 +1149,19 @@ func (w *Window) IsFocused() bool { return get(w, platform.Window.IsFocused) }
 // square.
 func (w *Window) CornerRadius() float64 { return get(w, platform.Window.CornerRadius) }
 
+// SetCaptionReveal limits the hidden title bar's native window-control
+// glyphs to pointer/focus reveal. The native controls remain hit-testable
+// and reveal themselves when pointed at, preserving Windows snap layouts
+// and system keyboard shortcuts. Set hoverOnly false to restore their normal
+// appearance; backends without this capability leave their controls unchanged.
+func (w *Window) SetCaptionReveal(hoverOnly, reveal bool) {
+	w.do(func(n platform.Window) {
+		if c, ok := n.(interface{ SetCaptionReveal(bool, bool) }); ok {
+			c.SetCaptionReveal(hoverOnly, reveal)
+		}
+	})
+}
+
 // Minimize minimizes the window.
 func (w *Window) Minimize() { w.do(platform.Window.Minimize) }
 

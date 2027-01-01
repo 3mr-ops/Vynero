@@ -90,3 +90,26 @@ func TestArtworkBudgetReusesBackdropForPlainRequest(t *testing.T) {
 		t.Fatal("shared rendition must not consume duplicate memory")
 	}
 }
+
+func TestArtworkColdCacheTrimsOnlyAbandonedCovers(t *testing.T) {
+	now := time.Unix(1e9, 0)
+	c := newArtCache(func(func()) {})
+	c.now = func() time.Time { return now }
+	c.swept = now
+	for i := 0; i < 20; i++ {
+		c.store(fmt.Sprint(i), &artwork{bmp: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 640, 640))), used: now})
+	}
+	if c.chargedBytes <= 48<<20 {
+		t.Fatal("fixture did not fill cache")
+	}
+	now = now.Add(2 * time.Minute)
+	c.cached("0")
+	c.cached("1")
+	c.sweep(now)
+	if c.chargedBytes > 48<<20 || c.art["0"] == nil || c.art["1"] == nil {
+		t.Fatalf("cold trim retained too much or lost visible covers: %d bytes", c.chargedBytes)
+	}
+	if len(c.art) >= 20 || len(c.art) != len(c.charges) {
+		t.Fatal("cold trim accounting invalid")
+	}
+}

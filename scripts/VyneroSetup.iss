@@ -1,5 +1,5 @@
 #ifndef SpotVersion
-  #define SpotVersion "1.3.20"
+  #define SpotVersion "1.3.21"
 #endif
 #ifndef SpotPayload
   #define SpotPayload "..\dist\windows-x64"

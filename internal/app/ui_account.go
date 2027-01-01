@@ -678,6 +678,7 @@ func (a *app) receiveMine(uid string, gen int, lib *spotify.Library, err error) 
 		return
 	}
 	if lib != nil {
+		a.syncOwnedPlaylistCovers(uid, lib.Made)
 		a.setLibraryMine(lib.Made)
 		a.setLibrarySaved(lib.Saved)
 		a.followed, a.libraryAdded = lib.Artists, lib.AddedAt

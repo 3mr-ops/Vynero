@@ -300,6 +300,10 @@ type app struct {
 	mini                  *mygo.Window
 	miniPage              int
 	miniExpanded          bool
+	taskbarFlyout         taskbarFlyoutState
+	taskbarMediaDrag      bool
+	taskbarPlacementDirty string
+	taskbarSnapEpoch      uint64
 	taskbarWidget         *mygo.Window
 	taskbarLyricsPaint    taskbarPhraseCache
 	taskbarLyricsPreview  time.Time
@@ -310,6 +314,7 @@ type app struct {
 	taskbarLyricsStatus   string
 	taskbarRegionRadius   uintptr
 	taskbarSizing         bool
+	taskbarResize         taskbarResizeState
 	taskbarScrub          scrubState
 	taskbarColorOpen      bool
 	taskbarRefreshTimer   *time.Timer
@@ -465,6 +470,9 @@ func (a *app) redraw() {
 	if a.taskbarWidget != nil {
 		a.taskbarWidget.Invalidate()
 	}
+	if a.taskbarFlyout.win != nil {
+		a.taskbarFlyout.win.Invalidate()
+	}
 	if a.taskbarLyricsWindow != nil {
 		a.taskbarLyricsWindow.Invalidate()
 	}
@@ -495,6 +503,7 @@ func (a *app) showMain() {
 		if a.win.IsMinimized() {
 			a.win.Restore()
 		}
+		a.fitMainWindow(!a.nowPlaying)
 		a.win.Focus()
 	}
 }
@@ -573,7 +582,9 @@ func (a *app) syncVolumeBeforeQuit() {
 // WebView allocations are outside the Go runtime. The ordinary GOGC
 // growth heuristic still collects smaller heaps before the limit, and
 // an explicitly set GOMEMLIMIT always takes precedence.
-const desktopMemoryLimit = 512 << 20
+// 256 MiB leaves headroom over the measured 152 MiB synthetic live heap.
+// This is still a soft runtime target, not a cap on WebView2 or native GPU RAM.
+const desktopMemoryLimit = 256 << 20
 
 func configureDesktopMemoryLimit() {
 	if os.Getenv("GOMEMLIMIT") == "" {
@@ -710,6 +721,7 @@ func Run(translationAssets fs.FS) error {
 			Content:              ui.View(a.view),
 		})
 		a.watchLyricsWindow(a.win)
+		a.fitMainWindow(true)
 		a.win.OnHide(a.suspendMainPlaybackVisuals)
 		a.win.OnMinimize(a.suspendMainPlaybackVisuals)
 		// Fullscreen is an explicit action for the current session.
@@ -793,6 +805,11 @@ func Run(translationAssets fs.FS) error {
 	})
 	sleepWakeOff := mygo.Power.OnResume(a.sleepTimerResume)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		if a.win != nil && a.verticalPlayer.before.Width > 0 && !a.win.IsFullScreen() {
+			a.win.SetMinimumSize(mainWindowMinWidth, mainWindowMinHeight)
+			a.verticalPlayer.sync(a.win, false)
+			a.fitMainWindow(true)
+		}
 		a.quitting = true
 		if a.taskbarRefreshTimer != nil {
 			a.taskbarRefreshTimer.Stop()

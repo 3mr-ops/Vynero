@@ -33,7 +33,7 @@ func TestTaskbarWidgetSidePlacement(t *testing.T) {
 		}
 	}
 	f, side, ok := taskbarWidgetFrame(taskbarRect{0, 1032, 1920, 1080}, 96, 368, 50)
-	if !ok || side || f != (taskbarRect{776, 1036, 1144, 1082}) {
+	if !ok || side || f != (taskbarRect{776, 1038, 1144, 1074}) {
 		t.Fatalf("bottom placement changed: %v (side=%t, ok=%t)", f, side, ok)
 	}
 }

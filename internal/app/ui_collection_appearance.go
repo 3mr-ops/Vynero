@@ -27,11 +27,18 @@ type appearanceEditor struct {
 }
 
 func (a *app) canCustomize(uri string) bool {
+	if strings.HasPrefix(uri, "spotify:playlist:") {
+		pl := a.playlists[uri]
+		if pl == nil {
+			pl = a.editable(uri)
+		}
+		return a.ownedSpotifyPlaylistURL(pl) != ""
+	}
 	return validAppearanceURI(uri) && a.playlistFolderAccount() != ""
 }
 func (a *app) beginAppearance(uri, name string) {
 	k := appearanceKey(a.playlistFolderAccount(), uri)
-	if k == "" {
+	if k == "" || !a.canCustomize(uri) {
 		return
 	}
 	o := a.appearanceFor(uri)
@@ -51,7 +58,7 @@ func (a *app) finishAppearance(d *appearanceEditor) {
 	if !d.open || d.choosing || d != a.appearanceEditor {
 		return
 	}
-	if d.key != appearanceKey(a.playlistFolderAccount(), d.uri) {
+	if d.key != appearanceKey(a.playlistFolderAccount(), d.uri) || !a.canCustomize(d.uri) {
 		d.open = false
 		return
 	}
@@ -182,7 +189,12 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 		if a.y2kActive() {
 			a.y2kWindow(c, panel, p.identity.raised)
 		}
-		ui.Text(c, l10n.T("Customize appearance")).Role(ui.RoleHeading).Level(2).FontSize(18).FontWeight(700)
+		isPlaylist := strings.HasPrefix(d.uri, "spotify:playlist:")
+		heading := "Customize appearance"
+		if isPlaylist {
+			heading = "Change cover in Vynero"
+		}
+		ui.Text(c, l10n.T(heading)).Role(ui.RoleHeading).Level(2).FontSize(18).FontWeight(700)
 		ui.Text(c, l10n.T("Only on this device. Spotify’s artwork and titles stay unchanged.")).FontSize(13).TextColor(p.muted)
 		button := func(key, label string, primary, disabled bool) bool {
 			fill, fg := p.hover.Over(p.bg), p.text
@@ -209,10 +221,12 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 				a.artistCompositionEditor(c.Key("artist-composition-editor"), d, button)
 				return
 			}
-			caption := ui.Text(c, l10n.T("Display title")).FontSize(13).FontWeight(650)
-			in := ui.TextInput(c.Key("display-title"), &d.title).LabelledBy(caption).Placeholder(d.original).FillWidth().AutoFocus()
-			if in.Submitted() {
-				a.finishAppearance(d)
+			if !isPlaylist {
+				caption := ui.Text(c, l10n.T("Display title")).FontSize(13).FontWeight(650)
+				in := ui.TextInput(c.Key("display-title"), &d.title).LabelledBy(caption).Placeholder(d.original).FillWidth().AutoFocus()
+				if in.Submitted() {
+					a.finishAppearance(d)
+				}
 			}
 			thumb := d.thumb
 			if thumb == nil && d.picture != "" && a.art != nil {
@@ -234,36 +248,38 @@ func (a *app) collectionAppearanceDialog(c *ui.Context) {
 					d.problem = ""
 				}
 			}
-			ui.Text(c, l10n.T("Title image")).FontSize(13).FontWeight(650)
-			logo := d.wordmarkThumb
-			if logo == nil && d.wordmark != "" && a.art != nil {
-				a.art.appearanceDir = appearanceDir(a.settings.path)
-				logo = bitmap(a.art.appearanceWordmark(appearanceWordmarkPrefix + d.wordmark))
-			}
-			if logo != nil {
-				// Picker preview alternates light and dark surfaces side by side so
-				// black and white transparent artwork are both discernible.
-				ui.Row(c.Key("wordmark-previews")).FillWidth().Gap(4).Children(func() {
-					for i, surface := range []ui.Color{ui.RGB(246, 246, 246), ui.RGB(24, 24, 24)} {
-						ui.Box(c.Key(i)).Height(50).Grow(1).Basis(0).MinWidth(0).Radius(6).Padding(6).Background(surface).Children(func() {
-							ui.Image(c, logo).FillWidth().FillHeight().Fit(ui.Contain).PassThrough()
-						})
-					}
-				})
-			}
-			if button("wordmark", "Choose title image (PNG)", false, d.choosing) {
-				a.chooseAppearanceWordmark(d)
-			}
-			if len(d.wordmarkPicked) > 0 || d.wordmark != "" {
-				if button("original-wordmark", "Use text title", false, d.choosing) {
-					d.wordmark = ""
-					d.titleLayout = artistPlacement{}
-					d.wordmarkPicked = nil
-					d.wordmarkThumb = nil
-					d.problem = ""
+			if !isPlaylist {
+				ui.Text(c, l10n.T("Title image")).FontSize(13).FontWeight(650)
+				logo := d.wordmarkThumb
+				if logo == nil && d.wordmark != "" && a.art != nil {
+					a.art.appearanceDir = appearanceDir(a.settings.path)
+					logo = bitmap(a.art.appearanceWordmark(appearanceWordmarkPrefix + d.wordmark))
 				}
+				if logo != nil {
+					// Picker preview alternates light and dark surfaces side by side so
+					// black and white transparent artwork are both discernible.
+					ui.Row(c.Key("wordmark-previews")).FillWidth().Gap(4).Children(func() {
+						for i, surface := range []ui.Color{ui.RGB(246, 246, 246), ui.RGB(24, 24, 24)} {
+							ui.Box(c.Key(i)).Height(50).Grow(1).Basis(0).MinWidth(0).Radius(6).Padding(6).Background(surface).Children(func() {
+								ui.Image(c, logo).FillWidth().FillHeight().Fit(ui.Contain).PassThrough()
+							})
+						}
+					})
+				}
+				if button("wordmark", "Choose title image (PNG)", false, d.choosing) {
+					a.chooseAppearanceWordmark(d)
+				}
+				if len(d.wordmarkPicked) > 0 || d.wordmark != "" {
+					if button("original-wordmark", "Use text title", false, d.choosing) {
+						d.wordmark = ""
+						d.titleLayout = artistPlacement{}
+						d.wordmarkPicked = nil
+						d.wordmarkThumb = nil
+						d.problem = ""
+					}
+				}
+				ui.Text(c, l10n.T("Your display title is still used for navigation and accessibility.")).FontSize(12).TextColor(p.muted)
 			}
-			ui.Text(c, l10n.T("Your display title is still used for navigation and accessibility.")).FontSize(12).TextColor(p.muted)
 			if d.title != "" || d.picture != "" || len(d.picked) > 0 || d.wordmark != "" || len(d.wordmarkPicked) > 0 {
 				if button("reset", "Reset to original", false, d.choosing) {
 					d.title = ""

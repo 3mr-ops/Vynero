@@ -3,7 +3,9 @@ package app
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"vinyl/internal/l10n"
@@ -127,5 +129,96 @@ func TestPlaylistAccessFromSidebar(t *testing.T) {
 	}
 	if v.ChooseMenuItem(l10n.T("Manage public/private in Spotify…")) == nil || v.ChooseMenuItem(l10n.T("Invite collaborators in Spotify…")) == nil || len(opened) != 1 {
 		t.Fatal("followed playlist allowed owner action")
+	}
+}
+
+func TestOwnedPlaylistCoverActions(t *testing.T) {
+	for _, lang := range []string{"en", "ar"} {
+		t.Run(lang, func(t *testing.T) {
+			testLanguage(t, lang)
+			a := editTestApp()
+			a.settings.path = appearanceTestPath(t)
+			pl := &spotify.Playlist{ID: sampleAccessPlaylist, Name: "Example mix", Owner: a.profile.UserID, CoverURL: "fixture:original", Tracks: []spotify.Track{{ID: "fixture", Name: "Track"}}}
+			a.setCachedPlaylist(pl.ID, pl)
+			a.setLibraryMine([]spotify.Playlist{*pl})
+			a.route = route{page: pagePlaylist, playlist: pl.ID}
+			var opened []string
+			old := openPlaylistAccess
+			t.Cleanup(func() { openPlaylistAccess = old })
+			openPlaylistAccess = func(link string) error { opened = append(opened, link); return nil }
+			view := ui.NewTester(func(c *ui.Context) { a.playlistActions(c, pl, nil) }, 1280, 260)
+			if lang == "ar" {
+				view.SetDirection(ui.RightToLeft)
+			}
+			chooseAlbumItem(t, view, l10n.T("Change cover in Spotify"))
+			if !slices.Equal(opened, []string{pl.URL()}) || a.appearanceEditor != nil {
+				t.Fatal("wrong Spotify cover handoff")
+			}
+			chooseAlbumItem(t, view, l10n.T("Change cover in Vynero"))
+			d := a.appearanceEditor
+			if d == nil || !d.open || d.uri != pl.ID {
+				t.Fatal("local cover editor not opened")
+			}
+			b, err := normalizeChosenPicture(appearanceTestImage(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldPick := requestAppearancePicture
+			t.Cleanup(func() { requestAppearancePicture = oldPick })
+			requestAppearancePicture = func(_ *app, got func([]byte, *ui.Bitmap, error)) {
+				thumb, _, err := decodeArt(b, 160)
+				got(b, thumb, err)
+			}
+			dialog := ui.NewTester(func(c *ui.Context) { a.collectionAppearanceDialog(c) }, 900, 600)
+			if lang == "ar" {
+				dialog.SetDirection(ui.RightToLeft)
+			}
+			dialog.SetPreferences(ui.Preferences{ReduceMotion: true})
+			dialog.Frame()
+			dialog.Advance(300 * time.Millisecond)
+			dialog.Frame()
+			click := func(name string) {
+				t.Helper()
+				n, ok := dialog.AccessByRole(ui.RoleButton, l10n.T(name))
+				if !ok {
+					t.Fatalf("missing dialog button %q", name)
+				}
+				dialog.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+				dialog.Frame()
+			}
+			click("Choose picture")
+			if d.thumb == nil {
+				t.Fatal("no local preview")
+			}
+			click("Save [2]")
+			custom := a.appearanceArt(pl.ID, pl.CoverURL)
+			if !strings.HasPrefix(custom, appearancePrefix) || pl.CoverURL != "fixture:original" || len(opened) != 1 {
+				t.Fatal("local cover modified provider or was not saved")
+			}
+			index, err := readAppearanceIndex(appearanceDir(a.settings.path))
+			if err != nil || index[d.key].Picture == "" {
+				t.Fatal("cover was not persisted", err)
+			}
+			updated := *pl
+			updated.CoverURL = "fixture:new-provider-cover"
+			a.mineGen = 5
+			a.mineLoading = true
+			a.receiveMine(a.profile.UserID, 5, &spotify.Library{Made: []spotify.Playlist{updated}}, nil)
+			if pl.CoverURL != updated.CoverURL || len(pl.Tracks) != 1 || a.appearanceArt(pl.ID, pl.CoverURL) != custom {
+				t.Fatal("provider sync did not preserve local override and tracks")
+			}
+			a.beginAppearance(pl.ID, pl.Name)
+			a.appearanceEditor.picture = ""
+			a.finishAppearance(a.appearanceEditor)
+			if a.appearanceArt(pl.ID, pl.CoverURL) != updated.CoverURL {
+				t.Fatal("reset did not show latest provider cover")
+			}
+			pl.Owner = "other-user"
+			a.setLibraryMine(nil)
+			a.appearanceEditor = nil
+			if a.canCustomize(pl.ID) {
+				t.Fatal("non-owner allowed to customize")
+			}
+		})
 	}
 }

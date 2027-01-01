@@ -75,6 +75,9 @@ func (a *app) folderFrontInView(c *ui.Context, f playlistFolder) bool {
 
 func (a *app) folderFrontArtwork(c *ui.Context, tile ui.Element, f playlistFolder, front folderStackFront, pl *spotify.Playlist) *ui.Bitmap {
 	base := bitmap(front.art)
+	if pl != nil && localAppearanceSource(a.appearanceArt(pl.ID, pl.CoverURL)) {
+		return nil // the stack already uses the local image
+	}
 	if a.homeLayout.preview || a.materialCompanion.cacheOnly {
 		if base != nil && a.art != nil && pl != nil && pl.ID == front.uri {
 			for _, tier := range [...]int{320, 256, 160} {

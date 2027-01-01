@@ -13,6 +13,17 @@ import (
 	"vinyl/internal/spotify"
 )
 
+type taskbarFlyoutState struct {
+	win                                     *mygo.Window
+	account, selection                      string
+	playlistRows, trackRows, addRows        ui.ListState
+	loading, failed                         string
+	generation                              uint64
+	adding, options, volume, opened, hiding bool
+	progress                                taskbarPlaylistProgress
+	scrub                                   scrubState
+}
+
 const (
 	miniNow = iota
 	miniLyrics
@@ -483,10 +494,20 @@ func (a *app) taskbarPlacementSettings(c *ui.Context, pal palette) {
 					slider.Step(control.step)
 				}
 				if slider.Changed() {
+					a.taskbarSnapEpoch++
 					if control.value == &position {
 						s.TaskbarFullPosition = &position
 					}
-					a.changed()
+					a.syncTaskbarWidget()
+					if slider.Pressed() {
+						a.taskbarPlacementDirty = control.label
+					} else {
+						s.save()
+					}
+				}
+				if a.taskbarPlacementDirty == control.label && !slider.Pressed() {
+					a.taskbarPlacementDirty = ""
+					s.save()
 				}
 				if control.value == &position {
 					center := l10n.T("Center taskbar player")

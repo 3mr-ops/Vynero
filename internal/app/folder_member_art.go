@@ -40,6 +40,24 @@ func folderCoverVisible(r ui.Rect, w, h, top, bottom float32) bool {
 // The detail grid has a measured viewport and a small page of members with
 // real matching playlist metadata. Its larger tiles use their own tier sizes.
 func (a *app) folderMemberArtwork(c *ui.Context, cover ui.Element, id int, owner, uri string, pl *spotify.Playlist) *ui.Bitmap {
+	if pl != nil && a.art != nil {
+		source := a.appearanceArt(pl.ID, pl.CoverURL)
+		if localAppearanceSource(source) {
+			cached := a.cachedFolderCover(source)
+			if cached != nil || c.WindowHidden() || a.nowPlaying || !a.folderMemberAvailable(owner, id, uri) {
+				return cached
+			}
+			b := cover.Bounds()
+			w, h := c.Size()
+			top, bottom := a.insets(c)
+			if b.W <= 0 {
+				c.AnimationFrame()
+			} else if folderCoverVisible(b, w, h, top, bottom) {
+				return bitmap(a.art.getCover(source, 640, false))
+			}
+			return cached
+		}
+	}
 	thumbnail := a.folderCoverBitmap(pl)
 	if a.art == nil || pl == nil || pl.ID != uri || !validFolderPlaylist(uri) || a.nowPlaying ||
 		c.WindowHidden() || !a.folderMemberAvailable(owner, id, uri) {

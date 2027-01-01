@@ -21,8 +21,8 @@ import (
 // CPU/cycles rather than asserting unstable timing thresholds.
 func TestDesktopHeapPressure(t *testing.T) {
 	limitMiB, err := strconv.Atoi(os.Getenv("VYNERO_HEAP_PRESSURE_BENCH"))
-	if testing.Short() || err != nil || limitMiB != 64 && limitMiB != 512 {
-		t.Skip("run this isolated fixture in fresh test processes with VYNERO_HEAP_PRESSURE_BENCH=64 or 512")
+	if testing.Short() || err != nil || limitMiB != 64 && limitMiB != 256 && limitMiB != 512 {
+		t.Skip("run this isolated fixture in fresh test processes with VYNERO_HEAP_PRESSURE_BENCH=64, 256, or 512")
 	}
 	limit := int64(limitMiB) << 20
 	previousLimit := debug.SetMemoryLimit(512 << 20)

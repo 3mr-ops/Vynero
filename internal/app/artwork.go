@@ -37,10 +37,11 @@ type artwork struct {
 	failed           bool
 	// Remote failures have a finite, paced retry window. Local imports
 	// remain invalid until the user replaces or resets them.
-	retryAt        time.Time
-	failureCount   int
-	highResolution bool
-	used           time.Time // when it was last asked for
+	retryAt             time.Time
+	failureCount        int
+	highResolution      bool
+	recoverableOriginal bool
+	used                time.Time // when it was last asked for
 }
 
 // artCache loads covers on goroutines and keeps them while they show, and
@@ -62,6 +63,7 @@ type artCache struct {
 	post              func(func())
 	now               func() time.Time
 	original          activeOriginalArt
+	portraitQuick     portraitArtQuick
 	folderCoverLoader coverArtworkLoader
 	folderStackLoader coverArtworkLoader
 	swept             time.Time
@@ -101,6 +103,26 @@ func (c *artCache) sweep(now time.Time) {
 	for key, a := range c.art {
 		if now.Sub(a.used) > artKeep {
 			c.drop(key)
+		}
+	}
+	// Keep the full cache allowance for active browsing; when it is full of
+	// artwork from abandoned pages, reduce its cold tail without touching
+	// actual visible thumbnails or recently visited collections. No per-frame
+	// sorting: this runs only on the ordinary minute sweep.
+	const coldBudget = 48 << 20
+	if c.chargedBytes > coldBudget {
+		keys := make([]string, 0, len(c.art))
+		for k, a := range c.art {
+			if now.Sub(a.used) > 90*time.Second {
+				keys = append(keys, k)
+			}
+		}
+		sort.Slice(keys, func(i, j int) bool { return c.art[keys[i]].used.Before(c.art[keys[j]].used) })
+		for _, k := range keys {
+			if c.chargedBytes <= coldBudget {
+				break
+			}
+			c.drop(k)
 		}
 	}
 }

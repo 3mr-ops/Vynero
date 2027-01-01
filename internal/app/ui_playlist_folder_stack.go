@@ -168,7 +168,11 @@ func (a *app) folderCoverBitmap(pl *spotify.Playlist) *ui.Bitmap {
 	if pl == nil {
 		return nil
 	}
-	return a.cachedFolderCover(pl.CoverURL)
+	source := a.appearanceArt(pl.ID, pl.CoverURL)
+	if a.art != nil && localAppearanceSource(source) {
+		return bitmap(a.art.getCover(source, 640, false))
+	}
+	return a.cachedFolderCover(source)
 }
 
 // The selected member leads when its real art is available. The visible
@@ -190,7 +194,8 @@ func (a *app) folderGalleryStack(f playlistFolder, known map[string]*spotify.Pla
 		if deviceFolderID(uri) != "" {
 			art = a.deviceFolderArt(uri, 128, false)
 		} else if pl := known[uri]; pl != nil {
-			art = a.cachedFolderArtwork(pl.CoverURL)
+			source := a.appearanceArt(pl.ID, pl.CoverURL)
+			art = a.cachedFolderArtwork(source)
 		}
 		if bmp := bitmap(art); bmp != nil && !slices.Contains(covers[:n], bmp) {
 			if n == 0 {

@@ -765,21 +765,18 @@ func (a *app) playerBar(c *ui.Context) {
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
 
-		// Controls over the progress.
-		const seekOverlap = 4
-		seekTop := float32(-seekOverlap)
+		// Keep the two interactive rows separate instead of overlapping the
+		// seek rail with framed transport keys (especially wide Pixel Deck).
+		// The top offset compensates only the added space, preserving the
+		// existing transport center without changing the 84-DIP dock height.
+		const previousSeekOverlap = 4
+		seekTop := float32(5)
 		transport := a.tour.anchor(tourTransport, ui.Column(c).Basis(transportWidth).MinWidth(minTransport).Shrink(1).Gap(0).AlignItems(ui.Stretch))
 		if blackoutDock || a.chromeActive() {
+			// These skins already have clear separation and their own balance.
 			seekTop = 7
-		} else if materialDock {
-			seekTop = 2
-		} else if pixelDock && compact {
-			seekTop = 0
-		}
-		if seekTop >= 0 && !blackoutDock && !a.chromeActive() {
-			// Framed keys need separation from their rail. Offset the added
-			// height so the real transport targets stay centered in place.
-			transport.MarginTop(seekOverlap + seekTop)
+		} else {
+			transport.MarginTop(previousSeekOverlap + seekTop)
 		}
 		transport.Children(func() {
 			labelInk, rail := p.faint, p.press

@@ -44,7 +44,7 @@ type appearanceIndex map[string]collectionAppearance
 func validAppearanceURI(uri string) bool {
 	rest, ok := strings.CutPrefix(uri, "spotify:")
 	kind, id, ok2 := strings.Cut(rest, ":")
-	if !ok || !ok2 || (kind != "artist" && kind != "album") || len(id) == 0 || len(id) > 64 {
+	if !ok || !ok2 || (kind != "artist" && kind != "album" && kind != "playlist") || len(id) == 0 || len(id) > 64 || (kind == "playlist" && len(id) != 22) {
 		return false
 	}
 	for _, r := range id {

@@ -90,8 +90,8 @@ func TestVerticalPlayerTransportContrastOnDifferentCovers(t *testing.T) {
 				view.Advance(time.Second)
 				if kind == "bright" {
 					r, g, b, _ := view.Image().At(x, y).RGBA()
-					if portraitTestLuma(float64(r)/65535, float64(g)/65535, float64(b)/65535) < .75 {
-						t.Error("hover shading stayed over the artwork after the controls hid")
+					if 1.05/(portraitTestLuma(float64(r)/65535, float64(g)/65535, float64(b)/65535)+.05) < 4.5 {
+						t.Error("persistent metadata lost readable contrast with pointer away")
 					}
 				}
 				if view.FramePending() {

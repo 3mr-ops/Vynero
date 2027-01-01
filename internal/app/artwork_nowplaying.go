@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ type activeOriginalArt struct {
 	generation        uint64
 	cancel            context.CancelFunc
 	retry             *time.Timer
+	releaseCPU        *time.Timer
 	loading, finished bool
 	attempts          int
 }
@@ -45,6 +47,10 @@ func (c *artCache) nowPlayingOriginal(source string) *artwork {
 		if current.retry != nil {
 			current.retry.Stop()
 			current.retry = nil
+		}
+		if current.releaseCPU != nil {
+			current.releaseCPU.Stop()
+			current.releaseCPU = nil
 		}
 		current.generation++
 		current.source, current.cover, current.finished, current.attempts = source, nil, false, 0
@@ -88,6 +94,18 @@ func (c *artCache) loadNowPlayingOriginal() {
 				return
 			}
 			current.cover, current.finished = cover, true
+			// An unscaled master already has compressed recovery data. Drop its
+			// CPU RGBA after the renderer has uploaded it, preserving GPU quality.
+			if cover != nil && cover.recoverableOriginal && !keepArtPixels {
+				current.releaseCPU = time.AfterFunc(artRelease, func() {
+					c.post(func() {
+						if c.original.generation == generation && c.original.cover == cover {
+							cover.bmp.ReleasePixels()
+							c.original.releaseCPU = nil
+						}
+					})
+				})
+			}
 			if cover == nil && localAppearanceSource(source) {
 				if c.badAppearances == nil {
 					c.badAppearances = map[string]bool{}
@@ -185,13 +203,19 @@ func loadNowPlayingCover(ctx context.Context, dir, source string) (*artwork, boo
 		if err != nil {
 			continue
 		}
+		var bmp *ui.Bitmap
+		recoverable := false
 		if bounded := downscale(img, nowPlayingArtEdge); bounded != nil {
 			img = bounded
+			bmp = ui.NewBitmap(img)
+		} else {
+			// Preserve the genuine image resolution and compressed original.
+			// Decode data only on GPU resource loss, not on normal paints.
+			bmp = ui.BitmapFromDecoded(img, entry.data)
+			recoverable = true
 		}
 		pal := paletteOf(img)
-		// NewBitmap converts the decoded source directly; the frame never
-		// decodes it again, and the active slot alone owns the full image.
-		return &artwork{bmp: ui.NewBitmap(img), backdrop: ui.NewBitmap(blurImage(img)), matrixSource: shrink(img, 112), tint: pal.c1, pal: &pal, highResolution: true}, false
+		return &artwork{bmp: bmp, backdrop: ui.NewBitmap(blurImage(img)), matrixSource: shrink(img, 112), tint: pal.c1, pal: &pal, highResolution: true, recoverableOriginal: recoverable}, false
 	}
 	return nil, transient
 }
@@ -213,11 +237,83 @@ func (a *app) nowPlayingCover(source string) *artwork {
 	return cache.getCover(source, 640, true)
 }
 
+// A compact portrait needs a new track's actual colors immediately, not a
+// blocking wait for an original master. Borrow a same-art cached rendition
+// (including a small dock/playlist cover) until the bounded upgrade is ready.
+type portraitArtQuick struct {
+	source    string
+	revision  uint64
+	scanAfter time.Time
+	cover     *artwork
+}
+
+func portraitArtIdentity(source string) string {
+	normalized, _, _ := strings.Cut(spotify.Sized(source, 640), "#")
+	return normalized
+}
+
+func (a *app) portraitNowPlayingCover(source string, px int) *artwork {
+	cache := a.art
+	if cache == nil || source == "" {
+		return nil
+	}
+	if px > 640 {
+		if original := cache.nowPlayingOriginal(source); original != nil && !original.failed {
+			return original
+		}
+	} else if cache.original.source == source && cache.original.cover != nil {
+		return cache.original.cover
+	} else if cache.original.source != "" && cache.original.source != source {
+		// No obsolete full-resolution fetch should survive a new compact cover.
+		cache.nowPlayingOriginal("")
+	}
+	// Ordinary artwork already computes a palette: no need to wait for a
+	// full-size backdrop decode just to paint a small cover and gradient.
+	q := &cache.portraitQuick
+	if q.source != source || q.revision != cache.appearanceRev {
+		*q = portraitArtQuick{source: source, revision: cache.appearanceRev}
+	}
+	if base := cache.getCover(source, 640, false); base != nil && !base.failed && base.bmp != nil {
+		q.cover = nil
+		return base
+	}
+	now := cache.now()
+	if !now.Before(q.scanAfter) {
+		q.scanAfter = now.Add(120 * time.Millisecond)
+		identity := portraitArtIdentity(source)
+		bestSize := 0
+		bestKey := ""
+		for key, candidate := range cache.art {
+			if candidate == nil || candidate.failed || candidate.bmp == nil {
+				continue
+			}
+			raw, suffix, _ := strings.Cut(key, "#")
+			size, variant, _ := strings.Cut(suffix, "#")
+			if n, err := strconv.Atoi(size); err != nil || n < 1 || (variant != "" && variant != "backdrop") {
+				continue
+			}
+			if portraitArtIdentity(raw) != identity {
+				continue
+			}
+			w, h := candidate.bmp.Size()
+			if max(w, h) > bestSize {
+				bestSize = max(w, h)
+				bestKey = key
+			}
+		}
+		if bestKey != "" {
+			q.cover = cache.cached(bestKey)
+		}
+	}
+	return q.cover
+}
+
 func (a *app) releaseNowPlayingOriginal() {
 	if a.art == nil {
 		return
 	}
 	source := a.art.original.source
+	a.art.portraitQuick = portraitArtQuick{}
 	a.art.nowPlayingOriginal("")
 	if a.npArt != nil && a.npArt.highResolution {
 		// If there is a normal rendition already loaded, reuse it for

@@ -230,11 +230,6 @@ func TestVerticalPlayerQuoteKeyboardOrder(t *testing.T) {
 			}
 			saveTestFrame(t, view, "vertical-quote-toolbar-"+lang+".png")
 			quote := l10n.T("Lyric Quote Studio")
-			quoteAt, ok := view.Find(quote)
-			if !ok || quoteAt.W == 0 || quoteAt.H == 0 || quoteAt.X < 0 || quoteAt.Y < 0 ||
-				(lang == "ar" && quoteAt.X < caption) || (lang == "en" && quoteAt.X+quoteAt.W > w-caption) {
-				t.Fatalf("quote tool conflicts with native caption bounds: %+v", quoteAt)
-			}
 			focusNext := func(name string) {
 				t.Helper()
 				view.Key(0, ui.KeyTab)
@@ -244,8 +239,22 @@ func TestVerticalPlayerQuoteKeyboardOrder(t *testing.T) {
 				}
 			}
 			focusNext(l10n.T("Close Now Playing"))
+			focusNext(l10n.T("Always on top"))
 			focusNext(l10n.T("Visualizer"))
-			focusNext(quote)
+			focusNext(l10n.T("More"))
+			view.Key(0, ui.KeyEnter)
+			view.Frame()
+			quoteAt, ok := view.Find(quote)
+			if !ok || quoteAt.W == 0 || quoteAt.H == 0 || quoteAt.X < 0 || quoteAt.Y < 42 || quoteAt.X+quoteAt.W > w {
+				t.Fatalf("quote is missing from overflow: %+v", quoteAt)
+			}
+			for i := 0; i < 5 && !view.Focused(quote); i++ {
+				view.Key(0, ui.KeyTab)
+				view.Frame()
+			}
+			if !view.Focused(quote) {
+				t.Fatal("keyboard could not reach Quote in overflow")
+			}
 			view.Key(0, ui.KeyEnter)
 			view.Frame()
 			if !a.lyricQuote.open || !view.Focused(l10n.T("Close quote studio")) {

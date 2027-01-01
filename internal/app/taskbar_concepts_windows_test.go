@@ -96,7 +96,10 @@ func TestTaskbarThemeConceptsRealRenderer(t *testing.T) {
 				a.settings.TaskbarMode = ""
 				view := ui.NewTester(f, dims[0], dims[1])
 				view.Frame()
-				for _, name := range []string{"Previous", "Play/Pause", "Next", "Settings"} {
+				if _, ok := view.Find("Settings"); ok {
+					t.Fatalf("compact %v exposed the gear instead of volume", dims)
+				}
+				for _, name := range []string{"Previous", "Play/Pause", "Next", "Volume"} {
 					r, ok := view.Find(name)
 					if !ok || r.X < 0 || r.Y < 0 || r.X+r.W > float32(dims[0]) || r.Y+r.H > float32(dims[1]) {
 						t.Fatalf("compact %v %s: out of bounds %v", dims, name, r)

@@ -84,6 +84,10 @@ type captionBar struct {
 	hot, pressed int
 	tracking     bool // TrackMouseEvent asked for WM_NCMOUSELEAVE
 	active       bool // the window is the active window
+	// hoverOnly is an opt-in per-window appearance (e.g. portrait playback).
+	// reveal is the app's header hover or keyboard focus; the child-window
+	// hover and press state independently keep the caption glyphs visible.
+	hoverOnly, reveal bool
 	// snap is a window over the maximize button the content draws itself
 	// (SetMaximizeButton), 0 until it says where; snapRect is where, in
 	// DIPs, and snapPressed tells that the content has a press from it.
@@ -209,6 +213,28 @@ func (c *captionBar) layout() {
 	c.paint()
 }
 
+// SetCaptionReveal changes only the glyphs' paint, never the native button
+// rectangles or hit testing. The header's reveal may change on mouse move;
+// do not repaint unless the effective state changes.
+func (w *window) SetCaptionReveal(hoverOnly, reveal bool) {
+	c := w.caption
+	if c == nil {
+		return
+	}
+	if c.updateReveal(hoverOnly, reveal) {
+		c.paint()
+	}
+}
+
+func (c *captionBar) glyphsVisible() bool {
+	return !c.hoverOnly || c.reveal || c.hot >= 0 || c.pressed >= 0
+}
+func (c *captionBar) updateReveal(hoverOnly, reveal bool) bool {
+	before := c.glyphsVisible()
+	c.hoverOnly, c.reveal = hoverOnly, reveal
+	return before != c.glyphsVisible()
+}
+
 func (c *captionBar) activate(active bool) {
 	if c.active != active {
 		c.active = active
@@ -330,6 +356,16 @@ var (
 // close. At rest the backplate is all but transparent, which keeps the
 // buttons' window taking the mouse there.
 func (c *captionBar) colors(i int, b captionButton, dark, fluent bool) (back, fore rgba) {
+	if !c.glyphsVisible() {
+		// A 1/255 alpha backplate is the existing at-rest hit-test surface.
+		// An all-zero alpha layered window would pass the pointer through and
+		// prevent the invisible controls from revealing on direct hover.
+		return rgba{0, 0, 0, 1}, rgba{}
+	}
+	if c.hoverOnly {
+		hot := i == c.hot && (c.pressed < 0 || c.pressed == i)
+		return portraitCaptionColors(c.w.buttonEnabled(b), hot, c.pressed == i, b == buttonClose, fluent)
+	}
 	fore = rgba{0, 0, 0, 0xE4}
 	if dark {
 		fore = rgba{0xFF, 0xFF, 0xFF, 0xFF}
@@ -356,6 +392,50 @@ func (c *captionBar) colors(i int, b captionButton, dark, fluent bool) (back, fo
 		fore.a = 0x72
 	}
 	return back, fore
+}
+
+// Portrait overlays artwork rather than a predictable title bar. Give each
+// revealed glyph its own compact translucent dark backing, preserving a
+// readable white icon even against pure-white covers. No permanent strip.
+func portraitCaptionColors(enabled, hot, pressed, close, fluent bool) (back, fore rgba) {
+	back, fore = rgba{0x10, 0x12, 0x16, 0xC8}, rgba{0xFF, 0xFF, 0xFF, 0xFF}
+	if !enabled {
+		fore.a = 0x70
+		return
+	}
+	if hot && close {
+		back = closeRed10
+		if fluent {
+			back = closeRed11
+		}
+		if pressed {
+			back.a = 0xE8
+		}
+	} else if hot {
+		back = rgba{0x30, 0x32, 0x36, 0xEA}
+		if pressed {
+			back = rgba{0x10, 0x12, 0x16, 0xF5}
+		}
+	}
+	return
+}
+
+// Clip the backing to a per-glyph circle rather than the full native button
+// rectangle. A 1/255 black backing is maintained outside for layered-window
+// hit testing (including while the pointer traverses a circle's margin).
+func portraitCaptionPlate(back rgba, x, y, bw, height, radius int32) rgba {
+	dx, dy := float64(x)+.5-float64(bw)*.5, float64(y)+.5-float64(height)*.5
+	r := float64(radius)
+	d2 := dx*dx + dy*dy
+	outer, inner := (r+.5)*(r+.5), (r-.5)*(r-.5)
+	if d2 >= outer {
+		return rgba{0, 0, 0, 1}
+	}
+	if d2 <= inner {
+		return back
+	}
+	back.a = uint8(1 + float64(back.a-1)*(outer-d2)/(outer-inner))
+	return back
 }
 
 // over lays a glyph color of coverage cov (0 to 255) over a backplate, and
@@ -415,10 +495,16 @@ func (c *captionBar) paint() {
 	dark := w.buttonsDark()
 	for i, b := range c.shown {
 		back, fore := c.colors(i, b, dark, face.fluent)
+		compact := c.hoverOnly && c.glyphsVisible()
+		radius := min(toPx(12, dpi), max(1, min(bw, height)/2-1))
 		for y := int32(0); y < height; y++ {
 			row := y * width
 			for x := int32(i) * bw; x < int32(i+1)*bw; x++ {
-				px[row+x] = over(fore, mask.px[row+x]&0xFF, back)
+				plate := back
+				if compact {
+					plate = portraitCaptionPlate(back, x-int32(i)*bw, y, bw, height, radius)
+				}
+				px[row+x] = over(fore, mask.px[row+x]&0xFF, plate)
 			}
 		}
 	}

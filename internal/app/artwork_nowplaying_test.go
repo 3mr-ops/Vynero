@@ -180,3 +180,23 @@ func TestNowPlayingOriginalFailureDoesNotHammerCDN(t *testing.T) {
 		t.Fatal("close did not clear pending retry")
 	}
 }
+
+func TestOriginalCoverDropsCPUAndRestoresPixels(t *testing.T) {
+	data := nowPlayingFixtureJPEG(t, 1280, color.RGBA{150, 25, 30, 255})
+	old := spotify.Client
+	defer func() { spotify.Client = old }()
+	spotify.Client = &http.Client{Transport: artRoundTrip(func(req *http.Request) (*http.Response, error) { return nowPlayingFixtureResponse(data), nil })}
+	cover, _ := loadNowPlayingCover(context.Background(), "", testArtPrefix+"b273"+testArtID)
+	if cover == nil || !cover.recoverableOriginal {
+		t.Fatal("original cannot release CPU pixels")
+	}
+	v := ui.NewTester(func(c *ui.Context) { ui.Image(c, cover.bmp).Fill().Fit(ui.Contain) }, 160, 160)
+	v.Frame()
+	before := v.Image().RGBAAt(70, 70)
+	cover.bmp.ReleasePixels()
+	v.Frame()
+	after := v.Image().RGBAAt(70, 70)
+	if before != after || before.R < 100 {
+		t.Fatalf("released cover changed: %+v vs %+v", before, after)
+	}
+}
